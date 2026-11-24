@@ -1,0 +1,3 @@
+This folder is the open game console's stand-in for PortMaster's control folder, put
+here by Get Games (store/pi/backend/portmaster.py) each time it opens. Get Games will
+not write over a folder here that lacks this file.

@@ -1,0 +1,27 @@
+# macOS and Python leftovers
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Godot's import cache (rebuilt when a project is opened)
+.godot/
+
+# The SD card image is 2.9 GB: too large for git. Keep a copy of it elsewhere.
+os-image/*.img
+
+# Ready-made parts for the image, made by scripts (store/dev/pack-box64.sh) and too
+# large for git.
+os-image/parts/
+
+# Games are not part of this repo. menu/games/ is for the menu entries of your own
+# games: menu/deploy.sh copies whatever is there to the Pi (menu/README.md, "Add a game").
+menu/games/
+
+# Working notes, kept beside the repo and not in it.
+backlog/
+
+# Settings and notes that belong to one machine.
+.claude/settings.local.json
+CLAUDE.local.md

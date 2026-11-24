@@ -1,0 +1,7 @@
+{
+  "title": "Pad Probe",
+  "description": "A dev tool: shows what every controller sends. Hold Home on a phone's gamepad to leave.",
+  "info": "Gamepad, or a phone as one",
+  "input": ["pad"],
+  "command": "$GODOT --display-driver wayland --rendering-driver opengl3_es --audio-driver Dummy --path ."
+}

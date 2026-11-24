@@ -1,0 +1,418 @@
+<!doctype html>
+<!--
+  The phone's remote for the console's menu (remote.gd). The menu serves this page
+  itself, and the page talks to it over a WebSocket. It shows the words it is sent
+  and sends back each press: nothing about the menu is written here.
+
+  The page is laid out for a phone held sideways. A phone held upright (or one whose
+  rotation is locked) is shown the same page turned a quarter.
+
+  When a game starts, the menu closes and the game answers at this same address with
+  its own controller page. This page watches for that, and opens it.
+
+  While the menu needs something typed (a Wi-Fi password), it asks, and the page shows a
+  box for it over the keys. The box is not turned with the rest: it follows the way the
+  phone is held, so the phone's keyboard comes up the right way.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="console-remote" content="menu">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Console">
+<meta name="theme-color" content="#0e5e62">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>Console remote</title>
+<style>
+@font-face { font-family: "Jersey 25"; src: url("/jersey25.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Jersey 10"; src: url("/jersey10.ttf") format("truetype"); font-display: swap; }
+/* The printed case's colours, the menu's first theme. The menu serves the page with its
+   theme's over these (a second style), and sends a change while the page is open (paint()). */
+:root {
+  --shell: #222326; --bezel: #f2796b; --bezel-down: #c85e52; --field: #0e5e62;
+  --bone: #f5efe2; --bone-down: #a9d9d3; --mist: #a9d9d3; --shade: rgba(0, 0, 0, 0.4);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--field); color: var(--bone);
+  font: 400 20px/1.1 "Jersey 10", ui-monospace, Menlo, monospace;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+body { position: fixed; inset: 0; }
+#probe { position: fixed; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* Everything is sized in --u: one pixel on a phone 390 high held sideways. */
+#stage {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; touch-action: none;
+  --u: 1px; --il: 0px; --ir: 0px; --it: 0px; --ib: 0px;
+  display: flex; flex-direction: column; background: var(--field);
+}
+#say {
+  flex: 1 1 0; min-height: 0; position: relative; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  padding: calc(var(--it) + var(--u) * 8) calc(var(--ir) + var(--u) * 150) calc(var(--u) * 6) calc(var(--il) + var(--u) * 150);
+}
+#head { font: 400 calc(var(--u) * 38)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#line { font-size: calc(var(--u) * 22); color: var(--mist); margin-top: calc(var(--u) * 5);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.corner { position: absolute; top: calc(var(--it) + var(--u) * 12); font-size: calc(var(--u) * 18);
+  color: var(--mist); max-width: calc(var(--u) * 140); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#name { left: calc(var(--il) + var(--u) * 16); }
+#link { right: calc(var(--ir) + var(--u) * 16); display: flex; align-items: center; gap: calc(var(--u) * 6); }
+#lamp { width: calc(var(--u) * 9); height: calc(var(--u) * 9); background: var(--bezel); }
+.linked #lamp { background: var(--bone); }
+
+/* The band, as on the TV: the shell's charcoal between two coral lines. */
+#band {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  background: var(--shell); border: solid var(--bezel); border-width: calc(var(--u) * 5) 0;
+  padding: calc(var(--u) * 16) calc(var(--ir) + var(--u) * 44) calc(var(--u) * 20) calc(var(--il) + var(--u) * 44);
+  margin-bottom: calc(var(--ib) + var(--u) * 12);
+}
+/* A key is a bone cap with charcoal on it, as the hints at the foot of the TV's screen show them. */
+.key {
+  font: inherit; color: var(--shell); background: var(--bone); border: 0; border-radius: 0; margin: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center; touch-action: none; cursor: pointer;
+  box-shadow: 0 calc(var(--u) * 5) 0 var(--shade); font-size: calc(var(--u) * 28);
+}
+.key.down { background: var(--bone-down); box-shadow: none; transform: translateY(calc(var(--u) * 5)); }
+.key svg { width: 46%; height: 46%; pointer-events: none; fill: var(--shell); shape-rendering: crispEdges; }
+#dpad { display: grid; grid-template: repeat(3, calc(var(--u) * 74)) / repeat(3, calc(var(--u) * 74)); gap: calc(var(--u) * 3); }
+#dpad .hub { grid-area: 2 / 2; background: var(--bone); opacity: 0.25; }
+#up { grid-area: 1 / 2; } #left { grid-area: 2 / 1; } #right { grid-area: 2 / 3; } #down { grid-area: 3 / 2; }
+#up svg { transform: rotate(-90deg); } #left svg { transform: rotate(180deg); } #down svg { transform: rotate(90deg); }
+#keys { display: grid; grid-template: calc(var(--u) * 132) calc(var(--u) * 74) / repeat(2, calc(var(--u) * 106)); gap: calc(var(--u) * 12); }
+#ok { grid-column: 1 / 3; background: var(--bezel); font: 400 calc(var(--u) * 64)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#ok.down { background: var(--bezel-down); }
+
+/* Over everything while there is no menu to press: finding it, or a game starting. */
+#veil { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; background: var(--field); padding: calc(var(--u) * 24) calc(var(--u) * 40); }
+#veil.on { display: flex; }
+#veilhead { font: 400 calc(var(--u) * 44)/1.05 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#veilline { font-size: calc(var(--u) * 24); color: var(--mist); margin-top: calc(var(--u) * 10); }
+#veil .dots { display: flex; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 22); }
+#veil .dots i { width: calc(var(--u) * 12); height: calc(var(--u) * 12); background: var(--bone); animation: blink 1.2s steps(1) infinite; }
+#veil .dots i:nth-child(2) { animation-delay: 0.4s; } #veil .dots i:nth-child(3) { animation-delay: 0.8s; }
+#veil.still .dots { display: none; }
+@keyframes blink { 0%, 100% { background: var(--bezel); } 34% { background: var(--bone); } }
+
+/* The box for typing, over everything, the way up the phone is held. */
+#ask { position: fixed; inset: 0; z-index: 2; display: none; flex-direction: column; align-items: center;
+  background: var(--field); overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 28px) calc(env(safe-area-inset-right) + 20px) 20px calc(env(safe-area-inset-left) + 20px); }
+#ask.on { display: flex; }
+#ask > * { width: 100%; max-width: 480px; }
+#askhead { font: 400 34px/1.05 "Jersey 25", "Jersey 10", ui-monospace, monospace; overflow-wrap: anywhere; }
+#askline { font-size: 20px; color: var(--mist); margin-top: 8px; min-height: 22px; }
+#askbox { display: block; margin-top: 18px; padding: 12px 14px; border: 0; border-radius: 0; outline: 0;
+  background: var(--bone); color: var(--shell); font: 400 24px/1.1 ui-monospace, Menlo, monospace;
+  -webkit-user-select: text; user-select: text; box-shadow: inset 0 0 0 3px var(--bone); }
+#askbox:focus { box-shadow: inset 0 0 0 3px var(--bezel); }
+#askkeys { display: flex; gap: 14px; margin-top: 20px; }
+#askkeys button { flex: 1 1 0; height: 58px; border: 0; border-radius: 0; margin: 0; padding: 0; cursor: pointer;
+  font: 400 30px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; color: var(--shell); background: var(--bone);
+  box-shadow: 0 5px 0 var(--shade); }
+#askkeys button:active { transform: translateY(5px); box-shadow: none; }
+#askyes { background: var(--bezel) !important; }
+#askkeys button:disabled { opacity: 0.5; }
+</style>
+</head>
+<body>
+<div id="probe"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- An arrow built from four bars, like the ones on the TV. It points right. -->
+  <symbol id="arrow" viewBox="0 0 8 7">
+    <rect x="2" y="0" width="1" height="7"/><rect x="3" y="1" width="1" height="5"/>
+    <rect x="4" y="2" width="1" height="3"/><rect x="5" y="3" width="1" height="1"/>
+  </symbol>
+</svg>
+<div id="stage">
+  <div id="say">
+    <div id="name" class="corner"></div>
+    <div id="link" class="corner"><span id="lamp"></span><span id="linkword">finding</span></div>
+    <div id="head"></div>
+    <div id="line"></div>
+  </div>
+  <div id="band">
+    <div id="dpad">
+      <button class="key" id="up" data-b="up" data-repeat="1" aria-label="Up"><svg><use href="#arrow"/></svg></button>
+      <button class="key" id="left" data-b="left" data-repeat="1" aria-label="Left"><svg><use href="#arrow"/></svg></button>
+      <div class="hub"></div>
+      <button class="key" id="right" data-b="right" data-repeat="1" aria-label="Right"><svg><use href="#arrow"/></svg></button>
+      <button class="key" id="down" data-b="down" data-repeat="1" aria-label="Down"><svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="keys">
+      <button class="key" id="ok" data-b="accept">OK</button>
+      <button class="key" id="back" data-b="back">Back</button>
+      <button class="key" id="menu" data-b="menu">Menu</button>
+    </div>
+  </div>
+  <div id="veil" class="on">
+    <div id="veilhead">Finding the console</div>
+    <div id="veilline"></div>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+</div>
+<form id="ask" autocomplete="off">
+  <div id="askhead"></div>
+  <div id="askline"></div>
+  <input id="askbox" type="text" maxlength="63" autocomplete="off" autocapitalize="none" autocorrect="off"
+         spellcheck="false" enterkeyhint="go" aria-label="Password">
+  <div id="askkeys">
+    <button type="button" id="askno">Cancel</button>
+    <button type="submit" id="askyes">Join</button>
+  </div>
+</form>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+// What marks this page as the menu's remote, and not a game's controller.
+const MARK = 'name="console-remote"';
+// Arrows held down press again: after a pause, then steadily.
+const HOLD = 420, AGAIN = 160;
+
+let socket = null, linked = false, retry = 0, heard = 0, everLinked = false;
+// This phone's token, kept in the browser: a phone that has typed the code the TV shows
+// is trusted by it from then on (and by Get Games, whose page is at this address too).
+let token = '';
+try { token = localStorage.getItem('console-phone') || ''; } catch (e) {}
+if (!/^[0-9a-f]{24}$/.test(token)) {
+  const bytes = new Uint8Array(12);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let k = 0; k < bytes.length; k++) bytes[k] = Math.floor(Math.random() * 256);
+  token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('console-phone', token); } catch (e) {}
+}
+let parting = '';   // 'starting' or 'bye', once the menu has said it is closing
+let partedAt = 0;
+
+// --- The stage -------------------------------------------------------------
+function layout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const turned = h > w;
+  const W = Math.max(w, h), H = Math.min(w, h);
+  stage.style.width = W + 'px';
+  stage.style.height = H + 'px';
+  stage.style.transform = turned ? `translate(${w}px, 0) rotate(90deg)` : 'none';
+  const edge = getComputedStyle($('probe'));
+  const p = {t: parseFloat(edge.paddingTop) || 0, r: parseFloat(edge.paddingRight) || 0, b: parseFloat(edge.paddingBottom) || 0, l: parseFloat(edge.paddingLeft) || 0};
+  const inset = turned ? {l: p.t, r: p.b, t: p.r, b: p.l} : p;
+  for (const k of ['l', 'r', 't', 'b']) stage.style.setProperty('--i' + k, inset[k] + 'px');
+  const wide = W - inset.l - inset.r, high = H - inset.t - inset.b;
+  stage.style.setProperty('--u', Math.max(0.5, Math.min(1.8, high / 390, wide / 640)) + 'px');
+}
+
+// --- The line to the menu --------------------------------------------------
+function send(message) { if (linked) socket.send(JSON.stringify(message)); }
+function veil(head, line = '', still = false) {
+  $('veilhead').textContent = head;
+  $('veilline').textContent = line;
+  $('veil').classList.toggle('still', still);
+  $('veil').classList.toggle('on', !!head);
+}
+function lamp() {
+  stage.classList.toggle('linked', linked);
+  $('linkword').textContent = linked ? 'connected' : 'finding';
+}
+// Opened from the code on the TV: the console trusts this phone once it says hello
+// with it. Said once, and taken out of the address bar at once.
+let pairing = new URLSearchParams(location.search).get('pair') || '';
+if (pairing) {
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+}
+
+function connect() {
+  clearTimeout(retry);
+  // The menu answers the page and the socket on the one port.
+  const s = new WebSocket(`ws://${location.host || 'localhost:8080'}/remote`);
+  socket = s;
+  // The phone's language ("en-US") is the console's guess at which country it is in,
+  // and its time zone sets the console's, once.
+  let zone = '';
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  s.onopen = () => { if (socket !== s) return; linked = true; heard = Date.now(); lamp(); send({t: 'hello', lang: navigator.language || '', zone, token, pair: pairing}); };
+  s.onmessage = (e) => { if (socket !== s) return; heard = Date.now(); let m = null; try { m = JSON.parse(e.data); } catch (x) {} if (m && m.t) take(m); };
+  s.onclose = () => {
+    if (socket !== s) return;
+    linked = false;
+    lamp();
+    letGo();
+    unask(false);
+    if (!parting) veil(everLinked ? 'Lost touch with the console' : 'Finding the console', everLinked ? 'Trying again.' : '');
+    retry = setTimeout(seek, 700);
+  };
+  s.onerror = () => { try { s.close(); } catch (e) {} };
+}
+// Looks at what answers at this address now. A game's own controller: open it. The
+// menu (back from a game, or still there): take up with it again. Nothing: look again.
+async function seek() {
+  clearTimeout(retry);
+  if (linked) return;
+  if (parting === 'starting' && Date.now() - partedAt > 12000) $('veilline').textContent = 'This remote comes back when the game ends.';
+  try {
+    const answer = await fetch('/', {cache: 'no-store'});
+    const page = await answer.text();
+    if (answer.ok && !page.includes(MARK)) { location.replace('/'); return; }
+    if (answer.ok) { connect(); return; }
+  } catch (e) {}
+  retry = setTimeout(seek, 1000);
+}
+setInterval(() => {
+  if (!linked) return;
+  if (Date.now() - heard > 5000) { try { socket.close(); } catch (e) {} return; }
+  send({t: 'ping'});
+}, 1500);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { letGo(); return; }
+  if (!linked) seek();
+});
+
+// The console's colours, from its Theme screen: each a CSS variable over the case's.
+function paint(colours) {
+  if (!colours || typeof colours !== 'object') return;
+  for (const [name, value] of Object.entries(colours)) {
+    if (/^[a-z-]{1,20}$/.test(name) && /^#[0-9a-f]{6}$/i.test(value)) {
+      document.documentElement.style.setProperty('--' + name, value);
+    }
+  }
+  if (/^#[0-9a-f]{6}$/i.test(colours.field || '')) {
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', colours.field);
+  }
+}
+
+function take(m) {
+  switch (m.t) {
+    case 'welcome':
+      $('name').textContent = m.name || '';
+      pairing = '';  // said once
+      break;
+    case 'theme':
+      paint(m.colours);
+      break;
+    case 'show':
+      everLinked = true;
+      parting = '';
+      $('head').textContent = m.head || '';
+      $('line').textContent = m.line || '';
+      veil('');
+      break;
+    case 'ask':
+      ask(m);
+      break;
+    case 'unask':
+      unask(true);
+      break;
+    case 'starting':
+      unask(true);
+      parting = 'starting';
+      partedAt = Date.now();
+      veil('Starting ' + (m.title || 'the game'), 'Its controller opens here, if it has one.');
+      break;
+    case 'bye':
+      unask(true);
+      parting = 'bye';
+      veil(m.say || 'The menu has closed', '', true);
+      break;
+  }
+}
+
+// --- The box for typing -------------------------------------------------------
+// The box empties once an answer is sent. Asked again because that answer was wrong,
+// the phone that sent it puts it back to be mended. A box hidden only because the line
+// to the menu dropped keeps what was in it.
+let askedFor = '';
+let sent = null;   // {head, text}: this phone's last answer, while it may come back wrong
+function ask(m) {
+  const box = $('askbox');
+  if (m.again && sent && sent.head === m.head) box.value = sent.text;
+  else if (m.head !== askedFor) box.value = '';
+  sent = null;
+  askedFor = m.head || '';
+  $('askhead').textContent = m.head || '';
+  $('askline').textContent = m.line || '';
+  $('askyes').textContent = m.button || 'Join';
+  box.inputMode = m.digits ? 'numeric' : 'text';
+  $('askyes').disabled = false;
+  $('ask').classList.add('on');
+  letGo();
+  try { box.focus(); } catch (e) {}
+}
+// `done`: the menu has what it asked for, or no longer wants it. Otherwise the line to it
+// dropped, and the box comes back with its words when the menu asks again.
+function unask(done) {
+  if (!$('ask').classList.contains('on')) return;
+  $('ask').classList.remove('on');
+  if (done) { $('askbox').value = ''; askedFor = ''; }
+  try { $('askbox').blur(); } catch (e) {}
+}
+$('ask').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('askbox').value;
+  if (!text || !linked) return;
+  $('askyes').disabled = true;
+  sent = {head: askedFor, text};
+  send({t: 'answer', text});
+});
+$('askno').addEventListener('click', () => send({t: 'answer', cancel: true}));
+
+// --- The keys ---------------------------------------------------------------
+let held = null, again = 0;
+function press(what) {
+  if (!linked) return;
+  send({t: 'press', b: what});
+  if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+}
+// A key let go is told too: the menu asks for OK held down to erase the console.
+function letGo() {
+  clearTimeout(again);
+  if (held) {
+    held.classList.remove('down');
+    if (linked) send({t: 'release', b: held.dataset.b});
+  }
+  held = null;
+}
+stage.addEventListener('pointerdown', (e) => {
+  const key = e.target.closest ? e.target.closest('[data-b]') : null;
+  if (!key) return;
+  e.preventDefault();
+  letGo();
+  held = key;
+  key.classList.add('down');
+  try { key.setPointerCapture(e.pointerId); } catch (x) {}
+  press(key.dataset.b);
+  if (key.dataset.repeat) {
+    const more = () => { press(key.dataset.b); again = setTimeout(more, AGAIN); };
+    again = setTimeout(more, HOLD);
+  }
+});
+for (const kind of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(kind, letGo);
+window.addEventListener('blur', letGo);
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+// A keyboard works too, for trying the page on a computer.
+const KEYS = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'accept', Backspace: 'back', Escape: 'menu'};
+document.addEventListener('keydown', (e) => {
+  if ($('ask').classList.contains('on')) return;  // typing in the box
+  if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); }
+});
+document.addEventListener('keyup', (e) => {
+  if (KEYS[e.key] && linked) send({t: 'release', b: KEYS[e.key]});
+});
+
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
+layout();
+lamp();
+connect();
+</script>
+</body>
+</html>

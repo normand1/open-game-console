@@ -1,0 +1,37 @@
+#!/bin/bash
+# The open game console's stand-in for PortMaster's control.txt, which every port's
+# launch script reads in. PortMaster's own sets a handheld up: its buttons, its screen,
+# sudo, and gptokeyb, which turns the buttons into keys. On the console Get Games has
+# done what matters before the script starts (store/pi/backend/portmaster.py): phones
+# and controllers press the keys the port's map names, and the game has the screen. So
+# this gives the scripts the names they read, and helpers that do what the console
+# needs of them. Modelled on PortMaster's own (MIT, github.com/PortsMaster/PortMaster-GUI).
+#
+# Get Games copies this folder to ~/.local/share/PortMaster each time it opens: change
+# it in store/pi/portmaster, not there.
+
+export controlfolder="${XDG_DATA_HOME:-$HOME/.local/share}/PortMaster"
+# A port is at /$directory/ports/<port>. The entry's run.sh says where (PM_CONSOLE_PORTS).
+export directory="${PM_CONSOLE_PORTS#/}"
+# Nothing here runs as root: what a script would do with sudo is not the console's.
+export ESUDO=""
+export ESUDOKILL="-1"
+export ESUDOKILL2="-1"
+export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"
+# The console presses the keys itself, so gptokeyb is one that does nothing.
+export GPTOKEYB="$controlfolder/gptokeyb"
+export GPTOKEYB2="$controlfolder/gptokeyb2"
+CUR_TTY=/dev/null
+
+source "$controlfolder/device_info.txt"
+source "$controlfolder/funcs.txt"
+
+get_controls() {
+  ANALOGSTICKS="2"
+  ANALOG_STICKS="2"
+  LOWRES="N"
+  DEVICE=""
+  param_device="opengameconsole"
+  # The controller layouts set up in the console's menu (session.py passes them).
+  sdl_controllerconfig="${SDL_GAMECONTROLLERCONFIG:-}"
+}

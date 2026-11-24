@@ -1,0 +1,6 @@
+# Where Get Games fetches the index of tested games: the first line not starting with #.
+# store/publish-index.sh puts it there, beside games.json.sig, its signature with the
+# console's release key. The GitHub Pages site of the console's repo (TASK-15, TASK-37).
+# config.json's "index_url", or STORE_INDEX, is used instead when set. Until the address
+# answers with a signed index, the store lists the one that shipped (../index/games.json).
+https://normand1.github.io/open-game-console/index/games.json

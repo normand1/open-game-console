@@ -1,0 +1,4 @@
+#!/bin/sh
+# The console's stand-in for PortMaster's gptokeyb (see control.txt): the console
+# presses the keys the port's map names itself, so this has nothing to do.
+exit 0

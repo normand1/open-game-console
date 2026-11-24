@@ -1,0 +1,67 @@
+# Freedoom: Phase 2 in GZDoom, from PortMaster's ready-to-run Doom Engines, as tested
+# on the console. How to add a game, or a test: README.md beside this file.
+
+title = "Freedoom: Phase 2"
+author = "The Freedoom project"
+description = "Free levels, monsters and music for Doom II's engine, 32 levels of them, played in GZDoom with OpenGL ES. From PortMaster's Doom Engines."
+controls = "Phone: D-pad moves, A fires and chooses, B opens, X strafes, Y weapon"
+input = ["pad"]
+saves = ["~/.config/gzdoom"]
+
+[portmaster]
+port = "doomengines"
+url = "https://github.com/PortsMaster/PortMaster-New/releases/download/2026-04-28_1830/doomengines.zip"
+md5 = "5a929b0c4077bacff3d2ee2a7c12ddf1"
+size = 75208155
+
+[run]
+program = "doomengines/engines/gzdoom_4.14.2/gzdoom"
+dir = "doomengines"
+args = ["-config", "{home}/.config/gzdoom/console.ini", "+queryiwad", "0", "+gl_es", "1", "+vid_preferbackend", "3",
+        "+vid_fullscreen", "1", "-iwad", "iwads/FREEDOOM2.WAD"]
+
+[run.env]
+# The system's libraries first: the port's libsndfile wants libFLAC 8, which Debian 13 lacks.
+LD_LIBRARY_PATH = "/usr/lib/aarch64-linux-gnu:{dir}/libs"
+SDL_VIDEODRIVER = "wayland"
+
+# GZDoom opens only the pads there when it starts, and a phone's comes later: phones
+# press keys, as PortMaster's port has them do.
+[run.keys]
+dup = "up"
+ddown = "down"
+dleft = "left"
+dright = "right"
+a = "enter"
+b = "space"
+x = "alt"
+y = "e"
+start = "esc"
+select = "tab"
+
+[[run.seed]]
+file = "~/.config/gzdoom/console.ini"
+text = '''
+[GlobalSettings]
+use_joystick=false
+cl_run=true
+
+[Doom.Bindings]
+UpArrow=+forward
+DownArrow=+back
+LeftArrow=+left
+RightArrow=+right
+Enter=+attack
+Space=+use
+Alt=+strafe
+E=weapnext
+Tab=togglemap
+'''
+
+[[tested_on]]
+board = "Raspberry Pi 4 Model B"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-11-23
+result = "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again."
+note = "PortMaster's doomengines.zip of 2026-04-28 (GZDoom 4.14.2)."

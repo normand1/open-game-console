@@ -1,0 +1,3462 @@
+extends Control
+
+const Opening := preload("res://opening.gd")
+const IntroSound := preload("res://intro_sound.gd")
+const Guide := preload("res://guide.gd")
+const Remote := preload("res://remote.gd")
+const Wifi := preload("res://wifi.gd")
+const About := preload("res://about.gd")
+const Update := preload("res://update.gd")
+const Usb := preload("res://usb.gd")
+const PadSetup := preload("res://padsetup.gd")
+const Bluetooth := preload("res://bluetooth.gd")
+const Camera := preload("res://camera.gd")
+const Colours := preload("res://theme.gd")
+const QrCode := preload("res://qr_code.gd")
+const Savers := preload("res://savers.gd")
+## The console's game menu.
+##
+## Shows one cover per folder in the games directory and lets the player pick one with a
+## keyboard, a gamepad, or a phone (remote.gd). It then quits, leaving the choice in the
+## file named by --next=PATH for session.py to carry out. With --intro it first plays the
+## opening run (opening.gd), which ends on the console's logo, and then the logo
+## animation.
+##
+## The first time a console is switched on, the controller guide (guide.gd) comes
+## before the menu. --guide shows it whatever has gone before, --no-guide never.
+## "Wi-Fi" in the system menu opens the Wi-Fi screen (wifi.gd); --wifi opens it at the
+## start, for checking it. "Theme" opens the Theme screen (theme.gd), which changes the
+## colours everything is drawn in; --theme opens it at the start.
+##
+## Everything sits on a 640 x 360 grid of 3-pixel squares (1920 x 1080) and is drawn with
+## rectangles, textures and text only: the Pi's graphics driver is slow at circles and
+## polygons.
+
+const U := 3.0
+const GRID := Vector2(640, 360)
+
+# The colours everything is drawn in: the theme's (theme.gd), set by _use_colours().
+# These are the printed case's, the first theme: charcoal shell, coral bezel, turquoise
+# front panel. Named as they were when they were the case's alone.
+var SHELL := Color("222326")  # the band
+var BEZEL := Color("f2796b")  # the accent
+var PANEL := Color("34bdb5")  # the tint
+var FIELD := Color("0e5e62")  # the background: the panel colour, deepened so text reads on it
+var FIELD_DARK := Color("0a4b50")
+var FIELD_LIGHT := Color("18807f")
+var BONE := Color("f5efe2")  # the text
+var MIST := Color("a9d9d3")
+# The case's own, whatever the theme, for the intro: it is drawn over the icon and the
+# opening run, which are in the case's colours.
+const CASE_PANEL := Color("34bdb5")
+const CASE_BONE := Color("f5efe2")
+
+# Font sizes that put one font pixel on exactly one grid square.
+const BIG := 123  # Jersey 25
+const SMALL := 56  # Jersey 10
+
+const BAND_TOP := 60.0
+# Past GRID_PAST games, the band holds a grid of small covers in place of the row.
+const GRID_PAST := 10
+const GRID_COLUMNS := 9
+const GRID_ROWS := 2  # rows on the screen at once; more scroll
+const GRID_TILE := 50.0
+const GRID_GAP := 8.0
+const GRID_TOP := 66.0
+const BAND_HEIGHT := 120.0
+const COVER_Y := 120.0
+const COVER_BIG := 140.0
+const COVER_SMALL := 80.0
+const TITLE_BASELINE := 233.0
+const TEXT_BASELINE := 256.0
+const TEXT_LINE := 20.0
+const TEXT_WIDTH := 440.0
+const INFO_BASELINE := 302.0
+const FOOT_BASELINE := 342.0
+
+# The controller guide: a heading, a taller band with a picture and the steps beside
+# it, and under the band what has been seen of phones and controllers so far.
+const GUIDE_TITLE_BASELINE := 46.0
+const GUIDE_BAND_TOP := 62.0
+const GUIDE_BAND_HEIGHT := 206.0
+const GUIDE_PICTURE := Rect2(40, 78, 174, 174)  # the square the code or a picture is in
+const GUIDE_TEXT_LEFT := 240.0
+const GUIDE_TEXT_WIDTH := 376.0
+const GUIDE_STEP_GAP := 12.0  # between one step and the next
+const GUIDE_NOTE_GAP := 16.0  # between the steps and the smaller words
+const GUIDE_STATUS_BASELINE := 300.0
+const CODE_QUIET := 2  # the light border round the code, in its squares
+
+# A game controller, 29 x 17: B the body, M its shadow and cable, K the d-pad and the
+# two small buttons, C and T the four big ones.
+const PAD_ROWS := [
+	"..............M..............",
+	"..............M..............",
+	".....BBBBBBBBBBBBBBBBBBB.....",
+	"...BBBBBBBBBBBBBBBBBBBBBBB...",
+	"..BBBBBBBBBBBBBBBBBBBBBBBBB..",
+	".BBBBBKKBBBBBBBBBBBBBTTBBBBB.",
+	".BBBBBKKBBBBBBBBBBBBBTTBBBBB.",
+	".BBBKKKKKKBBKKBKKBBCCBBCCBBB.",
+	".BBBKKKKKKBBBBBBBBBCCBBCCBBB.",
+	".BBBBBKKBBBBBBBBBBBBBTTBBBBB.",
+	".BBBBBKKBBBBBBBBBBBBBTTBBBBB.",
+	".BBBBBBBBBBBBBBBBBBBBBBBBBBB.",
+	".BBBBBBBBBB.......BBBBBBBBBB.",
+	".BBBBBBBBB.........BBBBBBBBB.",
+	".MBBBBBBB...........BBBBBBBM.",
+	"..MMBBBB.............BBBBMM..",
+	"...MMMM...............MMMM...",
+]
+# A tick, 9 x 7.
+const TICK_ROWS := [
+	".......##",
+	"......###",
+	"##...###.",
+	"###.###..",
+	".#####...",
+	"..###....",
+	"...#.....",
+]
+
+# The ways a game is played ("input" in its game.json), as small pictures beside its
+# line: a phone, a gamepad, a keyboard, a hand (the camera). # is drawn, k is cut out.
+const INPUT_ROWS := {
+	"phones": [
+		"#######",
+		"#kkkkk#",
+		"#kkkkk#",
+		"#kkkkk#",
+		"#kkkkk#",
+		"#kkkkk#",
+		"#kkkkk#",
+		"#######",
+		"###k###",
+		"#######",
+	],
+	"pad": [
+		"..............",
+		"..............",
+		"..##########..",
+		".############.",
+		"##k#######k###",
+		"#kkk#####k#k##",
+		"##k#######k###",
+		"##############",
+		"####......####",
+		".##........##.",
+	],
+	"keyboard": [
+		"...............",
+		"...............",
+		"...............",
+		"###############",
+		"#k#k#k#k#k#k#k#",
+		"###############",
+		"##k#k#k#k#k#k##",
+		"###############",
+		"#k#kkkkkkkkk#k#",
+		"###############",
+	],
+	"hands": [
+		"...#.#.....",
+		".#.#.#.#...",
+		".#.#.#.#...",
+		".#.#.#.#...",
+		".#######.#.",
+		".#######.#.",
+		".########..",
+		".#######...",
+		"..#####....",
+		"..#####....",
+	],
+}
+## What to plug in for a way of playing that is not there. Phones and pads always are:
+## a phone is a gamepad on the console's own page (session.py).
+const INPUT_NEEDS := {"keyboard": "a keyboard", "hands": "a camera"}
+
+# Intro. ICON_Y and NAME_BASELINE match boot-logo/gameconsole.script, so the icon is
+# where the boot logo had it. The times are from the moment the icon is in place: at
+# once without the opening run, as the run's last picture settles with it.
+const ICON_PIXEL := 3.0  # grid squares per pixel of art/icon.png (34 x 28)
+const ICON_SIZE := Vector2(34, 28) * ICON_PIXEL
+const ICON_Y := 140.0
+const NAME_BASELINE := 228.0
+const TYPE_AT := 0.2
+const TYPE_FOR := 0.7
+const PRESS_AT := 1.15
+const GROW_AT := 1.45
+const GROW_FOR := 0.7
+const BAND_FOR := 0.3
+const INTRO_END := GROW_AT + GROW_FOR + BAND_FOR
+
+const LEAVE_FOR := 0.3
+## The console's name, typed out under its icon in the intro. CONSOLE_NAME, if set,
+## takes its place.
+const NAME := "open game console"
+# Each letter of the name blips one note higher, round a five-note scale.
+const TYPE_NOTES := [1.0, 1.125, 1.25, 1.5, 1.667]
+
+const LEFT := -1
+const RIGHT := 1
+const UP := -2
+const DOWN := 2
+
+# What the player is holding, which decides the names the hints give the buttons.
+enum { KEYS, PAD, PHONE }
+const BUTTON_NAMES := {
+	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc"},
+	PAD: {"accept": "A", "back": "B", "menu": "Start"},
+	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu"},
+}
+
+## The system menu's rows, in order: what each says, what choosing it does, and when it
+## shows ("keyboard": only while a keyboard is plugged in, for whoever is developing on
+## the console). A new row needs a line here and its action in _choose_row().
+const MENU_ROWS := [
+	{"name": "Back to games", "action": ""},
+	{"name": "Controllers", "action": "guide"},
+	{"name": "Bluetooth controllers", "action": "bluetooth"},
+	{"name": "Wi-Fi", "action": "wifi"},
+	{"name": "Screen", "action": "screen"},
+	{"name": "Theme", "action": "theme"},
+	{"name": "Sound", "action": "sound"},
+	{"name": "Camera", "action": "camera", "shows": "camera"},
+	{"name": "About", "action": "about"},
+	{"name": "Update", "action": "update"},
+	{"name": "USB stick", "action": "usb", "shows": "usb"},
+	{"name": "Factory reset", "action": "reset"},
+	{"name": "Licences", "action": "licences"},
+	{"name": "Trust this phone", "action": "trust"},
+	{"name": "Restart", "action": "restart"},
+	{"name": "Shut down", "action": "shutdown"},
+	{"name": "SSH", "action": "ssh", "shows": "keyboard"},
+	{"name": "Exit to terminal", "action": "exit", "shows": "keyboard"},
+]
+const MENU_SHOWN := 9  # rows on the screen at once; a longer list scrolls
+## The screen's sizes the Screen row offers, as session.py sets them, and their names.
+const SCREEN_MODES := ["1920x1080", "1280x720"]
+const SCREEN_NAMES := {"1920x1080": "1080p", "1280x720": "720p"}
+const KEEP_FOR := 15.0  # seconds to keep a new size before it is taken back
+## What the menu shows while it rests, as the Screen row offers them: the dim logo, one
+## of savers.gd's five, or a different one of the five each time and every few minutes.
+const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "shuffle"]
+const SAVER_NAMES := {"logo": "Dim logo", "bounce": "Bounce", "warp": "Warp", "snake": "Snake",
+	"bricks": "Bricks", "maze": "Maze", "shuffle": "All five, shuffled"}
+const SAVER_SLEEP := 16666  # microseconds between frames while one plays: 60 a second
+const RESET_HOLD := 3.0  # seconds OK is held to erase the console
+## Where sound can go (session.py's names), and what the Sound screen calls each.
+const SOUND_OUTPUTS := ["auto", "hdmi1", "hdmi2", "headphones"]
+const SOUND_NAMES := {"auto": "Auto", "hdmi1": "HDMI 1", "hdmi2": "HDMI 2", "headphones": "Headphones"}
+const SOUND_CARDS := {"vc4hdmi0": "HDMI 1", "vc4hdmi1": "HDMI 2", "Headphones": "Headphones"}
+## The Licences screen: the list of what ships, with a link to each licence
+## (licences/LICENCES.md). The texts themselves are not shown.
+const LICENCE_SHOWN := 11  # lines on the screen at once
+const LICENCE_LINE := 18.0
+const LICENCE_CHARS := 80  # characters a line, about the band's width in the small font
+## Rows that change the console: a phone must first type a code shown on the TV, to
+## show its owner can see it. Moving, playing, the guide and About are open to all.
+const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit"]
+const CODE_TRIES := 5  # wrong codes before that phone must wait
+const CODE_WAIT := 60.0  # seconds it waits
+const MENU_ROW := 24.0
+const MENU_WIDTH := 260.0
+## Turns the SSH server on or off, as root (setup-pi.sh installs it from ../ssh.sh).
+const SSH_HELPER := "/usr/local/sbin/console-ssh"
+## Sets the time zone, as root (from ../timezone.sh).
+const ZONE_HELPER := "/usr/local/sbin/console-timezone"
+
+## What a game.json's "input" list may hold: how the game is played. "phones" means the
+## game serves its own page for phones on port 8080.
+const INPUTS := ["phones", "pad", "keyboard", "hands"]
+## Get Games' folder: it is listed last, after every game.
+const STORE_ID := "get-games"
+## Where the menu writes its order of games as it opens, one id a line, for scripts
+## that start a game from it (dev/order.py), in the session's runtime folder.
+const ORDER_FILE := "console-menu-order"
+
+var _version := ""  # the console software's, from ../VERSION
+var _games: Array[Dictionary] = []
+var _games_dir := ""
+var _selected := 0
+var _scroll := 0.0
+var _grid_top := 0  # the first row of the grid on the screen
+var _grid_scroll := 0.0  # where the grid is drawn from, easing to _grid_top
+var _covers_left: Array[Dictionary] = []  # games whose covers are still to be loaded
+var _idle := 0.0  # seconds since the last press
+var _rest_after := 300.0  # CONSOLE_IDLE, in seconds
+var _resting := false  # the menu has gone dark, to spare the TV
+var _rest_moved := 0.0  # seconds since the resting logo last moved
+var _rest_step := 0  # where on its path the resting logo is
+var _saver: RefCounted  # the screen saver playing (savers.gd), while the menu rests with one
+var _awake_sleep := 0  # the engine's sleep between frames while awake, in microseconds
+var _menu_open := false
+var _menu_rows: Array[Dictionary] = []  # the rows showing now, from MENU_ROWS
+var _menu_row := 0
+var _menu_top := 0  # the first row on the screen, when the list is longer than it
+var _menu_looked := 0.0  # seconds since the menu last looked for a keyboard
+var _keyboard := false  # whether one is plugged in
+var _ssh := ""  # "on", "off", or "" where there is no SSH server to ask about
+var _ssh_wait := 0.0  # seconds left to wait for the SSH server to do as it was told
+var _zone_tried := false  # whether this menu has tried to set the time zone
+var _have := {}  # each way of playing -> whether the console has it now
+var _have_looked := 0.0  # seconds since it last looked
+var _input_art := {}  # each way of playing -> its picture
+var _using := KEYS  # what the hints are worded for: the last thing pressed
+var _remote: RefCounted  # phones as the remote (remote.gd)
+var _guide: RefCounted  # the controller guide (guide.gd), while it is showing
+var _wifi: RefCounted  # the Wi-Fi screen (wifi.gd), while it is showing
+var _about: RefCounted  # the About screen (about.gd), while it is showing
+var _update: RefCounted  # the Update screen (update.gd), while it is showing
+var _usb: RefCounted  # the USB screen (usb.gd), while it is showing
+var _camera: RefCounted  # the Camera screen (camera.gd), while it is showing
+var _usb_look: RefCounted  # a look at a stick just plugged in, before its screen shows
+var _usb_disks := PackedStringArray()  # the USB disks there were at the last look
+var _usb_any := false  # a stick with games is in, or games from sticks are installed
+var _pad_setup: RefCounted  # setting up an unknown pad's buttons (padsetup.gd), in the guide
+var _licences := PackedStringArray()  # the Licences screen's lines, while it shows
+var _licence_top := 0  # the first line on the screen
+var _sound_settings := {}  # sound.json: {"output", "blips"} (session.py)
+var _sound_open := false  # the Sound screen shows
+var _sound_row := 0  # 0 the output, 1 the blips, 2 the test sound
+var _blips := false  # the menu makes its sounds (they are on, and there is a sound driver)
+var _bluetooth: RefCounted  # the Bluetooth screen (bluetooth.gd), while it shows
+var _theme: RefCounted  # the Theme screen (theme.gd), while it shows
+var _colours := {}  # the theme's ten colours drawn with now (theme.gd's resolve())
+var _card: Control  # the Theme screen's copy of the games list, cut to its frame
+var _card_backdrop: ImageTexture  # its background, in the theme on show
+var _card_made := ""  # what that was made for
+var _screen := {}  # screen.json: {"mode", "margin", "saver", "trying", "was"} (session.py)
+var _screen_open := false  # the Screen screen is showing
+var _screen_row := 0  # 0 the size, 1 the margin, 2 the screen saver
+var _screen_size := ""  # the size chosen on that screen, not yet tried
+var _keep_left := -1.0  # seconds left to keep a new size, while asking
+var _reset_step := 0  # the Factory reset screen: 0 not showing, 1 asked once, 2 asked to hold
+var _held_since := -1.0  # when OK went down on that screen's second step, in seconds
+var _press_pad := -1  # the phone the press being handled came from, or -1 (keys, a pad)
+var _phone_code := ""  # the code the TV shows while a phone is asked for it
+var _code_pad := -1  # that phone
+var _code_row := {}  # the row it chose, done once the code is right
+var _code_wrong := {}  # token -> wrong codes in a row
+var _code_locked := {}  # token -> when, in seconds, it may try again
+var _power_check: RefCounted  # about.gd asked once as the menu opens, for its notice
+var _lock_art: Array[ImageTexture] = []  # the padlock, in bone and in charcoal
+var _code: ImageTexture  # the QR code of _coded
+var _coded := ""
+## The setup hotspot (TASK-11): with no network for this long, the console joins a saved
+## network in reach or raises its own (wifi.py setup). CONSOLE_HOTSPOT_AFTER changes it.
+const HOTSPOT_AFTER := 20.0
+var _hotspot_after := HOTSPOT_AFTER
+var _offline := 0.0  # seconds the console has had no address
+var _hotspot_job := ""  # "setup" or "hotspot-down", while wifi.py runs it
+var _hotspot_pid := -1
+var _hotspot_out := ""
+var _hotspot_asked := false  # asked whether the console's own Wi-Fi is up already
+var _pad_art: ImageTexture
+var _icon_art: ImageTexture
+var _blink := false
+var _blink_time := 0.0
+var _intro := -1.0  # seconds into the intro, -1 once it is over
+var _opening: Control  # the opening run, while the intro shows it
+var _logo_at := 0.0  # when, in the intro, the icon is in place
+var _sound: Node  # the intro's sounds (intro_sound.gd)
+var _leaving := -1.0
+var _choice := {}
+var _notice := ""
+var _next_path := ""
+var _stick := 0
+var _stick_wait := 0.0
+var _console_name := ""
+var _drawn := false
+var _ready_at := 0.0
+
+var _big: FontFile
+var _small: FontFile
+var _icon: Texture2D
+var _backdrop: TextureRect
+var _canvas: Control
+
+
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+	var select := ""
+	var guide_wanted := not Guide.seen()
+	var wifi_wanted := false
+	var about_wanted := false
+	var theme_wanted := false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--next="):
+			_next_path = arg.trim_prefix("--next=")
+		elif arg.begins_with("--select="):
+			select = arg.trim_prefix("--select=")
+		elif arg.begins_with("--notice="):
+			_notice = arg.trim_prefix("--notice=")
+		elif arg == "--intro":
+			_intro = 0.0
+		elif arg == "--guide":
+			guide_wanted = true
+		elif arg == "--no-guide":
+			guide_wanted = false
+		elif arg == "--wifi":
+			wifi_wanted = true
+		elif arg == "--about":
+			about_wanted = true
+		elif arg == "--theme":
+			theme_wanted = true
+		elif arg == "--update":
+			_update = Update.new()
+		elif arg == "--keep-screen":
+			_keep_left = KEEP_FOR
+
+	_big = _load_font("res://fonts/Jersey25-Regular.ttf")
+	_small = _load_font("res://fonts/Jersey10-Regular.ttf")
+	_console_name = OS.get_environment("CONSOLE_NAME")
+	if _console_name.is_empty():
+		_console_name = NAME
+	_version = read_version()
+	_use_colours(Colours.kept())  # before the covers, whose backdrops are made in them
+
+	var icon := Image.load_from_file(ProjectSettings.globalize_path("res://art/icon.png"))
+	if icon != null:
+		icon.resize(int(ICON_SIZE.x * U), int(ICON_SIZE.y * U), Image.INTERPOLATE_NEAREST)
+		_icon = ImageTexture.create_from_image(icon)
+
+	_screen = read_screen()
+	_sound_settings = read_sound()
+	var silent := "Dummy" in OS.get_cmdline_args()
+	_blips = _sound_settings.blips and not silent
+	var sound_wanted := "--sound" in OS.get_cmdline_user_args()
+	if OS.has_environment("CONSOLE_IDLE"):
+		_rest_after = maxf(float(OS.get_environment("CONSOLE_IDLE")), 1.0)
+	if OS.has_environment("CONSOLE_HOTSPOT_AFTER"):
+		_hotspot_after = maxf(float(OS.get_environment("CONSOLE_HOTSPOT_AFTER")), 1.0)
+	_load_pad_layouts()
+	_look_for_inputs()
+	_load_games()
+	for i in _games.size():
+		if _games[i].id == select:
+			_selected = i
+	_scroll = _selected
+	_follow_in_grid()
+	_grid_scroll = _grid_top
+	# The chosen game's cover now, for its backdrop; the rest a few at a time after
+	# (_load_some_covers), so thirty games open as soon as five.
+	if not _games.is_empty():
+		_load_cover(_games[_selected])
+
+	# The selected game's cover, blown up into big squares in the field's own colours.
+	_backdrop = TextureRect.new()
+	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_backdrop)
+
+	if _intro >= 0.0 and Opening.available():
+		_opening = Opening.new()
+		_opening.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(_opening)
+		_logo_at = Opening.END
+		# Low-processor mode sleeps between frames, which would hold the run under 60.
+		OS.low_processor_usage_mode = false
+
+	if _intro >= 0.0:
+		_sound = IntroSound.new()
+		add_child(_sound)
+		_sound.set_cues(_intro_cues())
+
+	_canvas = Control.new()
+	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.draw.connect(_draw_screen)
+	add_child(_canvas)
+	# The Theme screen's copy of the games list: the menu's own drawing at a third of
+	# its size, so a grid square is one pixel and the letters stay sharp.
+	_card = Control.new()
+	_card.clip_contents = true
+	_card.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.visible = false
+	_card.draw.connect(_draw_card)
+	_canvas.add_child(_card)
+	_canvas.resized.connect(_place_card)
+
+	_remote = Remote.new()
+	_remote.console_name = _console_name
+	_remote.set_theme(Colours.hex(_colours))
+	_remote.pressed.connect(
+		func(what: String, pad: int) -> void:
+			_use(PHONE)
+			_press_pad = pad
+			_press(what)
+			_press_pad = -1
+	)
+	_remote.changed.connect(
+		func() -> void:
+			if _code_pad >= 0 and not _remote.connected(_code_pad):
+				_end_code()
+			_use(_plugged_in())
+			if _wifi != null:
+				_wifi.hint_region(_remote.region())
+			_set_zone_once()
+			_tell_phones()
+			_canvas.queue_redraw()
+	)
+	_remote.released.connect(func(what: String) -> void: _release(what))
+	_remote.answered.connect(
+		func(text: String, cancelled: bool) -> void:
+			if _code_pad >= 0:
+				_code_answer(text, cancelled)
+			elif _wifi != null:
+				_use(PHONE)
+				_wifi.answer(text, cancelled)
+				_wifi_changed()
+	)
+	_using = _plugged_in()
+	Input.joy_connection_changed.connect(
+		func(device: int, connected: bool) -> void:
+			if _guide != null and not connected:
+				_guide.pad_gone(device)
+			_use(_plugged_in())
+			_canvas.queue_redraw()
+	)
+	RenderingServer.set_default_clear_color(FIELD)
+	_show_backdrop()
+	if guide_wanted:
+		_open_guide(true)
+	elif wifi_wanted:
+		_open_wifi()
+	elif about_wanted:
+		_open_about()
+	elif theme_wanted:
+		_open_theme()
+	if _update != null:
+		_backdrop.visible = false
+	_power_check = About.new(false)
+	if (_blips or sound_wanted) and _sound == null:
+		_sound = IntroSound.new()
+		add_child(_sound)
+	if sound_wanted:
+		_sound_open = true
+		_sound_row = 2
+		_backdrop.visible = false
+		_sound.play.call_deferred("menu", -6.0)  # the test sound, on the output just chosen
+	_usb_disks = _usb_disks_now()
+	# A stick already in when the menu opens is only looked at for the system menu's row;
+	# one plugged in while it shows opens the screen. CONSOLE_USB_FAKE opens it at once.
+	_usb_look = Usb.new()
+	if OS.has_environment("CONSOLE_USB_FAKE"):
+		_usb_look.set_meta("show", true)
+	_tell_phones()
+	_ready_at = Time.get_ticks_msec() / 1000.0
+
+
+func _load_font(path: String) -> FontFile:
+	var font := FontFile.new()
+	font.load_dynamic_font(path)
+	font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	font.hinting = TextServer.HINTING_NONE
+	font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	return font
+
+
+## The console software's version: the one line of the VERSION file beside this
+## project's folder (~/console/VERSION on the Pi). "" if it is not there.
+static func read_version() -> String:
+	var folder := ProjectSettings.globalize_path("res://").rstrip("/").get_base_dir()
+	return FileAccess.get_file_as_string(folder.path_join("VERSION")).strip_edges()
+
+
+## What is wrong with a game.json's "input", in words short enough for the tile's one
+## line under the file's name. "" when it is a list of INPUTS.
+static func _wrong_input(value: Variant) -> String:
+	if not value is Array:
+		return "\"input\" must be a list of phones, pad, keyboard or hands."
+	for item: Variant in value:
+		if not item is String or not item in INPUTS:
+			return "\"input\" has %s, not phones, pad, keyboard or hands." % JSON.stringify(item)
+	return ""
+
+
+## One game per folder that holds a game.json. A broken game.json still gets a tile, so
+## whoever added the game can see what is wrong with it.
+func _load_games() -> void:
+	_games_dir = OS.get_environment("GAMES_DIR")
+	if _games_dir.is_empty():
+		_games_dir = OS.get_environment("HOME").path_join("games")
+
+	for folder in DirAccess.get_directories_at(_games_dir):
+		var dir := _games_dir.path_join(folder)
+		var file := dir.path_join("game.json")
+		if not FileAccess.file_exists(file):
+			continue
+		var game := {
+			"id": folder, "dir": dir, "title": folder, "description": "", "info": "",
+			"command": "", "problem": "", "cover": null, "backdrop": null,
+			# How it is played, as its game.json says. null when it does not say.
+			"input": null,
+			"keys": null,  # the phone gamepad's buttons as keys, for a keyboard game
+		}
+		var cover := "cover.png"
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+		if data is Dictionary:
+			game.title = str(data.get("title", folder))
+			game.description = str(data.get("description", ""))
+			game.info = str(data.get("info", ""))
+			game.command = str(data.get("command", ""))
+			if data.get("keys") is Dictionary:
+				game.keys = data["keys"]
+			cover = str(data.get("cover", cover))
+			if game.command.is_empty():
+				game.problem = "%s has no \"command\", so there is nothing to start." % file
+			elif data.has("input"):
+				var wrong := _wrong_input(data["input"])
+				if wrong.is_empty():
+					game.input = data["input"]
+				else:
+					game.problem = "%s: %s" % [file, wrong]
+		else:
+			game.problem = "%s is not valid JSON." % file
+		if FileAccess.file_exists(dir.path_join(cover)):
+			game.cover_path = dir.path_join(cover)
+		_games.append(game)
+
+	# The game played last first, then the games never played in title order, then
+	# Get Games. session.py notes each start in played.json.
+	var played := _read_played()
+	_games.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool:
+			if (a.id == STORE_ID) != (b.id == STORE_ID):
+				return b.id == STORE_ID
+			var a_at := float(played.get(a.id, 0.0))
+			var b_at := float(played.get(b.id, 0.0))
+			if a_at != b_at:
+				return a_at > b_at
+			return str(a.title).naturalnocasecmp_to(str(b.title)) < 0
+	)
+	_write_order()
+	for game in _games:
+		if game.has("cover_path"):
+			_covers_left.append(game)
+
+
+## When each game was last started, by id, from the file session.py keeps beside the
+## guide's. Empty if there is none.
+static func _read_played() -> Dictionary:
+	var path := Guide.seen_file().get_base_dir().path_join("played.json")
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return data if data is Dictionary else {}
+
+
+func _write_order() -> void:
+	var folder := OS.get_environment("XDG_RUNTIME_DIR")
+	if folder.is_empty():
+		return
+	var lines := PackedStringArray()
+	for game in _games:
+		lines.append(game.id)
+	var path := folder.path_join(ORDER_FILE)
+	var file := FileAccess.open(path + ".part", FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string("\n".join(lines) + "\n")
+	file.close()
+	DirAccess.rename_absolute(path + ".part", path)
+
+
+## Loads a game's cover, at the size it is drawn: a big square in the row, a small one
+## in the grid, so thirty covers do not take thirty big pictures of graphics memory.
+func _load_cover(game: Dictionary) -> void:
+	_covers_left.erase(game)
+	if not game.has("cover_path") or game.cover != null:
+		return
+	_add_cover(game, game.cover_path)
+	if _backdrop != null and is_same(_games[_selected], game):
+		_show_backdrop()
+
+
+## Loads covers until a few milliseconds are spent: the chosen game's first, then those
+## on the screen, then the rest.
+func _load_some_covers() -> void:
+	var until := Time.get_ticks_msec() + 12
+	while not _covers_left.is_empty() and Time.get_ticks_msec() < until:
+		var next: Dictionary = _covers_left[0]
+		var best := INF
+		for game in _covers_left:
+			var away := absf(_games.find(game) - _selected)
+			if away < best:
+				best = away
+				next = game
+		_load_cover(next)
+		_canvas.queue_redraw()
+		if _covers_left.is_empty():
+			print("[menu] %d covers loaded by %.1f s" % [_games.size(), Time.get_ticks_msec() / 1000.0])
+
+
+func _add_cover(game: Dictionary, path: String) -> void:
+	var image := Image.load_from_file(path)
+	if image == null or image.is_empty():
+		return
+	image.convert(Image.FORMAT_RGBA8)
+	var side := mini(image.get_width(), image.get_height())
+	image = image.get_region(Rect2i(
+		(image.get_width() - side) / 2, (image.get_height() - side) / 2, side, side))
+	var big := int((GRID_TILE if _in_grid() else COVER_BIG) * U)
+	image.resize(big, big, Image.INTERPOLATE_LANCZOS)
+
+	# Backdrop: the middle 16:9 strip, shrunk to 64 x 36, its brightness kept for
+	# recolouring in the theme's background (_tinted).
+	var strip := image.get_region(Rect2i(0, big * 7 / 32, big, big * 9 / 16))
+	strip.resize(64, 36, Image.INTERPOLATE_LANCZOS)
+	var shades := PackedFloat32Array()
+	shades.resize(64 * 36)
+	for y in 36:
+		for x in 64:
+			shades[y * 64 + x] = strip.get_pixel(x, y).get_luminance()
+	game.shades = shades
+	game.backdrop = _tinted(shades, FIELD_DARK, FIELD_LIGHT)
+	game.tinted = [FIELD_DARK, FIELD_LIGHT]
+
+	image.generate_mipmaps()
+	game.cover = ImageTexture.create_from_image(image)
+
+
+## A backdrop from a cover's brightness: from `dark` where the cover is black to
+## `light` where it is white.
+static func _tinted(shades: PackedFloat32Array, dark: Color, light: Color) -> ImageTexture:
+	var image := Image.create(64, 36, false, Image.FORMAT_RGBA8)
+	for i in shades.size():
+		image.set_pixel(i % 64, i / 64, dark.lerp(light, shades[i]))
+	return ImageTexture.create_from_image(image)
+
+
+func _show_backdrop() -> void:
+	if _games.is_empty():
+		_backdrop.texture = null
+		return
+	var game := _games[_selected]
+	if game.get("shades") != null and game.tinted != [FIELD_DARK, FIELD_LIGHT]:  # the theme changed
+		game.backdrop = _tinted(game.shades, FIELD_DARK, FIELD_LIGHT)
+		game.tinted = [FIELD_DARK, FIELD_LIGHT]
+	_backdrop.texture = game.backdrop
+
+
+## Words the hints for a keyboard, a gamepad or a phone.
+func _use(what: int) -> void:
+	if _using != what:
+		_using = what
+		_canvas.queue_redraw()
+
+
+## What to word the hints for before anything is pressed: what is plugged in.
+func _plugged_in() -> int:
+	if not Input.get_connected_joypads().is_empty():
+		return PAD
+	return PHONE if _remote.phones() > 0 else KEYS
+
+
+func _button(what: String) -> String:
+	return BUTTON_NAMES[_using][what]
+
+
+## Gives the phones the words for what the TV shows now.
+func _tell_phones() -> void:
+	if not _phone_code.is_empty():
+		_remote.show("A phone is typing the code on the TV", "Back on the TV, or on that phone, stops it.")
+	elif _keep_left >= 0.0:
+		_remote.show("Keep this screen size?", "OK keeps it. Back, or nothing for %d seconds, goes back." % ceili(_keep_left))
+	elif _resting:
+		_remote.show(_console_name, "Resting. Any button wakes it.")
+	elif _intro >= 0.0:
+		_remote.show(_console_name, "OK skips the opening.")
+	elif _pad_setup != null:
+		_remote.show("Setting up a controller", _pad_setup.ask() + ". Back stops.")
+	elif _sound_open:
+		_remote.show("Sound", _sound_words()[_sound_row])
+	elif _bluetooth != null:
+		var words: Array = _bluetooth.phone_words()
+		_remote.show(words[0], words[1])
+	elif not _licences.is_empty():
+		_remote.show("Licences", "Line %d of %d. Up and down read on, left and right a page." % [
+			_licence_top + 1, _licences.size()])
+	elif _guide != null:
+		var words: Array = _guide.phone_words()
+		_remote.show(words[0], words[1])
+	elif _wifi != null:
+		var words: Array = _wifi.phone_words()
+		_remote.show(words[0], words[1])
+	elif _about != null:
+		var words: Array = _about.phone_words()
+		_remote.show(words[0], words[1])
+	elif _update != null:
+		var words: Array = _update.words()
+		_remote.show(words[0], words[1])
+	elif _usb != null:
+		var words: Array = _usb.phone_words()
+		_remote.show(words[0], words[1])
+	elif _camera != null:
+		var words: Array = _camera.phone_words()
+		_remote.show(words[0], words[1])
+	elif _theme != null:
+		var words: Array = _theme.phone_words()
+		_remote.show(words[0], words[1])
+	elif _reset_step == 1:
+		_remote.show("Erase this console?", "OK goes on. Back keeps everything.")
+	elif _reset_step == 2:
+		_remote.show("Erase this console?", "Hold OK for three seconds to erase it all. Back keeps everything.")
+	elif _screen_open:
+		_remote.show("Screen", ["Size: %s" % SCREEN_NAMES[_screen_size], "Margin: %d%%" % _screen.margin,
+			"Screen saver: %s. OK shows it." % SAVER_NAMES[_screen.saver]][_screen_row])
+	elif _menu_open:
+		_remote.show("Menu", _row_words(_menu_rows[_menu_row]))
+	elif _games.is_empty():
+		_remote.show("No games yet", "")
+	elif not _games[_selected].problem.is_empty():
+		_remote.show(_games[_selected].title, "This game cannot start.")
+	elif not _needs(_games[_selected]).is_empty():
+		_remote.show(_games[_selected].title, _needs(_games[_selected]) + ". OK starts it anyway.")
+	elif not _notice.is_empty():  # what the TV says across its top, the phones say too
+		_remote.show(_games[_selected].title, _notice)
+	else:
+		_remote.show(_games[_selected].title,
+			"OK plays it." if _games.size() < 2 else "OK plays it. The arrows choose another.")
+
+
+## Every letter of both sizes, rendered before a screen of words asks for them all in
+## one frame (CLAUDE.md: "Render the letters before drawing them").
+func _warm_letters() -> void:
+	var server := TextServerManager.get_primary_interface()
+	for sized: Array in [[_big, BIG], [_small, SMALL]]:
+		for rid: RID in sized[0].get_rids():
+			server.font_render_range(rid, Vector2i(sized[1], 0), 32, 126)
+
+
+func _open_guide(first_run: bool) -> void:
+	_warm_letters()
+	_guide = Guide.new(_remote)
+	_guide.first_run = first_run
+	_backdrop.visible = false
+
+
+func _close_guide() -> void:
+	Guide.mark_seen()
+	_guide = null
+	_backdrop.visible = true
+
+
+func _open_wifi() -> void:
+	_warm_letters()
+	_wifi = Wifi.new(_remote.region())
+	_backdrop.visible = false
+
+
+func _open_about() -> void:
+	_warm_letters()
+	_about = About.new()
+	_backdrop.visible = false
+
+
+func _close_wifi() -> void:
+	_wifi = null
+	_remote.unask()
+	_backdrop.visible = true
+
+
+## After the Wi-Fi screen changed: the phones' box for a password, their words, the TV.
+func _wifi_changed() -> void:
+	if _wifi != null and _wifi.hotspot_dropped:
+		# Joined from the console's own network, which has gone with its phones: show the
+		# code for the new one on the TV, where they can find it.
+		var ssid: String = _wifi.connected
+		_set_hotspot({})
+		_close_wifi()
+		_open_guide(false)
+		_guide.joined = ssid
+		_remote.unask()
+		_tell_phones()
+		_canvas.queue_redraw()
+		return
+	if _wifi != null and _wifi.asking():
+		var words: Array = _wifi.ask_words()
+		_remote.ask(words[0], words[1], words[2])
+	else:
+		_remote.unask()
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## A keyboard's keys while the Wi-Fi screen wants a password: letters, not choices.
+func _type(event: InputEventKey) -> void:
+	_use(KEYS)
+	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER:
+			if not event.echo:
+				_press("accept")
+			return
+		KEY_ESCAPE:
+			if not event.echo:
+				_press("back")
+			return
+		KEY_BACKSPACE:
+			_wifi.erase()
+		_:
+			if event.unicode >= 32:
+				_wifi.add_character(char(event.unicode))
+	_wifi_changed()
+
+
+# ---------------------------------------------------------------------------- input
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _pad_setup != null and (event is InputEventJoypadButton or event is InputEventJoypadMotion) \
+			and event.device == _pad_setup.device:
+		if _pad_setup.take(event):
+			_pad_setup_moved()
+		return
+	if _wifi != null and _wifi.typing() and event is InputEventKey and event.pressed:
+		_type(event)
+		return
+	var press := ""
+	if event is InputEventKey and event.pressed:
+		match event.keycode:
+			KEY_LEFT, KEY_A:
+				press = "left"
+			KEY_RIGHT, KEY_D:
+				press = "right"
+			KEY_UP, KEY_W:
+				press = "up"
+			KEY_DOWN, KEY_S:
+				press = "down"
+			KEY_ENTER, KEY_KP_ENTER, KEY_SPACE:
+				press = "" if event.echo else "accept"
+			KEY_ESCAPE:
+				press = "" if event.echo else "menu"
+			KEY_BACKSPACE:
+				press = "" if event.echo else "back"
+		if not press.is_empty():
+			_use(KEYS)
+	elif event is InputEventKey and not event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		_release("accept")
+	elif event is InputEventJoypadButton and not event.pressed and event.button_index == JOY_BUTTON_A:
+		_release("accept")
+	elif event is InputEventJoypadButton and event.pressed:
+		_use(PAD)
+		if _guide != null and _guide.pad_pressed(event.device):
+			_canvas.queue_redraw()
+			return
+		# A pad with no layout cannot press the right button to set itself up: any of
+		# its buttons does, on the guide's controller page.
+		if _guide != null and _guide.page == Guide.PAD and not Input.is_joy_known(event.device):
+			_pad_setup = PadSetup.new(event.device)
+			_tell_phones()
+			_canvas.queue_redraw()
+			return
+		match event.button_index:
+			JOY_BUTTON_DPAD_LEFT:
+				press = "left"
+			JOY_BUTTON_DPAD_RIGHT:
+				press = "right"
+			JOY_BUTTON_DPAD_UP:
+				press = "up"
+			JOY_BUTTON_DPAD_DOWN:
+				press = "down"
+			JOY_BUTTON_A:
+				press = "accept"
+			JOY_BUTTON_B:
+				press = "back"
+			JOY_BUTTON_START:
+				press = "menu"
+	if not press.is_empty():
+		_press(press)
+
+
+func _press(what: String) -> void:
+	if _leaving >= 0.0:
+		return
+	_idle = 0.0
+	_update_good()
+	if _resting:  # the first press only wakes the menu
+		_wake()
+		return
+	if _blips and _intro < 0.0 and _sound != null:
+		_sound.play({"accept": "ok", "back": "back", "menu": "back"}.get(what, "move"))
+	if not _phone_code.is_empty():  # a phone is typing the TV's code: Back stops it
+		if what in ["back", "menu"]:
+			_end_code()
+		_canvas.queue_redraw()
+		return
+	if _keep_left >= 0.0:
+		if what == "accept":
+			_keep_screen()
+		elif what in ["back", "menu"]:
+			_screen_back()
+		_tell_phones()
+		_canvas.queue_redraw()
+		return
+	if _intro >= 0.0:
+		_end_intro()  # any press skips the intro
+		_sound.hush()
+	elif _pad_setup != null:
+		if what in ["back", "menu"]:  # from a phone or a keyboard: stop, keeping nothing
+			_pad_setup = null
+	elif _bluetooth != null:
+		if _bluetooth.changes(what) and _press_pad >= 0 and not _remote.trusted(_press_pad):
+			_ask_code(_press_pad, {"name": "Bluetooth controllers", "action": "bluetooth"})
+		elif _bluetooth.press(what):
+			_close_bluetooth()
+	elif _sound_open:
+		_sound_press(what)
+	elif not _licences.is_empty():
+		var page := LICENCE_SHOWN - 1
+		match what:
+			"up":
+				_licence_top -= 1
+			"down":
+				_licence_top += 1
+			"left":
+				_licence_top -= page
+			"right", "accept":
+				_licence_top += page
+			"back", "menu":
+				_licences = PackedStringArray()
+				_backdrop.visible = true
+		_licence_top = clampi(_licence_top, 0, maxi(_licences.size() - LICENCE_SHOWN, 0))
+	elif _guide != null:
+		var unknown := _unknown_pad()
+		if what == "accept" and _guide.page == Guide.PAD and unknown >= 0:
+			_pad_setup = PadSetup.new(unknown)
+		elif _guide.press(what):
+			_close_guide()
+	elif _wifi != null:
+		if _wifi.press(what):
+			_close_wifi()
+		_wifi_changed()
+	elif _about != null:
+		if what in ["accept", "back", "menu"]:
+			_about = null
+			_backdrop.visible = true
+	elif _update != null:
+		if _update.press(what):
+			_update = null
+			_backdrop.visible = true
+	elif _camera != null:
+		if _camera.press(what):
+			_camera = null
+			_backdrop.visible = true
+	elif _theme != null:
+		var closing: bool = _theme.press(what)
+		if _theme.changed:
+			_theme.changed = false
+			_set_colours(_theme.applied())
+		if closing:
+			_theme = null
+			_card.visible = false
+			_backdrop.visible = true
+	elif _usb != null:
+		# Installing or removing changes the console: a phone shows the TV's code first.
+		if _usb.changes(what) and _press_pad >= 0 and not _remote.trusted(_press_pad):
+			_ask_code(_press_pad, {"name": "USB stick", "action": "usb"})
+		elif _usb.press(what):
+			_usb = null
+			_backdrop.visible = true
+	elif _reset_step > 0:
+		_reset_press(what)
+	elif _screen_open:
+		_screen_press(what)
+	elif _menu_open:
+		match what:
+			"up":
+				_move_row(-1)
+			"down":
+				_move_row(1)
+			"accept":
+				_choose_row(_menu_rows[_menu_row])
+			"back", "menu":
+				_menu_open = false
+	else:
+		match what:
+			"left":
+				_step(-1)
+			"right":
+				_step(1)
+			"up":
+				_step_row(-1)
+			"down":
+				_step_row(1)
+			"accept":
+				if not _games.is_empty() and _games[_selected].problem.is_empty():
+					var game := _games[_selected]
+					_leave({
+						"action": "game", "id": game.id, "title": game.title,
+						"dir": game.dir, "command": game.command,
+						# session.py serves phones a gamepad unless the game has its
+						# own page for them, which only this says.
+						"input": game.input,
+						# For a game that reads only a keyboard: which key each of the
+						# phone gamepad's buttons presses.
+						"keys": game.keys,
+					})
+			"menu":
+				_open_menu()
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## A phone that is not trusted chose a row that changes the console: the TV shows a
+## code, and only that phone is asked to type it. Right, and the phone is trusted from
+## then on (remote.gd keeps it), and the row is done.
+func _ask_code(pad: int, row: Dictionary) -> void:
+	var token: String = _remote.token_of(pad)
+	var now := Time.get_ticks_msec() / 1000.0
+	if token.is_empty():
+		_notice = "This phone's browser keeps no settings, so it cannot be trusted. Use a keyboard or gamepad."
+		_menu_open = false
+		return
+	if float(_code_locked.get(token, 0.0)) > now:
+		_notice = "Too many wrong codes from that phone. It can try again in %d seconds." % ceili(_code_locked[token] - now)
+		_menu_open = false
+		return
+	_phone_code = "%04d" % randi_range(0, 9999)
+	if OS.has_environment("CONSOLE_PHONE_CODE"):  # the same code each time, for tests
+		_phone_code = OS.get_environment("CONSOLE_PHONE_CODE")
+	_code_pad = pad
+	_code_row = row
+	_remote.ask("Type the code on the TV", "Once, and this phone may change the console.", false, pad, "OK", true)
+	print("[menu] a phone was asked for the TV's code, for %s" % row.name)
+
+
+func _code_answer(text: String, cancelled: bool) -> void:
+	var token: String = _remote.token_of(_code_pad)
+	if cancelled:
+		_end_code()
+	elif text.strip_edges() == _phone_code:
+		_code_wrong.erase(token)
+		_remote.trust(_code_pad)
+		print("[menu] a phone typed the right code, and is trusted")
+		var row := _code_row
+		var pad := _code_pad
+		_end_code()
+		_press_pad = pad
+		_choose_row(row)
+		_press_pad = -1
+	else:
+		var wrong := int(_code_wrong.get(token, 0)) + 1
+		_code_wrong[token] = wrong
+		if wrong >= CODE_TRIES:
+			_code_wrong.erase(token)
+			_code_locked[token] = Time.get_ticks_msec() / 1000.0 + CODE_WAIT
+			_end_code()
+			_notice = "Too many wrong codes from that phone. It can try again in a minute."
+		else:
+			_remote.ask("Wrong code. Type the one on the TV",
+				"%d tries left." % (CODE_TRIES - wrong), true, _code_pad, "OK", true)
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+func _end_code() -> void:
+	_phone_code = ""
+	_code_pad = -1
+	_code_row = {}
+	_remote.unask()
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+func _draw_code(bleed: Rect2) -> void:
+	_canvas.draw_rect(bleed, _veil())
+	var size := Vector2(380.0, 110.0)
+	var at := ((GRID - size) / 2.0).round()
+	_box(at.x, at.y, size.x, size.y, BEZEL)
+	_box(at.x + 3.0, at.y + 3.0, size.x - 6.0, size.y - 6.0, SHELL)
+	_text(_small, SMALL, "A phone asks to change the console. Its code:", 320.0, at.y + 24.0, MIST, 0)
+	_text(_big, BIG, " ".join(_phone_code.split("")), 320.0, at.y + 68.0, BONE, 0)
+	_text(_small, SMALL, "Type it on that phone.", 320.0, at.y + 94.0, MIST, 0)
+	_hint(24.0, [_button("back")], "Stop")
+
+
+## The Factory reset screen: asked once, then OK held for RESET_HOLD seconds, so no
+## stray press erases a console. Back leaves it at either step.
+func _reset_press(what: String) -> void:
+	match what:
+		"accept":
+			if _reset_step == 1:
+				_reset_step = 2
+			elif _held_since < 0.0:
+				_held_since = Time.get_ticks_msec() / 1000.0
+		"back", "menu":
+			_reset_step = 0
+			_held_since = -1.0
+			_backdrop.visible = true
+
+
+## A button let go: on the Factory reset screen, OK let go too soon starts the hold over.
+func _release(what: String) -> void:
+	if what == "accept" and _reset_step == 2 and _held_since >= 0.0 and _leaving < 0.0:
+		_held_since = -1.0
+		_canvas.queue_redraw()
+
+
+## The screen's settings, as session.py keeps them (read_screen there).
+static func read_screen() -> Dictionary:
+	var path := Guide.seen_file().get_base_dir().path_join("screen.json")
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var screen: Dictionary = data if data is Dictionary else {}
+	if not screen.get("mode") in SCREEN_MODES:
+		screen.mode = SCREEN_MODES[0]
+	screen.margin = clampi(int(screen.get("margin", 0)), 0, 10)
+	if not screen.get("saver") in SAVERS:
+		screen.saver = SAVERS[0]
+	return screen
+
+
+func _write_screen() -> void:
+	var path := Guide.seen_file().get_base_dir().path_join("screen.json")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path + ".part", FileAccess.WRITE)
+	if file == null:
+		return
+	file.store_string(JSON.stringify(_screen, " ", true) + "\n")
+	file.close()
+	DirAccess.rename_absolute(path + ".part", path)
+
+
+## The Screen screen: up and down choose the size, the margin or the screen saver, left
+## and right change it. The margin shows at once. A new size is tried by session.py (the
+## menu closes and comes back at it), then kept with OK or taken back. OK on the screen
+## saver shows it, until the next press.
+func _screen_press(what: String) -> void:
+	match what:
+		"up":
+			_screen_row = wrapi(_screen_row - 1, 0, 3)
+		"down":
+			_screen_row = wrapi(_screen_row + 1, 0, 3)
+		"left", "right":
+			var by := -1 if what == "left" else 1
+			if _screen_row == 0:
+				_screen_size = SCREEN_MODES[wrapi(SCREEN_MODES.find(_screen_size) + by, 0, SCREEN_MODES.size())]
+			elif _screen_row == 1:
+				_screen.margin = clampi(int(_screen.margin) + by, 0, 10)
+			else:
+				_screen.saver = SAVERS[wrapi(SAVERS.find(_screen.saver) + by, 0, SAVERS.size())]
+		"accept":
+			if _screen_row == 2:
+				_write_screen()
+				_rest(true)
+				return
+			if _screen_row == 0 and _screen_size != _screen.mode:
+				_screen.was = _screen.mode
+				_screen.mode = _screen_size
+				_screen.trying = true
+				_write_screen()
+				_leave({"action": "screen"})
+				return
+			_close_screen()
+		"back", "menu":
+			_close_screen()
+
+
+func _close_screen() -> void:
+	_screen_open = false
+	_backdrop.visible = true
+	_write_screen()
+
+
+## OK while asking: the new size stays.
+func _keep_screen() -> void:
+	_keep_left = -1.0
+	_screen.trying = false
+	_screen.erase("was")
+	_write_screen()
+
+
+## Back, or no answer in time: the old size again, through session.py.
+func _screen_back() -> void:
+	_keep_left = -1.0
+	_screen.mode = _screen.get("was", SCREEN_MODES[0])
+	_screen.trying = false
+	_screen.erase("was")
+	_write_screen()
+	_leave({"action": "screen"})
+
+
+## The console takes the time zone of the first phone to reach its remote, once ever:
+## the file timezone-set beside guide-seen says it is done. A later phone in another
+## zone changes nothing.
+func _set_zone_once() -> void:
+	var zone: String = _remote.zone()
+	if _zone_tried or zone.is_empty():
+		return
+	_zone_tried = true
+	var marker := Guide.seen_file().get_base_dir().path_join("timezone-set")
+	if FileAccess.file_exists(marker):
+		return
+	var out := []
+	var code := OS.execute("sudo", ["-n", ZONE_HELPER, zone], out, true)
+	if code != 0:
+		print("[menu] could not set the time zone to %s: %s" % [zone, "".join(out).strip_edges()])
+		return
+	print("[menu] time zone set to %s, from a phone" % zone)
+	DirAccess.make_dir_recursive_absolute(marker.get_base_dir())
+	var file := FileAccess.open(marker, FileAccess.WRITE)
+	if file != null:
+		file.store_string(zone + "\n")
+
+
+## The menu goes dark after a while with nothing pressed, as a TV left on a still
+## picture can keep a ghost of it. Only a small dim logo moves about, or the screen
+## saver chosen on the Screen screen plays (savers.gd). The backdrop goes, and nothing
+## covers the whole screen: on this Pi each full-screen draw costs. `asked` is the
+## Screen screen showing the saver because OK was pressed there.
+func _rest(asked := false) -> void:
+	_resting = true
+	_rest_moved = 0.0
+	_awake_sleep = OS.low_processor_usage_mode_sleep_usec
+	if _screen.saver == "logo":
+		# The loop itself is most of what an idle menu costs: tick ten times a second.
+		OS.low_processor_usage_mode_sleep_usec = 100000
+	else:
+		_saver = Savers.new(_screen.saver, _small, SMALL)
+		OS.low_processor_usage_mode_sleep_usec = SAVER_SLEEP
+	_backdrop.visible = false
+	RenderingServer.set_default_clear_color(Color.BLACK)
+	if asked:
+		print("[menu] showing the screen saver: %s" % _screen.saver)
+	else:
+		print("[menu] resting after %d s with nothing pressed (%s)" % [int(_rest_after), _screen.saver])
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+func _wake() -> void:
+	_resting = false
+	_saver = null
+	OS.low_processor_usage_mode_sleep_usec = _awake_sleep
+	_backdrop.visible = _guide == null and _wifi == null and not _screen_open
+	RenderingServer.set_default_clear_color(FIELD)
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## The screen saver, or with none the dim logo, somewhere on a slow path round the
+## screen, moved a step at a time.
+func _draw_resting(bleed: Rect2) -> void:
+	if _saver != null:
+		_saver.draw(_canvas, bleed)
+		return
+	if _icon == null:
+		return
+	var size := _icon.get_size() / 2.0
+	var room := bleed.size - size - Vector2(48, 48)
+	var t := _rest_step * 0.37
+	var at := bleed.position + Vector2(24, 24) + Vector2(
+		room.x * (0.5 + 0.5 * sin(t * 0.71)), room.y * (0.5 + 0.5 * sin(t * 1.13 + 1.0)))
+	_canvas.draw_texture_rect(_icon, Rect2(at.snappedf(U), size), false, Color(0.35, 0.35, 0.35))
+
+
+# ---------------------------------------------------------------------- system menu
+
+func _open_menu() -> void:
+	_menu_open = true
+	_keyboard = has_keyboard()
+	_ssh = ssh_state()
+	_menu_looked = 0.0
+	_menu_rows = _rows_showing()
+	_menu_row = 0
+	_menu_top = 0
+
+
+## The rows of MENU_ROWS that show now. CONSOLE_MENU_TEST_ROWS=N adds N rows that do
+## nothing, to see a list too long for the screen.
+func _rows_showing() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	for row: Dictionary in MENU_ROWS:
+		if row.get("shows", "") == "keyboard" and not _keyboard:
+			continue
+		if row.action == "ssh" and _ssh.is_empty():
+			continue
+		if row.get("shows", "") == "usb" and not _usb_any:
+			continue
+		if row.get("shows", "") == "camera" and not _have.get("hands", false):
+			continue
+		rows.append(row)
+	var extra := int(OS.get_environment("CONSOLE_MENU_TEST_ROWS"))
+	for i in extra:
+		rows.insert(3 + i, {"name": "Test row %d" % (i + 1), "action": "none"})
+	return rows
+
+
+## The rows changed while the menu is open (a keyboard came or went): the same row stays
+## chosen if it is still there, else the first.
+func _rows_changed() -> void:
+	var was: String = _menu_rows[_menu_row].name
+	_menu_rows = _rows_showing()
+	_menu_row = 0
+	for i in _menu_rows.size():
+		if _menu_rows[i].name == was:
+			_menu_row = i
+	_move_row(0)
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## Moves the choice, round from the last row to the first, and scrolls to keep it on
+## the screen.
+func _move_row(by: int) -> void:
+	_menu_row = wrapi(_menu_row + by, 0, _menu_rows.size())
+	if _menu_row < _menu_top:
+		_menu_top = _menu_row
+	elif _menu_row >= _menu_top + MENU_SHOWN:
+		_menu_top = _menu_row - MENU_SHOWN + 1
+	_menu_top = clampi(_menu_top, 0, maxi(_menu_rows.size() - MENU_SHOWN, 0))
+
+
+func _choose_row(row: Dictionary) -> void:
+	if row.action in GUARDED and _press_pad >= 0 and not _remote.trusted(_press_pad):
+		_ask_code(_press_pad, row)
+		return
+	match row.action:
+		"":
+			_menu_open = false
+		"none":
+			pass
+		"guide":
+			_menu_open = false
+			_open_guide(false)
+		"wifi":
+			_menu_open = false
+			_open_wifi()
+		"about":
+			_menu_open = false
+			_open_about()
+		"update":
+			_menu_open = false
+			_warm_letters()
+			_update = Update.new()
+			_backdrop.visible = false
+		"camera":
+			_menu_open = false
+			if _camera == null:
+				_warm_letters()
+				_camera = Camera.new()
+				_backdrop.visible = false
+		"usb":
+			_menu_open = false
+			if _usb == null:
+				_warm_letters()
+				_usb = Usb.new()
+				_backdrop.visible = false
+		"trust":
+			_menu_open = false
+			_notice = "This phone is trusted." if _press_pad >= 0 \
+				else "Choose Trust this phone from the phone to trust."
+		"licences":
+			_menu_open = false
+			_open_licences()
+		"bluetooth":
+			_menu_open = false
+			if _bluetooth == null:
+				_warm_letters()
+				_bluetooth = Bluetooth.new()
+				_backdrop.visible = false
+		"sound":
+			_menu_open = false
+			_sound_open = true
+			_sound_row = 0
+			_backdrop.visible = false
+		"theme":
+			_menu_open = false
+			_open_theme()
+		"reset":
+			_menu_open = false
+			_reset_step = 1
+			_held_since = -1.0
+			_backdrop.visible = false
+		"screen":
+			_menu_open = false
+			_screen_open = true
+			_screen_row = 0
+			_screen_size = _screen.mode
+			_backdrop.visible = false
+		"ssh":
+			if _ssh_wait <= 0.0:
+				OS.create_process("sudo", ["-n", SSH_HELPER, "off" if _ssh == "on" else "on"])
+				_ssh_wait = 8.0
+		_:
+			_leave({"action": row.action})
+
+
+## What a row says, with its setting where it has one: on the TV beside it, and on
+## the phones after it.
+func _row_value(row: Dictionary) -> String:
+	if row.action == "ssh":
+		if _ssh_wait > 0.0:
+			return "Turning off" if _ssh == "on" else "Turning on"
+		return "On" if _ssh == "on" else "Off"
+	return ""
+
+
+func _row_words(row: Dictionary) -> String:
+	var value := _row_value(row)
+	return row.name if value.is_empty() else "%s: %s" % [row.name, value]
+
+
+## Whether a keyboard is plugged in: an input device with the letter keys, which a
+## TV's remote, a camera's buttons and a gamepad have not. True where there is no
+## Linux list of devices to read (a computer, which has its keyboard).
+static func has_keyboard() -> bool:
+	var file := FileAccess.open("/proc/bus/input/devices", FileAccess.READ)
+	if file == null:
+		return true
+	while true:
+		var line := file.get_line()
+		if file.eof_reached() and line.is_empty():
+			break
+		if line.begins_with("B: KEY="):
+			# The lowest 32 keys are the last eight hex digits: Q to P are 16 to 25, A is 30.
+			var low := line.get_slice(" ", line.get_slice_count(" ") - 1).right(8).hex_to_int()
+			if low & 0x43FF0000 == 0x43FF0000:
+				return true
+	return false
+
+
+## "on" or "off" for the SSH server, or "" where there is none to ask about.
+static func ssh_state() -> String:
+	var out := []
+	var code := OS.execute("systemctl", ["is-active", "ssh.service"], out)
+	if code < 0:
+		return ""
+	var said: String = out[0].strip_edges() if not out.is_empty() else ""
+	if said == "active":
+		return "on"
+	return "off" if said in ["inactive", "failed", "activating", "deactivating"] else ""
+
+
+func _step(by: int) -> void:
+	if _games.size() < 2:
+		return
+	_selected = wrapi(_selected + by, 0, _games.size())
+	_notice = ""
+	_follow_in_grid()
+	_show_backdrop()
+
+
+## Up or down a row of the grid, to the same column, or to the last game when the row
+## below is shorter. Nothing in the row of covers.
+func _step_row(by: int) -> void:
+	if not _in_grid():
+		return
+	var to := _selected + by * GRID_COLUMNS
+	if to >= _games.size() and _selected / GRID_COLUMNS < (_games.size() - 1) / GRID_COLUMNS:
+		to = _games.size() - 1
+	if to < 0 or to >= _games.size():
+		return
+	_step(to - _selected)
+
+
+func _in_grid() -> bool:
+	return _games.size() > GRID_PAST
+
+
+## Scrolls the grid to keep the chosen game's row on the screen.
+func _follow_in_grid() -> void:
+	var row := _selected / GRID_COLUMNS
+	if row < _grid_top:
+		_grid_top = row
+	elif row >= _grid_top + GRID_ROWS:
+		_grid_top = row - GRID_ROWS + 1
+
+
+func _leave(choice: Dictionary) -> void:
+	_choice = choice
+	_leaving = 0.0
+	# The phones hear before the menu goes.
+	match choice.action:
+		"game":
+			_remote.starting(choice.title)
+		"restart":
+			_remote.closing("Restarting")
+		"shutdown":
+			_remote.closing("Shutting down. Goodbye!")
+		"screen":
+			_remote.closing("Changing the screen size")
+		"sound":
+			_remote.closing("Changing where the sound goes")
+		"reset":
+			_remote.closing("Erasing this console. It starts again as new.")
+		"update":
+			_remote.closing("Updating to %s. The console restarts." % choice.get("version", ""))
+		_:
+			_remote.closing("The menu has closed")
+
+
+## Hand the choice to session.py and quit; it starts the game and reopens the menu after.
+func _finish() -> void:
+	var text := JSON.stringify(_choice)
+	if _next_path.is_empty():
+		print(text)
+	else:
+		var file := FileAccess.open(_next_path, FileAccess.WRITE)
+		if file != null:
+			file.store_string(text)
+			file.close()
+	get_tree().quit()
+
+
+func _end_intro() -> void:
+	_intro = -1.0
+	_drop_opening()
+	_tell_phones()
+
+
+## The intro's sounds: the run's (if it plays), then the logo's.
+func _intro_cues() -> Array:
+	var cues: Array = Opening.cues() if _opening != null else []
+	var count := _console_name.length()
+	var note := 0
+	for i in count:
+		if _console_name[i] != " ":  # a space types out silently
+			cues.append([_logo_at + TYPE_AT + i * TYPE_FOR / count, "type", -12.0, TYPE_NOTES[note % TYPE_NOTES.size()]])
+			note += 1
+	cues.append([_logo_at + PRESS_AT, "press", -6.0, 1.0])
+	cues.append([_logo_at + GROW_AT, "flood", -7.0, 1.0])
+	cues.append([_logo_at + GROW_AT + GROW_FOR, "menu", -8.0, 1.0])
+	return cues
+
+
+func _drop_opening() -> void:
+	if _opening != null:
+		_opening.queue_free()
+		_opening = null
+		OS.low_processor_usage_mode = true
+
+
+func _process(delta: float) -> void:
+	_remote.poll(delta)
+	_watch_network(delta)
+	if _wifi != null and _wifi.poll(delta):
+		_wifi_changed()
+	if _reset_step == 2 and _held_since >= 0.0 and _leaving < 0.0:
+		if Time.get_ticks_msec() / 1000.0 - _held_since >= RESET_HOLD:
+			_reset_step = 0
+			_leave({"action": "reset"})
+		_canvas.queue_redraw()  # the bar fills while OK is held
+	if _keep_left >= 0.0 and _leaving < 0.0:
+		var before := ceili(_keep_left)
+		_keep_left -= delta
+		if _keep_left <= 0.0:
+			_screen_back()
+		elif ceili(_keep_left) != before:
+			_tell_phones()
+			_canvas.queue_redraw()
+	if _usb_look != null:
+		_usb_look.poll(delta)
+		if _usb_look.state != Usb.LOOKING:
+			var any: bool = not _usb_look.sticks.is_empty() or not _usb_look.installed.is_empty()
+			if any != _usb_any:
+				_usb_any = any
+				if _menu_open:
+					_rows_changed()
+			if not _usb_look.get_meta("show", false) or _usb_look.sticks.is_empty() or _usb != null:
+				_usb_look = null
+			elif _nothing_open():  # else it waits for the intro, a screen or the menu to close
+				if _resting:
+					_wake()
+				_usb = _usb_look
+				_usb_look = null
+				_backdrop.visible = false
+				_warm_letters()
+				_tell_phones()
+				_canvas.queue_redraw()
+	if _bluetooth != null and _bluetooth.poll(delta):
+		_tell_phones()
+		_canvas.queue_redraw()
+	if _camera != null:
+		var said: Array = _camera.phone_words()
+		if _camera.poll(delta):  # a new picture, five times a second: the phones only when words change
+			if _camera.phone_words() != said:
+				_tell_phones()
+			_canvas.queue_redraw()
+	if _usb != null and _usb.poll(delta):
+		if _usb.changed_games:
+			_usb.changed_games = false
+			_reload_games()
+		_usb_any = not _usb.sticks.is_empty() or not _usb.installed.is_empty()
+		_tell_phones()
+		_canvas.queue_redraw()
+	if _update != null and _leaving < 0.0 and _update.poll(delta):
+		if _update.state == Update.DONE:
+			_leave({"action": "update", "version": _update.latest})
+		_tell_phones()
+		_canvas.queue_redraw()
+	if _about != null and _about.poll(delta):
+		_tell_phones()
+		_canvas.queue_redraw()
+	if _power_check != null and _power_check.poll(delta):
+		var warning: String = _power_check.warning()
+		if not warning.is_empty() and _notice.is_empty():
+			_notice = warning
+			_canvas.queue_redraw()
+		_power_check = null
+	var redraw := false
+	if _intro >= 0.0:
+		if _opening != null and _opening.broken():  # play the plain intro instead
+			_drop_opening()
+			_intro = 0.0
+			_logo_at = 0.0
+			_sound.set_cues(_intro_cues())
+		# The first frame can be long, and the run's pictures load as it plays: don't
+		# skip ahead for either.
+		if _opening == null or _opening.ready_for(_intro):
+			_intro += minf(delta, 0.05)
+			_sound.play_to(_intro)
+		if _intro >= _logo_at + INTRO_END:
+			_end_intro()
+		elif _intro >= _logo_at + GROW_AT + GROW_FOR:  # the panel covers the run now
+			_drop_opening()
+		elif _opening != null:
+			_opening.show_at(_intro, _icon_rect())
+		redraw = true
+	if _leaving >= 0.0:
+		_leaving += delta
+		redraw = true
+		if _leaving >= LEAVE_FOR + 0.05:
+			_finish()
+			return
+
+	_load_some_covers()
+	if _grid_scroll != _grid_top:
+		_grid_scroll = lerpf(_grid_scroll, _grid_top, 1.0 - exp(-delta * 16.0))
+		if absf(_grid_scroll - _grid_top) < 0.004:
+			_grid_scroll = _grid_top
+		redraw = true
+
+	var target := float(_selected)
+	if _scroll != target:
+		_scroll = lerpf(_scroll, target, 1.0 - exp(-delta * 16.0))
+		if absf(_scroll - target) < 0.004:
+			_scroll = target
+		redraw = true
+
+	if _resting:
+		if _saver != null:
+			_saver.step(delta)
+			_canvas.queue_redraw()
+			return
+		_rest_moved += delta
+		if _rest_moved >= 3.0:  # a step every few seconds, so nothing stays lit in one place
+			_rest_moved = 0.0
+			_rest_step += 1
+			_canvas.queue_redraw()
+		return
+	if _intro < 0.0 and _guide == null and _wifi == null and _about == null and _update == null and _usb == null \
+			and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
+			and not _screen_open and _theme == null \
+			and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0:
+		_idle += delta
+		if _idle >= _rest_after:
+			_rest()
+			return
+
+	_blink_time += delta
+	if _blink_time >= 0.45:
+		_blink_time = 0.0
+		_blink = not _blink
+		redraw = true
+
+	_have_looked += delta
+	if _have_looked >= 2.0:
+		_have_looked = 0.0
+		if not _remote.hotspot.is_empty():
+			var client := _hotspot_client()
+			if client != _remote.hotspot_client:
+				_remote.hotspot_client = client
+				_tell_phones()
+				redraw = true
+		if _look_for_inputs():
+			if _menu_open:  # a camera plugged in or out: its row comes or goes
+				_rows_changed()
+			_tell_phones()
+			redraw = true
+		var disks := _usb_disks_now()
+		if disks != _usb_disks:
+			var added := false
+			for disk in disks:
+				added = added or not disk in _usb_disks
+			_usb_disks = disks
+			if _usb_look == null:
+				_usb_look = Usb.new()
+				_usb_look.set_meta("show", added)
+
+	if _menu_open:
+		_menu_looked += delta
+		if _ssh_wait > 0.0 and _menu_looked >= 0.5:
+			_menu_looked = 0.0
+			_ssh_wait -= 0.5
+			var now := ssh_state()
+			if now != _ssh:
+				_ssh = now
+				_ssh_wait = 0.0
+			if _ssh_wait <= 0.0:
+				_ssh_wait = 0.0
+				_tell_phones()
+			redraw = true
+		elif _menu_looked >= 2.0:
+			_menu_looked = 0.0
+			var plugged := has_keyboard()
+			if plugged != _keyboard:
+				_keyboard = plugged
+				_rows_changed()
+
+	_read_stick(delta)
+	if redraw:
+		_canvas.queue_redraw()
+
+
+## The left stick acts as the d-pad: one step when pushed, then repeats while held.
+func _read_stick(delta: float) -> void:
+	var push := 0
+	for pad in Input.get_connected_joypads():
+		var x := Input.get_joy_axis(pad, JOY_AXIS_LEFT_X)
+		var y := Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y)
+		if absf(x) > 0.6 and absf(x) >= absf(y):
+			push = RIGHT if x > 0.0 else LEFT
+		elif absf(y) > 0.6:
+			push = DOWN if y > 0.0 else UP
+	if push == 0:
+		_stick = 0
+		return
+	if push != _stick:
+		_stick = push
+		_stick_wait = 0.4
+	else:
+		_stick_wait -= delta
+		if _stick_wait > 0.0:
+			return
+		_stick_wait = 0.18
+	_use(PAD)
+	_press({LEFT: "left", RIGHT: "right", UP: "up", DOWN: "down"}[push])
+
+
+# -------------------------------------------------------------------------- drawing
+
+func _draw_screen() -> void:
+	# The 1920 x 1080 layout is centred; `bleed` is the whole screen in layout pixels,
+	# for the things that run edge to edge on a screen that isn't 16:9.
+	if not _drawn:  # for console.log: how long the menu took to appear
+		_drawn = true
+		print("[menu] loaded %.1f s after starting, first frame at %.1f s" % [
+			_ready_at, Time.get_ticks_msec() / 1000.0])
+		# For session.py, which waits for it while an update is new (update-check.sh).
+		var folder := OS.get_environment("XDG_RUNTIME_DIR")
+		if not folder.is_empty():
+			var mark := FileAccess.open(folder.path_join("console-menu-drew"), FileAccess.WRITE)
+			if mark != null:
+				mark.close()
+	# Inside the margin a TV may cut off: the layout shrinks about the middle, and the
+	# bleed (the whole screen, in layout pixels) still reaches the edges.
+	var scale := 1.0 - int(_screen.get("margin", 0)) * 0.02 if _intro < 0.0 else 1.0
+	var origin := ((_canvas.size - GRID * U * scale) / 2.0).floor()
+	var bleed := Rect2(-origin / scale, _canvas.size / scale)
+	_canvas.draw_set_transform(origin, 0.0, Vector2(scale, scale))
+	if _resting:
+		_draw_resting(bleed)
+		return
+
+	var band := 1.0
+	if _intro >= 0.0:
+		var grow := (_intro - _logo_at - GROW_AT) / GROW_FOR
+		if grow < 1.0:
+			_draw_intro(bleed, grow)
+			return
+		band = clampf((_intro - _logo_at - GROW_AT - GROW_FOR) / BAND_FOR, 0.0, 1.0)
+
+	if _pad_setup != null:
+		_draw_pad_setup(bleed)
+	elif not _licences.is_empty():
+		_draw_licences(bleed)
+	elif _sound_open:
+		_draw_sound(bleed)
+	elif _bluetooth != null:
+		_draw_bluetooth(bleed)
+	elif _guide != null:
+		_draw_guide(bleed, band)
+	elif _wifi != null:
+		_draw_wifi(bleed, band)
+	elif _about != null:
+		_draw_about(bleed, band)
+	elif _screen_open:
+		_draw_screen_settings(bleed)
+	elif _reset_step > 0:
+		_draw_reset(bleed)
+	elif _update != null:
+		_draw_update(bleed)
+	elif _usb != null:
+		_draw_usb(bleed)
+	elif _camera != null:
+		_draw_camera(bleed)
+	elif _theme != null:
+		_draw_theme(bleed)
+	else:
+		_draw_band(bleed, band)
+	if band >= 1.0 and _guide == null and _wifi == null and _about == null and not _screen_open \
+			and _reset_step == 0 and _update == null and _usb == null and _licences.is_empty() \
+			and not _sound_open and _bluetooth == null and _camera == null and _theme == null:
+		if _games.is_empty():
+			_draw_no_games()
+		else:
+			_draw_covers()
+			_draw_details()
+		if not _notice.is_empty():
+			_draw_notice(bleed)
+		else:
+			_draw_phone_line()
+		if _menu_open:
+			_draw_menu(bleed)
+		if _keep_left < 0.0 and _phone_code.is_empty():
+			_draw_footer()  # last, so the open menu's own hints aren't dimmed with the rest
+
+	if _keep_left >= 0.0:
+		_draw_keep(bleed)
+	if not _phone_code.is_empty():
+		_draw_code(bleed)
+
+	if _leaving >= 0.0:  # three hard steps to black
+		var step := minf(floorf(_leaving / LEAVE_FOR * 3.0) + 1.0, 3.0)
+		_canvas.draw_rect(bleed, Color(0, 0, 0, step / 3.0))
+
+
+## The icon (where the boot logo had it, on black or over the opening run's last world),
+## the console's name typed out under it, the button lights, then the front panel
+## floods the screen and becomes the menu.
+func _draw_intro(bleed: Rect2, grow: float) -> void:
+	if _opening == null:
+		_canvas.draw_rect(bleed, Color.BLACK)
+	var t := _intro - _logo_at
+	if t < 0.0:
+		return  # the run is still on; it draws the icon rising into place
+	var icon_at := Vector2(320.0 - ICON_SIZE.x / 2.0, ICON_Y - ICON_SIZE.y / 2.0)
+	if _icon != null:
+		_canvas.draw_texture(_icon, icon_at * U)
+	if t >= PRESS_AT:
+		_box(icon_at.x + 15.0 * ICON_PIXEL, icon_at.y + 9.0 * ICON_PIXEL,
+			4.0 * ICON_PIXEL, 4.0 * ICON_PIXEL, CASE_BONE)
+
+	var count := _console_name.length()
+	if count > 0 and t >= TYPE_AT:
+		var each := TYPE_FOR / count
+		var shown := mini(int((t - TYPE_AT) / each) + 1, count)
+		# The newest letter lands one square low for a moment, then settles.
+		var landing := t - TYPE_AT - (shown - 1) * each < minf(0.05, each * 0.7)
+		var settled := shown - 1 if landing else shown
+		var left := roundf(320.0 - _width(_big, BIG, _console_name) / 2.0)
+		var x := left + _text(_big, BIG, _console_name.left(settled), left, NAME_BASELINE, CASE_BONE)
+		if landing:
+			_text(_big, BIG, _console_name[settled], x, NAME_BASELINE + 2.0, CASE_BONE)
+
+	if grow > 0.0:
+		var eased := grow * grow * grow
+		# Starts as the part of the panel that is clear of the bezel: 20 x 20 icon pixels.
+		var from := Rect2((icon_at + Vector2(7, 3) * ICON_PIXEL) * U,
+			Vector2(20, 20) * ICON_PIXEL * U)
+		var top_left := from.position.lerp(bleed.position, eased).snappedf(2.0 * U)
+		var bottom_right := from.end.lerp(bleed.end, eased).snappedf(2.0 * U)
+		# Palette steps, not a fade, from the icon's panel to the theme's background.
+		var shade := minf(floorf(grow * 4.0), 3.0) / 3.0
+		_canvas.draw_rect(Rect2(top_left, bottom_right - top_left), CASE_PANEL.lerp(FIELD, shade))
+
+
+## Where the intro draws the icon, in screen pixels.
+func _icon_rect() -> Rect2:
+	var origin := ((_canvas.size - GRID * U) / 2.0).floor()
+	var icon_at := Vector2(320.0 - ICON_SIZE.x / 2.0, ICON_Y - ICON_SIZE.y / 2.0)
+	return Rect2(origin + icon_at * U, ICON_SIZE * U)
+
+
+func _draw_band(bleed: Rect2, amount: float, top := BAND_TOP, height := BAND_HEIGHT) -> void:
+	var width := ceilf(bleed.size.x * amount / (2.0 * U)) * 2.0 * U
+	var left := bleed.position.x
+	_canvas.draw_rect(Rect2(left, top * U, width, height * U), SHELL)
+	_canvas.draw_rect(Rect2(left, top * U, width, 3.0 * U), BEZEL)
+	_canvas.draw_rect(Rect2(left, (top + height - 3.0) * U, width, 3.0 * U), BEZEL)
+
+
+func _draw_covers() -> void:
+	if _in_grid():
+		_draw_grid()
+		return
+	var front := -1
+	for i in _games.size():
+		if absf(i - _scroll) < 0.5:
+			front = i
+		else:
+			_draw_cover(i, false)
+	if front >= 0:
+		_draw_cover(front, true)
+
+	# Selection brackets. They breathe one square in and out rather than fade.
+	var reach := COVER_BIG / 2.0 + (7.0 if _blink else 5.0)
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			var corner := Vector2(320.0 + sx * reach, COVER_Y + sy * reach)
+			_box(minf(corner.x, corner.x - sx * 12.0), minf(corner.y, corner.y - sy * 3.0),
+				12.0, 3.0, BEZEL)
+			_box(minf(corner.x, corner.x - sx * 3.0), minf(corner.y, corner.y - sy * 12.0),
+				3.0, 12.0, BEZEL)
+
+
+## The covers as a grid in the band, a row at a time, the chosen one framed. Rows that
+## scroll in or out are cut at the band's edges.
+func _draw_grid() -> void:
+	var step := GRID_TILE + GRID_GAP
+	var left := 320.0 - (GRID_COLUMNS * step - GRID_GAP) / 2.0
+	var band := Rect2(0.0, (BAND_TOP + 3.0) * U, GRID.x * U, (BAND_HEIGHT - 6.0) * U)
+	for i in _games.size():
+		var row := i / GRID_COLUMNS
+		var y := GRID_TOP + (row - _grid_scroll) * step
+		if y + GRID_TILE < BAND_TOP or y > BAND_TOP + BAND_HEIGHT:
+			continue
+		var rect := Rect2(Vector2(left + (i % GRID_COLUMNS) * step, y) * U, Vector2(GRID_TILE, GRID_TILE) * U)
+		var shown := rect.intersection(band)
+		if not shown.has_area():
+			continue
+		var game := _games[i]
+		var shade := 1.0 if i == _selected else 0.6
+		if not _needs(game).is_empty():
+			shade *= 0.4
+		if i == _selected:
+			_canvas.draw_rect(rect.grow(2.0 * U).intersection(band), BONE)
+		if game.cover != null:
+			# Only the part inside the band: a texture's own corner of it.
+			var part := Rect2((shown.position - rect.position) / rect.size * game.cover.get_size(),
+				shown.size / rect.size * game.cover.get_size())
+			_canvas.draw_texture_rect_region(game.cover, shown, part, Color(shade, shade, shade))
+		else:
+			_canvas.draw_rect(shown, BEZEL.darkened(1.0 - shade))
+			if i == _selected and shown == rect:
+				_text(_big, BIG, str(game.title).left(1).to_upper(), rect.get_center().x / U,
+					rect.get_center().y / U + 12.0, SHELL, 0)
+	# More rows above or below: an arrow on the band's edge.
+	if _grid_top > 0:
+		_frame_arrow(320.0, BAND_TOP, UP)
+	if _grid_top + GRID_ROWS < ceili(_games.size() / float(GRID_COLUMNS)):
+		_frame_arrow(320.0, BAND_TOP + BAND_HEIGHT - 3.0, DOWN)
+
+
+func _draw_cover(index: int, front: bool) -> void:
+	var offset := index - _scroll
+	var away := absf(offset)
+	if away > 4.0:
+		return
+	var near := minf(away, 1.0)
+	var side := roundf(lerpf(COVER_BIG, COVER_SMALL, near) * U)
+	var centre := Vector2(
+		320.0 + signf(offset) * (near * 126.0 + maxf(away - 1.0, 0.0) * 96.0), COVER_Y) * U
+	var rect := Rect2((centre - Vector2(side, side) / 2.0).round(), Vector2(side, side))
+	if front:
+		var frame := rect.grow(2.0 * U)
+		_canvas.draw_rect(Rect2(frame.position + Vector2(4, 4) * U, frame.size), Color(0, 0, 0, 0.35))
+		_canvas.draw_rect(frame, BONE)
+
+	var game := _games[index]
+	var shade := lerpf(1.0, 0.5, near)
+	if not _needs(game).is_empty():  # nothing it is played with is here
+		shade *= 0.4
+	if game.cover != null:
+		_canvas.draw_texture_rect(game.cover, rect, false, Color(shade, shade, shade))
+	else:
+		# No cover art: a plain tile with the game's initial.
+		_canvas.draw_rect(rect, BEZEL.darkened(1.0 - shade))
+		if front and away < 0.02:
+			_text(_big, BIG, str(game.title).left(1).to_upper(), 320.0, COVER_Y + 12.0, SHELL, 0)
+
+
+func _draw_details() -> void:
+	var game := _games[_selected]
+	var title: String = game.title
+	if _width(_big, BIG, title) > 600.0:
+		title = _ellipsis(_big, BIG, title, 600.0)
+	_text(_big, BIG, title, 320.0, TITLE_BASELINE, BONE, 0)
+
+	var broken: bool = not game.problem.is_empty()
+	var lines := _wrap(game.problem if broken else game.description, TEXT_WIDTH, 2)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * TEXT_LINE,
+			BEZEL if broken else BONE, 0)
+	if not broken:
+		var need := _needs(game)
+		_draw_info(game.input if game.input is Array else [],
+			game.info if need.is_empty() else need, MIST if need.is_empty() else BEZEL)
+
+
+## The game's line under its words, with a picture before it for each way it is played,
+## lit for the ways the console has now.
+func _draw_info(ways: Array, line: String, colour: Color) -> void:
+	const GAP := 4.0
+	var width := _width(_small, SMALL, line) if not line.is_empty() else 0.0
+	for way: String in ways:
+		width += _input_picture(way).get_width() / U + GAP
+	if line.is_empty():
+		width -= GAP
+	else:
+		width += 2.0
+	var x := roundf(320.0 - width / 2.0)
+	for way: String in ways:
+		var picture := _input_picture(way)
+		# Off: the band's dark, on any backdrop; in a light theme, the background darkened.
+		var off := SHELL if _lighter(FIELD, SHELL) else FIELD.darkened(0.3)
+		var tint := MIST if _have.get(way, false) else off
+		_canvas.draw_texture(picture, Vector2(x, INFO_BASELINE - 11.0) * U, tint)
+		x += picture.get_width() / U + GAP
+	if not line.is_empty():
+		_text(_small, SMALL, line, x + 2.0, INFO_BASELINE, colour)
+
+
+func _input_picture(way: String) -> ImageTexture:
+	if not _input_art.has(way):
+		_input_art[way] = _art(INPUT_ROWS[way], {"#": Color.WHITE}, 1)
+	return _input_art[way]
+
+
+## What a game needs that is not here, in words ("Needs a keyboard"), or "" when the
+## console has something it is played with, or its game.json does not say.
+func _needs(game: Dictionary) -> String:
+	if not game.input is Array or game.input.is_empty():
+		return ""
+	var wanting: Array[String] = []
+	for way: String in game.input:
+		if _have.get(way, false):
+			return ""
+		if INPUT_NEEDS.has(way):
+			wanting.append(INPUT_NEEDS[way])
+	return "Needs " + " or ".join(wanting) if not wanting.is_empty() else ""
+
+
+## Looks at what the console has to play with now. True if that changed.
+## CONSOLE_HAS=keyboard,hands says instead, for pictures and tests ("" for neither).
+func _look_for_inputs() -> bool:
+	var now := {"phones": true, "pad": true}
+	if OS.has_environment("CONSOLE_HAS"):
+		var said := OS.get_environment("CONSOLE_HAS").split(",", false)
+		now.keyboard = "keyboard" in said
+		now.hands = "hands" in said
+	else:
+		now.keyboard = has_keyboard()
+		now.hands = has_camera()
+	if now == _have:
+		return false
+	_have = now
+	return true
+
+
+## Whether a camera is plugged in: a video device that is not one of the Raspberry Pi's
+## own codecs or image processors. True where there is no Linux list of them to read.
+static func has_camera() -> bool:
+	const FOLDER := "/sys/class/video4linux"
+	if not DirAccess.dir_exists_absolute(FOLDER):
+		return true
+	for device in DirAccess.get_directories_at(FOLDER):
+		var name := FileAccess.get_file_as_string(FOLDER.path_join(device).path_join("name")).strip_edges()
+		if name.is_empty():
+			# A file of the kernel's reports no size: read it a line at a time.
+			var file := FileAccess.open(FOLDER.path_join(device).path_join("name"), FileAccess.READ)
+			if file != null:
+				name = file.get_line().strip_edges()
+		if not name.is_empty() and not name.begins_with("bcm2835-") and not name.begins_with("rpi-") \
+				and not name.begins_with("pispbe"):
+			return true
+	return false
+
+
+func _draw_no_games() -> void:
+	_text(_big, BIG, "No games yet", 320.0, TITLE_BASELINE, BONE, 0)
+	var help := "Give each game its own folder in %s, with a game.json file inside." % _games_dir
+	var lines := _wrap(help, TEXT_WIDTH, 2)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * TEXT_LINE, BONE, 0)
+
+
+func _draw_footer() -> void:
+	var accept := _button("accept")
+	var x := 24.0
+	if _menu_open:
+		x = _hint(x, [UP, DOWN], "Choose")
+		x = _hint(x, [accept], "Select")
+		_hint(x, [_button("back")], "Back")
+		return
+	if not _games.is_empty() and _games[_selected].problem.is_empty():
+		x = _hint(x, [accept], "Play")
+	if _games.size() > 1:
+		x = _hint(x, [LEFT, RIGHT, UP, DOWN] if _in_grid() else [LEFT, RIGHT], "Choose")
+		_text(_small, SMALL, "%d of %d" % [_selected + 1, _games.size()],
+			616.0, FOOT_BASELINE, MIST, 1)
+	_hint(x, [_button("menu")], "Menu")
+
+
+## Top right, for whoever has nothing to press: where a phone finds the menu, or that
+## one has.
+func _draw_phone_line() -> void:
+	var phones: int = _remote.phones()
+	var words := ""
+	if phones == 1:
+		words = "Phone connected"
+	elif phones > 1:
+		words = "%d phones connected" % phones
+	elif not _remote.hotspot.is_empty():
+		words = "Console's Wi-Fi: %s  Password: %s" % [_remote.hotspot.ssid, _remote.hotspot.password]
+	elif not _remote.address().is_empty():
+		words = "Phone remote: " + _remote.address().trim_prefix("http://")
+	if not words.is_empty():
+		_text(_small, SMALL, words, 616.0, 24.0, MIST, 1)
+
+
+func _draw_notice(bleed: Rect2) -> void:
+	var top := bleed.position.y
+	_canvas.draw_rect(Rect2(bleed.position.x, top, bleed.size.x, 24.0 * U - top), BEZEL)
+	var text := _notice
+	if _width(_small, SMALL, text) > 600.0:
+		text = _ellipsis(_small, SMALL, text, 600.0)
+	_text(_small, SMALL, text, 320.0, 16.0, SHELL, 0)
+
+
+func _draw_menu(bleed: Rect2) -> void:
+	_canvas.draw_rect(bleed, _veil())
+	var shown := mini(_menu_rows.size(), MENU_SHOWN)
+	var size := Vector2(MENU_WIDTH, shown * MENU_ROW + 14.0)
+	var at := ((GRID - size) / 2.0).round()
+	_box(at.x + 4.0, at.y + 4.0, size.x, size.y, Color(0, 0, 0, 0.35))
+	_box(at.x, at.y, size.x, size.y, BEZEL)
+	_box(at.x + 3.0, at.y + 3.0, size.x - 6.0, size.y - 6.0, SHELL)
+	for i in shown:
+		var index := _menu_top + i
+		var row := _menu_rows[index]
+		var top := at.y + 7.0 + i * MENU_ROW
+		var colour := BONE
+		if index == _menu_row:  # the chosen row is shown in reverse
+			_box(at.x + 7.0, top, size.x - 14.0, MENU_ROW, BONE)
+			colour = SHELL
+		_text(_small, SMALL, row.name, at.x + 16.0, top + 17.0, colour)
+		var value := _row_value(row)
+		if not value.is_empty():
+			_text(_small, SMALL, value, at.x + size.x - 16.0, top + 17.0,
+				colour if index == _menu_row else MIST, 1)
+	# More rows above or below: a tab on the frame, in the middle, saying how many. A
+	# bare arrow there was missed: Restart and Factory reset were taken for not there.
+	if _menu_top > 0:
+		_frame_tab(at.x + size.x / 2.0, at.y, UP, _menu_top)
+	if _menu_top + shown < _menu_rows.size():
+		_frame_tab(at.x + size.x / 2.0, at.y + size.y, DOWN, _menu_rows.size() - _menu_top - shown)
+
+
+## A tab on the menu's frame at `edge` (its top or its bottom), outside it: an arrow
+## and how many rows are past that edge.
+func _frame_tab(x: float, edge: float, way: int, count: int) -> void:
+	var words := "%d more" % count
+	var width := 6.0 + 7.0 + 4.0 + _width(_small, SMALL, words) + 6.0
+	var height := 16.0
+	var top := edge - 3.0 if way == DOWN else edge + 3.0 - height  # over the frame's border
+	var left := roundf(x - width / 2.0)
+	_box(left, top, width, height, BEZEL)
+	var middle := left + 6.0 + 3.0  # of the arrow, seven squares wide at the back
+	for k in 4:  # four bars, widest at the back
+		_box(middle - k, top + 6.0 + (3 - k if way == DOWN else k), 2.0 * k + 1.0, 1.0, SHELL)
+	_text(_small, SMALL, words, left + 6.0 + 7.0 + 4.0, top + 13.0, SHELL)
+
+
+## A small triangle on the menu's frame, pointing to the rows past its edge.
+func _frame_arrow(x: float, y: float, way: int) -> void:
+	_box(x - 9.0, y - 3.0, 18.0, 9.0, BEZEL)
+	for k in 4:  # four bars, widest at the back
+		var length := 2.0 * k + 1.0
+		var bar_y := y - 2.0 + k if way == UP else y + 4.0 - k
+		_box(x - k - 0.5, bar_y, length, 1.0, SHELL)
+
+
+# ------------------------------------------------------------- the controller guide
+
+func _draw_guide(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, _guide.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	_draw_guide_picture(_guide.picture())
+
+	# The steps and the smaller words under them, as one block level with the picture.
+	var text_left := GUIDE_TEXT_LEFT + 24.0
+	var steps: Array = []
+	for step: String in _guide.steps(_button("accept")):
+		steps.append(_wrap(step, GUIDE_TEXT_LEFT + GUIDE_TEXT_WIDTH - text_left, 2))
+	var note := _wrap(_guide.note(), GUIDE_TEXT_WIDTH, 4)
+	var height := note.size() * TEXT_LINE
+	for lines: Array in steps:
+		height += lines.size() * TEXT_LINE + GUIDE_STEP_GAP
+	if not steps.is_empty():
+		height += GUIDE_NOTE_GAP - GUIDE_STEP_GAP
+	var y := roundf(GUIDE_PICTURE.get_center().y - height / 2.0)
+	for i in steps.size():
+		_box(GUIDE_TEXT_LEFT, y + 1.0, 16.0, 16.0, BEZEL)
+		_text(_small, SMALL, str(i + 1), GUIDE_TEXT_LEFT + 8.5, y + 14.0, SHELL, 0)
+		for line: String in steps[i]:
+			_text(_small, SMALL, line, text_left, y + 14.0, BONE)
+			y += TEXT_LINE
+		y += GUIDE_STEP_GAP
+	if not steps.is_empty():
+		y += GUIDE_NOTE_GAP - GUIDE_STEP_GAP
+	for line in note:
+		_text(_small, SMALL, line, GUIDE_TEXT_LEFT, y + 14.0, MIST)
+		y += TEXT_LINE
+
+	_draw_status(_guide.status())
+
+	var x := 24.0
+	var last: bool = _guide.page == Guide.PAGES - 1
+	x = _hint(x, [_button("accept")], "Done" if last else "Next")
+	if _guide.page > 0:
+		x = _hint(x, [LEFT], "Back")
+	if not last:
+		_hint(x, [_button("menu")], "Skip" if _guide.first_run else "Close")
+	_text(_small, SMALL, "%d of %d" % [_guide.page + 1, Guide.PAGES], 616.0, FOOT_BASELINE, MIST, 1)
+
+
+## What has been seen so far, under the band, with a mark before it: a tick, a square
+## that blinks while something is looked for, or a still one when something is wrong.
+## `status` is the words, then Guide.WAIT, GOOD or BAD (wifi.gd uses the same values).
+func _draw_status(status: Array) -> void:
+	var words: String = status[0]
+	if _width(_small, SMALL, words) > 560.0:
+		words = _ellipsis(_small, SMALL, words, 560.0)
+	var left := roundf(320.0 - (_width(_small, SMALL, words) + 16.0) / 2.0)
+	var colour := BONE
+	match status[1]:
+		Guide.GOOD:
+			for row in TICK_ROWS.size():
+				for column in TICK_ROWS[row].length():
+					if TICK_ROWS[row][column] == "#":
+						_box(left - 2.0 + column, GUIDE_STATUS_BASELINE - 9.0 + row, 1.0, 1.0, PANEL)
+		Guide.WAIT:
+			colour = MIST
+			if _blink:
+				_box(left, GUIDE_STATUS_BASELINE - 8.0, 6.0, 6.0, MIST)
+		_:
+			colour = BEZEL
+			_box(left, GUIDE_STATUS_BASELINE - 8.0, 6.0, 6.0, BEZEL)
+	_text(_small, SMALL, words, left + 16.0, GUIDE_STATUS_BASELINE, colour)
+
+
+## The square beside the steps: the code to scan, or a picture.
+func _draw_guide_picture(what: String) -> void:
+	var square := GUIDE_PICTURE
+	match what:
+		"code", "join":
+			var text := _code_text(what)
+			if text != _coded:
+				_coded = text
+				_make_code(text)
+			if _code == null:
+				return
+			var side := _code.get_width() / U
+			var at := (square.get_center() - Vector2(side, side) / 2.0).round()
+			_box(at.x + 4.0, at.y + 4.0, side, side, Color(0, 0, 0, 0.35))
+			_canvas.draw_texture(_code, at * U)
+		"no network", "port in use":
+			# An empty frame of dashes where the code will be.
+			var dash := Color(BONE, 0.3)
+			for k in range(0, int(square.size.x), 12):
+				_box(square.position.x + k, square.position.y, 6.0, 3.0, dash)
+				_box(square.position.x + k, square.end.y - 3.0, 6.0, 3.0, dash)
+				_box(square.position.x, square.position.y + k, 3.0, 6.0, dash)
+				_box(square.end.x - 3.0, square.position.y + k, 3.0, 6.0, dash)
+			_text(_small, SMALL, what[0].to_upper() + what.substr(1), square.get_center().x,
+				square.get_center().y + 5.0, MIST, 0)
+		"pad":
+			if _pad_art == null:
+				_pad_art = _art(PAD_ROWS, {"B": BONE, "M": MIST.darkened(0.25), "K": SHELL, "C": BEZEL, "T": PANEL}, 6)
+			_canvas.draw_texture(_pad_art, (square.get_center() - _pad_art.get_size() / U / 2.0).round() * U)
+		"console":
+			if _icon_art == null:
+				var icon := Image.load_from_file(ProjectSettings.globalize_path("res://art/icon.png"))
+				if icon != null:
+					icon.resize(icon.get_width() * 5 * int(U), icon.get_height() * 5 * int(U), Image.INTERPOLATE_NEAREST)
+					_icon_art = ImageTexture.create_from_image(icon)
+			if _icon_art != null:
+				_canvas.draw_texture(_icon_art, (square.get_center() - _icon_art.get_size() / U / 2.0).round() * U)
+
+
+## What the guide's code says: the remote's address ("code"), on the console's own Wi-Fi
+## while it is up, with the secret that trusts the phone that scans it; or what joins
+## that Wi-Fi ("join"), which a phone's camera offers to do.
+func _code_text(what: String) -> String:
+	var hotspot: Dictionary = _remote.hotspot
+	if what == "join":
+		return "WIFI:T:WPA;S:%s;P:%s;;" % [_qr_escape(hotspot.ssid), _qr_escape(hotspot.password)]
+	# With the secret that trusts the phone that scans it (remote.gd, pairing).
+	if not hotspot.is_empty():
+		return _remote.pair_address("http://%s:%d" % [hotspot.address, _remote.PORT])
+	return _remote.pair_address()
+
+
+static func _qr_escape(text: String) -> String:
+	for mark in ["\\", ";", ",", ":", "\""]:
+		text = text.replace(mark, "\\" + mark)
+	return text
+
+
+# ------------------------------------------------------------------ the setup hotspot
+
+## Each frame: with no network for HOTSPOT_AFTER seconds, asks wifi.py to join a saved
+## network or raise the console's own; with its own up and another network come (a
+## cable), takes it down.
+func _watch_network(delta: float) -> void:
+	if not _hotspot_job.is_empty():
+		if OS.is_process_running(_hotspot_pid):
+			return
+		var answer: Variant = null
+		if FileAccess.file_exists(_hotspot_out):
+			answer = JSON.parse_string(FileAccess.get_file_as_string(_hotspot_out))
+			DirAccess.remove_absolute(_hotspot_out)
+		var job := _hotspot_job
+		_hotspot_job = ""
+		_offline = 0.0
+		if job != "setup":
+			return
+		if answer is Dictionary and answer.get("ok", false) and not (answer.get("hotspot", {}) as Dictionary).is_empty():
+			print("[menu] no network: the console's own Wi-Fi is up (%s)" % answer.hotspot.ssid)
+			_set_hotspot(answer.hotspot)
+			if answer.get("why") == "raised" and _guide == null and _nothing_open():
+				if _resting:
+					_wake()
+				_open_guide(false)
+		else:
+			print("[menu] no network: no hotspot raised (%s)" % (answer.get("why", "no answer") if answer is Dictionary else "no answer"))
+		return
+	var address: String = _remote.address()
+	if _remote.hotspot.is_empty() and address.begins_with("http://10.42.0.") and not _hotspot_asked:
+		# On NetworkManager's shared network: the console's own Wi-Fi was up before this
+		# menu started (it starts again after each game). Ask for its name and password.
+		_hotspot_asked = true
+		_start_hotspot_job("setup")
+	elif _remote.hotspot.is_empty():
+		if address.is_empty() and _remote.listening() and _wifi == null and _leaving < 0.0:
+			_offline += delta
+			if _offline >= _hotspot_after:
+				_start_hotspot_job("setup")
+		else:
+			_offline = 0.0
+	elif not address.is_empty() and address != "http://%s:%d" % [_remote.hotspot.address, _remote.PORT] \
+			and _wifi == null:
+		print("[menu] a network came (%s): the console's own Wi-Fi goes" % address)
+		_set_hotspot({})
+		_start_hotspot_job("hotspot-down")
+
+
+func _start_hotspot_job(job: String) -> void:
+	var folder := OS.get_environment("XDG_RUNTIME_DIR")
+	if folder.is_empty():
+		folder = OS.get_user_data_dir()
+	_hotspot_out = folder.path_join("console-hotspot-%d.json" % Time.get_ticks_usec())
+	var script := ProjectSettings.globalize_path("res://").path_join("../wifi.py").simplify_path()
+	_hotspot_pid = OS.create_process("python3", PackedStringArray([script, job, "--out=" + _hotspot_out]))
+	_hotspot_job = job if _hotspot_pid >= 0 else ""
+
+
+func _set_hotspot(hotspot: Dictionary) -> void:
+	_remote.hotspot = hotspot
+	_remote.hotspot_client = false
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## Whether a phone has joined the console's own Wi-Fi: an address the kernel has heard
+## from on its device, in the ARP table, which anyone may read. With CONSOLE_WIFI_FAKE,
+## the stand-in's "clients".
+func _hotspot_client() -> bool:
+	var fake := OS.get_environment("CONSOLE_WIFI_FAKE")
+	if not fake.is_empty():
+		var state: Variant = JSON.parse_string(FileAccess.get_file_as_string(fake))
+		return state is Dictionary and int(state.get("clients", 0)) > 0
+	var file := FileAccess.open("/proc/net/arp", FileAccess.READ)
+	if file == null:
+		return false
+	var device: String = _remote.hotspot.get("device", "wlan0")
+	while not file.eof_reached():
+		# IP address, HW type, Flags, HW address, Mask, Device. 0x2: an answer was heard.
+		var parts := file.get_line().split(" ", false)
+		if parts.size() >= 6 and parts[5] == device and parts[2] == "0x2":
+			return true
+	return false
+
+
+## The address as a QR code, as big as fits the picture's square with each of its
+## squares a whole number of grid squares. In the theme's band and text colours, the
+## darker as the squares, as a phone's camera wants; in the case's charcoal and bone
+## when those two are too alike for every camera to read.
+func _make_code(text: String) -> void:
+	_code = null
+	var grid := QrCode.modules(text)
+	if grid.is_empty():
+		return
+	var light := BONE if _lighter(BONE, SHELL) else SHELL
+	var dark := SHELL if light == BONE else BONE
+	if Colours.contrast(light, dark) < 7.0:
+		light = CASE_BONE
+		dark = Color("222326")
+	var across := grid.size() + CODE_QUIET * 2
+	var scale := int(floorf(GUIDE_PICTURE.size.x / across) * U)
+	var image := Image.create(across * scale, across * scale, false, Image.FORMAT_RGBA8)
+	image.fill(light)
+	for y in grid.size():
+		for x in grid.size():
+			if grid[y][x] == 1:
+				image.fill_rect(Rect2i((x + CODE_QUIET) * scale, (y + CODE_QUIET) * scale, scale, scale), dark)
+	_code = ImageTexture.create_from_image(image)
+
+
+## Pixel art from rows of letters, each pixel `grow` grid squares across.
+func _art(rows: Array, colours: Dictionary, grow: int) -> ImageTexture:
+	var scale := grow * int(U)
+	var image := Image.create(String(rows[0]).length() * scale, rows.size() * scale, false, Image.FORMAT_RGBA8)
+	for y in rows.size():
+		var row: String = rows[y]
+		for x in row.length():
+			if colours.has(row[x]):
+				image.fill_rect(Rect2i(x * scale, y * scale, scale, scale), colours[row[x]])
+	return ImageTexture.create_from_image(image)
+
+
+# ------------------------------------------------------------------ the Wi-Fi screen
+
+const WIFI_ROWS := 7  # networks shown at once
+const WIFI_ROW := 24.0
+const WIFI_LIST := Rect2(150, 81, 340, WIFI_ROWS * WIFI_ROW)
+const LOCK_ROWS := [
+	".###.",
+	"#...#",
+	"#...#",
+	"#####",
+	"##.##",
+	"#####",
+]
+
+
+# ------------------------------------------------------------- the Bluetooth screen
+
+func _draw_bluetooth(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Bluetooth controllers", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var top := GUIDE_BAND_TOP + 30.0
+	match _bluetooth.state:
+		Bluetooth.LOOKING:
+			_text(_small, SMALL, "Looking for controllers in pairing mode", 320.0, top + 30.0, BONE, 0)
+			_text(_small, SMALL, "Put one in it now: often a button held until a light flashes.", 320.0,
+				top + 30.0 + TEXT_LINE, MIST, 0)
+		Bluetooth.WORKING:
+			_text(_small, SMALL, "Working on %s" % _bluetooth.working_on, 320.0, top + 30.0, BONE, 0)
+		Bluetooth.LIST:
+			var rows: Array = _bluetooth.rows()
+			var shown := mini(rows.size(), 6)
+			var first := clampi(_bluetooth.row - shown + 1, 0, maxi(rows.size() - shown, 0))
+			for i in shown:
+				var index := first + i
+				var y := top - 8.0 + i * MENU_ROW
+				var colour := BONE
+				if index == _bluetooth.row:
+					_box(150.0, y, 340.0, MENU_ROW, BONE)
+					colour = SHELL
+				_text(_small, SMALL, rows[index][0], 162.0, y + 17.0, colour)
+			if not _bluetooth.said.is_empty():
+				var lines := _wrap(_bluetooth.said, 560.0, 2)
+				for i in lines.size():
+					_text(_small, SMALL, lines[i], 320.0, GUIDE_STATUS_BASELINE + i * TEXT_LINE, MIST, 0)
+			var x := _hint(24.0, [UP, DOWN], "Choose")
+			x = _hint(x, [_button("accept")], _bluetooth.action())
+			_hint(x, [_button("back")], "Back")
+
+
+## The Bluetooth screen closing: with nothing paired, the radio goes off again, since
+## it shares the 2.4 GHz band with the Wi-Fi.
+func _close_bluetooth() -> void:
+	if _bluetooth.paired.is_empty():
+		OS.create_process("sudo", ["-n", "/usr/local/sbin/console-bluetooth", "off"])
+	_bluetooth = null
+	_backdrop.visible = true
+
+
+# ----------------------------------------------------------------- the Sound screen
+
+## sound.json, as session.py reads it (read_sound there).
+static func read_sound() -> Dictionary:
+	var path := Guide.seen_file().get_base_dir().path_join("sound.json")
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var sound: Dictionary = data if data is Dictionary else {}
+	if not sound.get("output") in SOUND_OUTPUTS:
+		sound.output = "auto"
+	sound.blips = sound.get("blips", true) != false
+	return sound
+
+
+## The three rows' words: where sound goes (and, for Auto, where that is now), the
+## blips, the test.
+func _sound_words() -> Array:
+	var output: String = SOUND_NAMES[_sound_settings.output]
+	if _sound_settings.output == "auto":
+		output += " (%s)" % SOUND_CARDS.get(OS.get_environment("ALSA_CARD"), "the system's own")
+	return ["Sound goes to: " + output, "Menu sounds: " + ("On" if _sound_settings.blips else "Off"),
+		"Play a test sound"]
+
+
+## Left and right change a row. A new output, or the blips turned on or off, takes the
+## menu starting again (session.py chooses the card as it starts it), back on this
+## screen with a test sound.
+func _sound_press(what: String) -> void:
+	match what:
+		"up":
+			_sound_row = wrapi(_sound_row - 1, 0, 3)
+		"down":
+			_sound_row = wrapi(_sound_row + 1, 0, 3)
+		"left", "right":
+			if _sound_row == 0:
+				var at := SOUND_OUTPUTS.find(_sound_settings.output)
+				_sound_settings.output = SOUND_OUTPUTS[wrapi(at + (1 if what == "right" else -1), 0, SOUND_OUTPUTS.size())]
+			elif _sound_row == 1:
+				_sound_settings.blips = not _sound_settings.blips
+			else:
+				return
+			var path := Guide.seen_file().get_base_dir().path_join("sound.json")
+			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+			var file := FileAccess.open(path + ".part", FileAccess.WRITE)
+			if file != null:
+				file.store_string(JSON.stringify(_sound_settings) + "\n")
+				file.close()
+				DirAccess.rename_absolute(path + ".part", path)
+			_leave({"action": "sound"})
+		"accept":
+			if _sound_row == 2 and _sound != null:
+				_sound.play("menu", -6.0)
+		"back", "menu":
+			_sound_open = false
+			_backdrop.visible = true
+
+
+func _draw_sound(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Sound", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var words := _sound_words()
+	for i in words.size():
+		var top := GUIDE_BAND_TOP + 40.0 + i * 30.0
+		var colour := BONE
+		if i == _sound_row:
+			_box(150.0, top - 19.0, 340.0, 26.0, BONE)
+			colour = SHELL
+		_text(_small, SMALL, words[i], 166.0, top, colour)
+	_text(_small, SMALL, "A change starts the menu again, with a test sound.", 320.0,
+		GUIDE_BAND_TOP + 150.0, MIST, 0)
+	var x := _hint(24.0, [UP, DOWN], "Choose")
+	x = _hint(x, [LEFT, RIGHT], "Change")
+	_hint(x, [_button("back")], "Done")
+
+
+# ------------------------------------------------------------------ the Theme screen
+
+# The theme and its five colours down the left, the copy of the games list on the right.
+const THEME_LEFT := 36.0
+const THEME_WIDTH := 330.0
+const THEME_TOP := 84.0
+const THEME_ROW := 26.0
+const THEME_CARD := Rect2(390.0, 84.0, 640.0 / 3.0, 120.0)  # a third of the screen
+const SWATCH := 20.0  # a square of the grid of colours, and the gap after it
+
+
+## Draws in these colours (theme.gd's ten) from now on.
+func _use_colours(colours: Dictionary) -> void:
+	_colours = colours
+	SHELL = colours.shell
+	BEZEL = colours.bezel
+	PANEL = colours.panel
+	FIELD = colours.field
+	FIELD_DARK = colours["field-dark"]
+	FIELD_LIGHT = colours["field-light"]
+	BONE = colours.bone
+	MIST = colours.mist
+
+
+## The theme changed: the menu, its background, the pictures made in the old colours,
+## and the phones' remote take the new one.
+func _set_colours(colours: Dictionary) -> void:
+	_use_colours(colours)
+	_pad_art = null
+	_lock_art.clear()
+	_coded = ""  # the code is made again
+	if not _resting:
+		RenderingServer.set_default_clear_color(FIELD)
+	_show_backdrop()
+	_remote.set_theme(Colours.hex(colours))
+
+
+## Whether `a` is lighter than `b`, as an eye sees it.
+static func _lighter(a: Color, b: Color) -> bool:
+	return a.srgb_to_linear().get_luminance() > b.srgb_to_linear().get_luminance()
+
+
+## What covers the screen behind a box over it (the system menu, a code, a question):
+## black, or white in a theme whose text is dark, so the hints drawn over it still read.
+func _veil() -> Color:
+	return Color(0, 0, 0, 0.6) if _lighter(BONE, FIELD) else Color(1, 1, 1, 0.6)
+
+
+func _open_theme() -> void:
+	_warm_letters()
+	_theme = Colours.new(Colours.read())
+	_backdrop.visible = false
+	_card.visible = true
+	_place_card()
+
+
+## Puts the copy of the games list where THEME_CARD is, inside the TV's margin as the
+## rest is drawn (_draw_screen).
+func _place_card() -> void:
+	var scale := 1.0 - int(_screen.get("margin", 0)) * 0.02
+	var origin := ((_canvas.size - GRID * U * scale) / 2.0).floor()
+	_card.position = (origin + THEME_CARD.position * U * scale).round()
+	_card.size = (THEME_CARD.size * U * scale).round()
+
+
+func _draw_theme(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Theme", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	if _theme.picking:
+		_draw_theme_grid()
+	else:
+		_draw_theme_rows()
+
+	# The copy's frame and shadow, as the chosen cover has; _draw_card fills it.
+	var card := THEME_CARD
+	_box(card.position.x + 3.0, card.position.y + 3.0, card.size.x + 2.0, card.size.y + 2.0, Color(0, 0, 0, 0.35))
+	_box(card.position.x - 1.0, card.position.y - 1.0, card.size.x + 2.0, card.size.y + 2.0, BONE)
+	_text(_small, SMALL, "The games list", card.get_center().x, card.end.y + 24.0, MIST, 0)
+	_card.queue_redraw()
+
+	var words: String = _theme.about()
+	if _width(_small, SMALL, words) > 600.0:
+		words = _ellipsis(_small, SMALL, words, 600.0)
+	_text(_small, SMALL, words, 320.0, GUIDE_STATUS_BASELINE,
+		MIST if _theme.trouble().is_empty() else BEZEL, 0)
+
+	var x := 24.0
+	if _theme.picking:
+		x = _hint(x, [LEFT, RIGHT, UP, DOWN], "Choose")
+		x = _hint(x, [_button("accept")], "Use it")
+		_hint(x, [_button("back")], "Cancel")
+	else:
+		x = _hint(x, [UP, DOWN], "Choose")
+		x = _hint(x, [LEFT, RIGHT], "Change")
+		if _theme.row > 0:
+			x = _hint(x, [_button("accept")], "All colours")
+		_hint(x, [_button("back")], "Done")
+
+
+## The theme, then its five colours, each with its own square and code.
+func _draw_theme_rows() -> void:
+	var right := THEME_LEFT + THEME_WIDTH - 10.0
+	for i in Colours.ROLES.size() + 1:
+		var top := THEME_TOP + i * THEME_ROW
+		var chosen: bool = i == _theme.row
+		var colour := BONE
+		if chosen:  # the chosen row is shown in reverse, as in the system menu
+			_box(THEME_LEFT, top, THEME_WIDTH, THEME_ROW - 2.0, BONE)
+			colour = SHELL
+		if i == 0:
+			_text(_small, SMALL, "Theme", THEME_LEFT + 10.0, top + 17.0, colour)
+			_text(_small, SMALL, _theme.title(), right, top + 17.0, colour, 1)
+			continue
+		_text(_small, SMALL, Colours.ROLE_NAMES[Colours.ROLES[i - 1]], THEME_LEFT + 10.0, top + 17.0, colour)
+		var shown: Color = _theme.colour(i)
+		# A frame in the row's words' colour, so a square the band's colour still shows.
+		_box(right - 26.0, top + 4.0, 26.0, 16.0, colour)
+		_box(right - 24.0, top + 6.0, 22.0, 12.0, shown)
+		_text(_small, SMALL, "#" + shown.to_html(false).to_upper(), right - 34.0, top + 17.0,
+			colour if chosen else MIST, 1)
+
+
+## The grid of colours for the row chosen, the square on show framed.
+func _draw_theme_grid() -> void:
+	var role: String = Colours.ROLES[_theme.row - 1]
+	var shown: Color = _theme.colour(_theme.row)
+	_text(_small, SMALL, "%s colour" % Colours.ROLE_NAMES[role], THEME_LEFT + 10.0, THEME_TOP + 17.0, BONE)
+	_text(_small, SMALL, "#" + shown.to_html(false).to_upper(), THEME_LEFT + THEME_WIDTH - 10.0,
+		THEME_TOP + 17.0, MIST, 1)
+	var left := THEME_LEFT + roundf((THEME_WIDTH - Colours.COLUMNS * SWATCH + 3.0) / 2.0)
+	var top := THEME_TOP + 28.0
+	for y in Colours.SHADES.size():
+		for x in Colours.COLUMNS:
+			_box(left + x * SWATCH, top + y * SWATCH, SWATCH - 3.0, SWATCH - 3.0, Colours.swatch(Vector2i(x, y)))
+	var at: Vector2i = _theme.at
+	var corner := Vector2(left + at.x * SWATCH - 2.0, top + at.y * SWATCH - 2.0)
+	var side := SWATCH + 1.0
+	for edge: Rect2 in [Rect2(0, 0, side, 2), Rect2(0, side - 2.0, side, 2), Rect2(0, 0, 2, side), Rect2(side - 2.0, 0, 2, side)]:
+		_box(corner.x + edge.position.x, corner.y + edge.position.y, edge.size.x, edge.size.y, BONE)
+
+
+## The games list in the theme on show, a third of its size: the menu's own drawing,
+## into the card (_canvas is the card meanwhile) in the theme's colours.
+func _draw_card() -> void:
+	if _theme == null:
+		return
+	var colours: Dictionary = _theme.shown()
+	var kept_canvas := _canvas
+	var kept_colours := _colours
+	_canvas = _card
+	_use_colours(colours)
+	var whole := Rect2(Vector2.ZERO, GRID * U)
+	_card.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _card.size.x / whole.size.x)
+	_card.draw_rect(whole, FIELD)
+	if not _games.is_empty() and _games[_selected].get("shades") != null:
+		var game := _games[_selected]
+		var made := "%s %s %s" % [game.id, FIELD_DARK.to_html(), FIELD_LIGHT.to_html()]
+		if made != _card_made:
+			_card_made = made
+			_card_backdrop = _tinted(game.shades, FIELD_DARK, FIELD_LIGHT)
+		_card.draw_texture_rect(_card_backdrop, whole, false)
+	_draw_band(whole, 1.0)
+	if _games.is_empty():
+		_draw_no_games()
+	else:
+		_draw_covers()
+		_draw_details()
+	if not _notice.is_empty():
+		_draw_notice(whole)
+	else:
+		_draw_phone_line()
+	_draw_footer()
+	_use_colours(kept_colours)
+	_canvas = kept_canvas
+
+
+# -------------------------------------------------------------- the Licences screen
+
+func _open_licences() -> void:
+	_warm_letters()
+	_licences = _wrap_plain(FileAccess.get_file_as_string("res://licences/LICENCES.md"))
+	_licence_top = 0
+	_backdrop.visible = false
+	print("[menu] licences: %d lines" % _licences.size())
+
+
+## Lines of at most LICENCE_CHARS characters, broken at spaces, in plain ASCII (the
+## letters warmed are ASCII's: CLAUDE.md, "Render the letters before drawing them").
+static func _wrap_plain(text: String) -> PackedStringArray:
+	for pair: Array in [["**", ""], ["`", ""], ["\u00a9", "(c)"], ["\u00ae", "(R)"], ["\u2013", "-"],
+			["\u2014", "-"], ["\u2018", "'"], ["\u2019", "'"], ["\u201c", "\""], ["\u201d", "\""],
+			["\t", "    "], ["\r", ""]]:
+		text = text.replace(pair[0], pair[1])
+	# A paragraph's lines are joined first (the file breaks its own at its own width),
+	# but not a list's items, numbered points, or a link, which keeps a line to itself.
+	var lines := PackedStringArray()
+	var joining := false
+	for raw in text.split("\n"):
+		var line := ""
+		for i in raw.length():
+			line += raw[i] if raw.unicode_at(i) < 127 else "?"
+		line = line.trim_prefix("## ").trim_prefix("# ")
+		var bare := line.strip_edges()
+		var link := bare.begins_with("http")
+		var starts := bare.is_empty() or link or bare[0] in ["-", "*", "/", "=", "("] or bare.left(1).is_valid_int()
+		if joining and not starts and not lines.is_empty():
+			lines[lines.size() - 1] += " " + bare
+		else:
+			lines.append(line)
+		joining = not bare.is_empty() and not link and line.length() > 50
+	var out := PackedStringArray()
+	for line in lines:
+		while line.length() > LICENCE_CHARS:
+			var cut := line.rfind(" ", LICENCE_CHARS)
+			if cut <= 0:
+				cut = LICENCE_CHARS
+			out.append(line.left(cut))
+			line = line.substr(cut).strip_edges(true, false)
+		out.append(line)
+	return out
+
+
+func _draw_licences(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Licences", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	for i in mini(LICENCE_SHOWN, _licences.size() - _licence_top):
+		_text(_small, SMALL, _licences[_licence_top + i], 24.0,
+			GUIDE_BAND_TOP + 20.0 + i * LICENCE_LINE, BONE)
+	var x := _hint(24.0, [UP, DOWN], "Read on")
+	x = _hint(x, [LEFT, RIGHT], "A page")
+	_hint(x, [_button("back")], "Back")
+	_text(_small, SMALL, "Line %d of %d" % [_licence_top + 1, _licences.size()], 616.0, FOOT_BASELINE, MIST, 1)
+
+
+# ------------------------------------------------- setting up an unknown pad's buttons
+
+## The layouts set up before (pads.txt), added for this run. session.py also hands them
+## to the menu and to games in SDL_GAMECONTROLLERCONFIG.
+func _load_pad_layouts() -> void:
+	var path := Guide.seen_file().get_base_dir().path_join("pads.txt")
+	if not FileAccess.file_exists(path):
+		return
+	for line in FileAccess.get_file_as_string(path).split("\n", false):
+		Input.add_joy_mapping(line.strip_edges(), true)
+
+
+## The first controller plugged in now that Godot has no layout for, or -1.
+func _unknown_pad() -> int:
+	for pad in Input.get_connected_joypads():
+		if not Input.is_joy_known(pad):
+			return pad
+	return -1
+
+
+## After each step of the pass; at the end, the layout is used and kept.
+func _pad_setup_moved() -> void:
+	if _pad_setup.done():
+		var line: String = _pad_setup.line()
+		var guid := line.get_slice(",", 0)
+		Input.add_joy_mapping(line, true)
+		var path := Guide.seen_file().get_base_dir().path_join("pads.txt")
+		var kept := PackedStringArray()
+		if FileAccess.file_exists(path):
+			for old in FileAccess.get_file_as_string(path).split("\n", false):
+				if old.get_slice(",", 0) != guid:
+					kept.append(old)
+		kept.append(line)
+		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+		var file := FileAccess.open(path + ".part", FileAccess.WRITE)
+		if file != null:
+			file.store_string("\n".join(kept) + "\n")
+			file.close()
+			DirAccess.rename_absolute(path + ".part", path)
+		print("[menu] set up a controller's buttons: %s" % line)
+		_pad_setup = null
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+func _draw_pad_setup(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Set up the buttons", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	_text(_small, SMALL, Input.get_joy_name(_pad_setup.device), 320.0, GUIDE_BAND_TOP + 28.0, MIST, 0)
+	_text(_big, BIG, _pad_setup.ask(), 320.0, GUIDE_BAND_TOP + 90.0, BONE, 0)
+	_text(_small, SMALL, "%d of %d. Hold a button for two seconds to skip one it has not got." % [
+		_pad_setup.step + 1, PadSetup.STEPS.size()], 320.0, GUIDE_BAND_TOP + 120.0, MIST, 0)
+	if not _pad_setup.note.is_empty():
+		_text(_small, SMALL, _pad_setup.note, 320.0, GUIDE_BAND_TOP + 145.0, BEZEL, 0)
+	_hint(24.0, [_button("back")], "Stop")
+
+
+# --------------------------------------------------------------------- the USB screen
+
+func _draw_usb(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, _usb.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var top := GUIDE_BAND_TOP + 30.0
+	match _usb.state:
+		Usb.LOOKING:
+			_text(_small, SMALL, "Looking at the stick", 320.0, top + 40.0, BONE, 0)
+		Usb.WARN:
+			var lines := [
+				"A game is a program, and runs with everything this console can do.",
+				"Install only games from someone you trust.",
+				"Nothing is copied until you choose a game and press %s." % _button("accept"),
+			]
+			for i in lines.size():
+				_text(_small, SMALL, lines[i], 320.0, top + 20.0 + i * TEXT_LINE, BONE, 0)
+			_hint(_hint(24.0, [_button("accept")], "Go on"), [_button("back")], "Not now")
+		Usb.WORKING:
+			_text(_small, SMALL, "Working on %s" % _usb.working_on, 320.0, top + 40.0, BONE, 0)
+		Usb.LIST:
+			var rows: Array = _usb.rows()
+			var shown := mini(rows.size(), 6)
+			var first := clampi(_usb.row - shown + 1, 0, maxi(rows.size() - shown, 0))
+			for i in shown:
+				var index := first + i
+				var y := top - 8.0 + i * MENU_ROW
+				var colour := BONE
+				if index == _usb.row:
+					_box(150.0, y, 340.0, MENU_ROW, BONE)
+					colour = SHELL
+				_text(_small, SMALL, rows[index][0], 162.0, y + 17.0, colour)
+			if not _usb.said.is_empty():
+				_text(_small, SMALL, _usb.said, 320.0, GUIDE_STATUS_BASELINE, MIST, 0)
+			var x := _hint(24.0, [UP, DOWN], "Choose")
+			x = _hint(x, [_button("accept")], _usb.action())
+			_hint(x, [_button("back")], "Back")
+
+
+## The Camera screen: the cameras on the left, the highlighted one's picture on the right.
+func _draw_camera(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Camera for hand tracking", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var top := GUIDE_BAND_TOP + 24.0
+	if _camera.state == Camera.LOOKING:
+		_text(_small, SMALL, "Looking for cameras", 320.0, top + 60.0, BONE, 0)
+		_hint(24.0, [_button("back")], "Back")
+		return
+	var rows: Array = _camera.rows()
+	var shown := mini(rows.size(), 6)
+	var first := clampi(_camera.row - shown + 1, 0, maxi(rows.size() - shown, 0))
+	var left := 60.0
+	var width := 300.0
+	for i in shown:
+		var index := first + i
+		var y := top + i * MENU_ROW
+		var colour := BONE
+		if index == _camera.row:
+			_box(left, y, width, MENU_ROW, BONE)
+			colour = SHELL
+		var words: String = rows[index][0]
+		var tag := "In use" if rows[index][1] == _camera.chosen else ""
+		var room := width - 24.0 - (_width(_small, SMALL, tag) + 10.0 if not tag.is_empty() else 0.0)
+		if _width(_small, SMALL, words) > room:
+			words = _ellipsis(_small, SMALL, words, room)
+		_text(_small, SMALL, words, left + 12.0, y + 17.0, colour)
+		if not tag.is_empty():
+			_text(_small, SMALL, tag, left + width - 12.0, y + 17.0, colour if index == _camera.row else PANEL, 1)
+	if first > 0:
+		_cap(left + width + 8.0, UP, top + 16.0)
+	if first + shown < rows.size():
+		_cap(left + width + 8.0, DOWN, top + shown * MENU_ROW)
+
+	# The picture, 160 by 120, as a person standing at the TV would see it in a mirror.
+	var frame := Rect2(400.0, top, 160.0, 120.0)
+	_box(frame.position.x - 2.0, frame.position.y - 2.0, frame.size.x + 4.0, frame.size.y + 4.0, SHELL)
+	if _camera.picture != null:
+		_canvas.draw_texture_rect(_camera.picture, Rect2(frame.position * U, frame.size * U), false)
+	else:
+		var words := "No picture" if _camera.no_picture else "Starting..."
+		_text(_small, SMALL, words, frame.get_center().x, frame.get_center().y + 6.0, MIST, 0)
+	var name: String = _camera.row_name()
+	if _width(_small, SMALL, name) > frame.size.x + 40.0:
+		name = _ellipsis(_small, SMALL, name, frame.size.x + 40.0)
+	_text(_small, SMALL, name, frame.get_center().x, frame.end.y + 22.0, MIST, 0)
+
+	var status: String = _camera.said
+	if status.is_empty():
+		status = "Games that follow your hands use the camera marked In use."
+	_text(_small, SMALL, status, 320.0, GUIDE_STATUS_BASELINE, MIST, 0)
+	var x := _hint(24.0, [UP, DOWN], "Choose")
+	if not _camera.row_chosen():
+		x = _hint(x, [_button("accept")], "Use this one")
+	_hint(x, [_button("back")], "Back")
+
+
+func _nothing_open() -> bool:
+	return _guide == null and _wifi == null and _about == null and _update == null and not _screen_open \
+		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
+		and _intro < 0.0 and _leaving < 0.0
+
+
+## The USB disks plugged in now (sda, sdb...), from the kernel's list.
+static func _usb_disks_now() -> PackedStringArray:
+	var disks := PackedStringArray()
+	if DirAccess.dir_exists_absolute("/sys/block"):
+		for disk in DirAccess.get_directories_at("/sys/block"):
+			if disk.begins_with("sd"):
+				disks.append(disk)
+	return disks
+
+
+## The games folder read again, after a game came from or went back to a stick: the
+## chosen game stays chosen if it is still there.
+func _reload_games() -> void:
+	var chosen: String = _games[_selected].id if not _games.is_empty() else ""
+	_games.clear()
+	_covers_left.clear()
+	_load_games()
+	_selected = 0
+	for i in _games.size():
+		if _games[i].id == chosen:
+			_selected = i
+	_scroll = _selected
+	_follow_in_grid()
+	if not _games.is_empty():
+		_load_cover(_games[_selected])
+	_show_backdrop()
+
+
+# ------------------------------------------------------------------ the Update screen
+
+func _draw_update(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Update", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var words: Array = _update.words()
+	var colour := BEZEL if _update.state == Update.FAILED else BONE
+	var head: String = words[0]
+	if _width(_big, BIG, head) > 600.0:
+		head = _ellipsis(_big, BIG, head, 600.0)
+	_text(_big, BIG, head, 320.0, GUIDE_BAND_TOP + 80.0, colour, 0)
+	var lines := _wrap(words[1], 480.0, 2)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 110.0 + i * TEXT_LINE, MIST, 0)
+	var done: float = _update.progress()
+	if done >= 0.0:
+		var bar := Rect2(170.0, GUIDE_BAND_TOP + 160.0, 300.0, 12.0)
+		_box(bar.position.x, bar.position.y, bar.size.x, bar.size.y, FIELD_DARK)
+		_box(bar.position.x, bar.position.y, roundf(bar.size.x * done), bar.size.y, BEZEL)
+	var x := 24.0
+	match _update.state:
+		Update.READY:
+			x = _hint(x, [_button("accept")], "Fetch it")
+		Update.FAILED:
+			x = _hint(x, [_button("accept")], "Look again")
+	if not _update.busy() or _update.state == Update.CHECKING:
+		_hint(x, [_button("back")], "Back")
+
+
+## The first press in a menu just updated says it works: update-check.sh then has
+## nothing to take back.
+func _update_good() -> void:
+	var pending := Guide.seen_file().get_base_dir().path_join("update-pending")
+	if FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
+		print("[menu] the update started and took a press: kept")
+
+
+# ------------------------------------------------------------ the Factory reset screen
+
+func _draw_reset(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_text(_big, BIG, "Erase this console?", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var lines := [
+		"This deletes the saved Wi-Fi networks, the itch.io sign-in,",
+		"the games installed from Get Games or a USB stick, every save,",
+		"and this console's settings. The games it came with stay.",
+		"It then starts again as a new console, with the controller guide.",
+	]
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 34.0 + i * TEXT_LINE, BONE, 0)
+	var ask := "%s goes on." % _button("accept")
+	if _reset_step == 2:
+		ask = "Hold %s for three seconds to erase it all." % _button("accept")
+	_text(_small, SMALL, ask, 320.0, GUIDE_BAND_TOP + 34.0 + 5.0 * TEXT_LINE, BEZEL, 0)
+	if _reset_step == 2:
+		var held := 0.0
+		if _held_since >= 0.0:
+			held = clampf((Time.get_ticks_msec() / 1000.0 - _held_since) / RESET_HOLD, 0.0, 1.0)
+		var bar := Rect2(220.0, GUIDE_BAND_TOP + 160.0, 200.0, 12.0)
+		_box(bar.position.x, bar.position.y, bar.size.x, bar.size.y, FIELD_DARK)
+		_box(bar.position.x, bar.position.y, roundf(bar.size.x * held), bar.size.y, BEZEL)
+	var x := _hint(24.0, [_button("accept")], "Hold to erase" if _reset_step == 2 else "Go on")
+	_hint(x, [_button("back")], "Keep everything")
+
+
+# ----------------------------------------------------------------- the Screen screen
+
+## The size and margin, over a test picture: a red mark in each corner of the whole
+## screen, which a TV that cuts the edges off hides, and a bone one in each corner of the
+## margin, where the menu's words stay.
+func _draw_screen_settings(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	_corner_marks(Rect2(Vector2.ZERO, GRID), BONE)
+	_corner_marks(Rect2(bleed.position / U, bleed.size / U), BEZEL)  # bleed is in pixels
+	_text(_big, BIG, "Screen", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var rows := [["Size", SCREEN_NAMES[_screen_size] + ("" if _screen_size == _screen.mode else "  (OK tries it)")],
+		["Margin", "%d%%" % _screen.margin], ["Screen saver", SAVER_NAMES[_screen.saver]]]
+	for i in rows.size():
+		var top := GUIDE_BAND_TOP + 40.0 + i * 30.0
+		var colour := BONE
+		if i == _screen_row:
+			_box(170.0, top - 19.0, 300.0, 26.0, BONE)
+			colour = SHELL
+		_text(_small, SMALL, rows[i][0], 186.0, top, colour)
+		_text(_small, SMALL, rows[i][1], 454.0, top, colour, 1)
+	var words := "Each red corner should show whole. If the TV cuts one off, raise the margin until the white corners do."
+	if _screen_row == 2:
+		words = "After five minutes with nothing pressed the menu rests, and shows this. Any button wakes it."
+	var lines := _wrap(words, 420.0, 3)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 136.0 + i * TEXT_LINE, MIST, 0)
+	var x := _hint(24.0, [UP, DOWN], "Choose")
+	x = _hint(x, [LEFT, RIGHT], "Change")
+	if _screen_row == 2:
+		x = _hint(x, [_button("accept")], "Show it")
+	_hint(x, [_button("back")], "Done")
+
+
+func _corner_marks(rect: Rect2, colour: Color) -> void:
+	const LONG := 16.0
+	const THICK := 3.0
+	for sx: float in [0.0, 1.0]:
+		for sy: float in [0.0, 1.0]:
+			var x := rect.position.x + sx * (rect.size.x - LONG)
+			var y := rect.position.y + sy * (rect.size.y - THICK)
+			_box(x, y, LONG, THICK, colour)
+			x = rect.position.x + sx * (rect.size.x - THICK)
+			y = rect.position.y + sy * (rect.size.y - LONG)
+			_box(x, y, THICK, LONG, colour)
+
+
+## Asking whether to keep a size just tried, over whatever shows, counting down.
+func _draw_keep(bleed: Rect2) -> void:
+	_canvas.draw_rect(bleed, _veil())
+	var size := Vector2(380.0, 96.0)
+	var at := ((GRID - size) / 2.0).round()
+	_box(at.x, at.y, size.x, size.y, BEZEL)
+	_box(at.x + 3.0, at.y + 3.0, size.x - 6.0, size.y - 6.0, SHELL)
+	_text(_big, BIG, "Keep this size?", 320.0, at.y + 40.0, BONE, 0)
+	_text(_small, SMALL, "%s: OK keeps it. Going back in %d." % [SCREEN_NAMES.get(_screen.mode, _screen.mode),
+		ceili(_keep_left)], 320.0, at.y + 70.0, MIST, 0)
+	_hint(24.0, [_button("accept")], "Keep")
+
+
+# ------------------------------------------------------------------ the About screen
+
+func _draw_about(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, "About this console", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var rows: Array = _about.rows()
+	var top := GUIDE_BAND_TOP + 24.0
+	for i in rows.size():
+		var baseline := top + i * 21.0
+		_text(_small, SMALL, rows[i][0], 250.0, baseline, MIST, 1)
+		var value: String = rows[i][1]
+		var colour := BEZEL if rows[i][0] == "Power" and not _about.warning().is_empty() else BONE
+		if _width(_small, SMALL, value) > 340.0:
+			value = _ellipsis(_small, SMALL, value, 340.0)
+		_text(_small, SMALL, value, 266.0, baseline, colour)
+	var warning: String = _about.warning()
+	if not warning.is_empty():
+		_text(_small, SMALL, warning, 320.0, GUIDE_STATUS_BASELINE, BEZEL, 0)
+	_hint(24.0, [_button("back")], "Back")
+
+
+func _draw_wifi(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, _wifi.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	match _wifi.state:
+		Wifi.COUNTRY:
+			_draw_wifi_country()
+		Wifi.LIST:
+			_draw_wifi_list()
+		Wifi.PASSWORD:
+			_draw_wifi_password()
+		_:
+			_draw_wifi_waiting()
+	_draw_status(_wifi.status())
+
+	var x := 24.0
+	var back := _button("back")
+	match _wifi.state:
+		Wifi.COUNTRY:
+			x = _hint(x, [LEFT, RIGHT], "Choose")
+			x = _hint(x, [UP, DOWN], "By letter")
+			x = _hint(x, [_button("accept")], "Set")
+			_hint(x, [back], "Back")
+		Wifi.LIST:
+			x = _hint(x, [UP, DOWN], "Choose")
+			if _wifi.row == _wifi.country_row_index():
+				x = _hint(x, [_button("accept")], "Change")
+			elif _wifi.row >= _wifi.networks.size():
+				x = _hint(x, [_button("accept")], "Look again")
+			elif not _wifi.networks[_wifi.row].in_use:
+				x = _hint(x, [_button("accept")], "Join")
+			_hint(x, [back], "Back")
+		Wifi.PASSWORD:
+			if _using == KEYS:
+				x = _hint(x, ["Enter"], "Join")
+				_hint(x, ["Esc"], "Cancel")
+			else:
+				_hint(x, [back], "Cancel")
+		_:
+			_hint(x, [back], "Close")
+
+
+func _draw_wifi_list() -> void:
+	var networks: Array = _wifi.networks
+	var count := networks.size() + 2  # and "Look again", and the country
+	var first := clampi(_wifi.row - WIFI_ROWS / 2, 0, maxi(count - WIFI_ROWS, 0))
+	var left := WIFI_LIST.position.x
+	var right := WIFI_LIST.end.x
+	for i in range(first, mini(first + WIFI_ROWS, count)):
+		var top := WIFI_LIST.position.y + (i - first) * WIFI_ROW
+		var chosen: bool = i == _wifi.row
+		var colour := BONE
+		if chosen:  # the chosen row is shown in reverse, as in the system menu
+			_box(left, top, WIFI_LIST.size.x, WIFI_ROW, BONE)
+			colour = SHELL
+		if i == _wifi.country_row_index():
+			_text(_small, SMALL, "Country: %s" % _wifi.country_name(), left + 36.0, top + 17.0,
+					colour if chosen else MIST)
+			continue
+		if i == networks.size():
+			var words := "Looking..." if _wifi.looking() else "Look again"
+			_text(_small, SMALL, words, left + 36.0, top + 17.0, colour if chosen else MIST)
+			continue
+		var network: Dictionary = networks[i]
+		_draw_bars(left + 12.0, top + 18.0, int(network["signal"]), colour)
+		var tag := ""
+		var tag_colour := MIST
+		if network.in_use:
+			tag = "Connected"
+			tag_colour = PANEL
+		elif network.saved:
+			tag = "Saved"
+		var name_width := WIFI_LIST.size.x - 72.0
+		if not tag.is_empty():
+			name_width -= _width(_small, SMALL, tag) + 8.0
+		var name: String = network.ssid
+		if _width(_small, SMALL, name) > name_width:
+			name = _ellipsis(_small, SMALL, name, name_width)
+		_text(_small, SMALL, name, left + 36.0, top + 17.0, colour)
+		if not tag.is_empty():
+			_text(_small, SMALL, tag, right - 28.0, top + 17.0, colour if chosen else tag_colour, 1)
+		if network.secure:
+			_draw_lock(right - 19.0, top + 7.0, chosen)
+
+	# Arrows at the side when there are more rows above or below.
+	if first > 0:
+		_cap(right + 8.0, UP, WIFI_LIST.position.y + 16.0)
+	if first + WIFI_ROWS < count:
+		_cap(right + 8.0, DOWN, WIFI_LIST.end.y)
+
+
+## Four bars, as many lit as the signal is strong, standing on `bottom`.
+func _draw_bars(x: float, bottom: float, signal_strength: int, colour: Color) -> void:
+	var lit := 1 + int(signal_strength >= 30) + int(signal_strength >= 55) + int(signal_strength >= 75)
+	for k in 4:
+		var height := 4.0 + 3.0 * k
+		_box(x + k * 4.0, bottom - height, 3.0, height, colour if k < lit else Color(colour, 0.25))
+
+
+func _draw_lock(x: float, y: float, reversed: bool) -> void:
+	if _lock_art.is_empty():
+		_lock_art = [_art(LOCK_ROWS, {"#": MIST}, 1), _art(LOCK_ROWS, {"#": SHELL}, 1)]
+	_canvas.draw_texture(_lock_art[1 if reversed else 0], Vector2(x, y) * U)
+
+
+func _draw_wifi_country() -> void:
+	var countries: Array = _wifi.countries
+	_text(_small, SMALL, "Each country has its own rules for Wi-Fi.", 320.0, 104.0, MIST, 0)
+	var name: String = countries[_wifi.country_row][1]
+	if _width(_big, BIG, name) > 420.0:
+		name = _ellipsis(_big, BIG, name, 420.0)
+	var width := _text(_big, BIG, name, 320.0, 170.0, BONE, 0)
+	_cap(roundf(320.0 - width / 2.0) - 28.0, LEFT, 160.0)
+	_cap(roundf(320.0 + width / 2.0) + 16.0, RIGHT, 160.0)
+	_text(_small, SMALL, "%d of %d" % [_wifi.country_row + 1, countries.size()], 320.0, 222.0, MIST, 0)
+
+
+func _draw_wifi_password() -> void:
+	var ssid: String = _wifi.chosen.get("ssid", "")
+	if _width(_big, BIG, ssid) > 520.0:
+		ssid = _ellipsis(_big, BIG, ssid, 520.0)
+	_text(_small, SMALL, "Password for", 320.0, 96.0, MIST, 0)
+	_text(_big, BIG, ssid, 320.0, 140.0, BONE, 0)
+
+	# The box: a dot for each letter typed on a keyboard, and a blinking cursor.
+	var box := Rect2(170, 156, 300, 30)
+	_box(box.position.x, box.position.y, box.size.x, box.size.y, BONE)
+	_box(box.position.x + 2.0, box.position.y + 2.0, box.size.x - 4.0, box.size.y - 4.0, SHELL)
+	var dots := mini(_wifi.typed.length(), 30)
+	var x := box.position.x + 10.0
+	for k in dots:
+		_box(x + k * 9.0, box.position.y + 12.0, 6.0, 6.0, BONE)
+	if _blink:
+		_box(x + dots * 9.0, box.position.y + 7.0, 2.0, 16.0, BEZEL)
+
+	var how := "Type it on your phone, or on a keyboard."
+	if _remote.phones() == 0:
+		how = "Type it on a keyboard, or open the phone remote."
+	_text(_small, SMALL, how, 320.0, 222.0, MIST, 0)
+	if _using == PAD:
+		_text(_small, SMALL, "A gamepad cannot type.", 320.0, 244.0, MIST, 0)
+
+
+func _draw_wifi_waiting() -> void:
+	var words: String = _wifi.waiting_words()
+	if _width(_big, BIG, words) > 560.0:
+		words = _ellipsis(_big, BIG, words, 560.0)
+	_text(_big, BIG, words, 320.0, 160.0, BONE, 0)
+	# Three squares lit one after another, as on the phone while it waits.
+	var lit := int(Time.get_ticks_msec() / 450) % 3
+	for k in 3:
+		_box(304.0 + k * 12.0, 186.0, 8.0, 8.0, BEZEL if k == lit else BONE)
+
+
+# -------------------------------------------------- drawing helpers (grid squares in)
+
+func _box(x: float, y: float, w: float, h: float, colour: Color) -> void:
+	_canvas.draw_rect(Rect2(x * U, y * U, w * U, h * U), colour)
+
+
+func _width(font: Font, size: int, text: String) -> float:
+	return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x / U
+
+
+## Draws text with its baseline at `baseline`. `align` is -1 to start at x, 0 to centre
+## on x, 1 to end at x. Returns the text's width.
+func _text(font: Font, size: int, text: String, x: float, baseline: float, colour: Color,
+		align := -1) -> float:
+	var width := _width(font, size, text)
+	if align == 0:
+		x -= width / 2.0
+	elif align == 1:
+		x -= width
+	_canvas.draw_string(font, Vector2(roundf(x) * U, baseline * U), text,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, size, colour)
+	return width
+
+
+func _ellipsis(font: Font, size: int, text: String, width: float) -> String:
+	var cut := text
+	while cut.length() > 1 and _width(font, size, cut + "…") > width:
+		cut = cut.left(cut.length() - 1).strip_edges(false, true)
+	return cut + "…"
+
+
+func _wrap(text: String, width: float, max_lines: int) -> Array[String]:
+	var lines: Array[String] = []
+	var line := ""
+	for word in text.split(" ", false):
+		var longer := word if line.is_empty() else line + " " + word
+		if line.is_empty() or _width(_small, SMALL, longer) <= width:
+			line = longer
+		else:
+			lines.append(line)
+			line = word
+	if not line.is_empty():
+		lines.append(line)
+	if lines.size() > max_lines:
+		lines.resize(max_lines)
+		lines[max_lines - 1] = _ellipsis(_small, SMALL, lines[max_lines - 1], width)
+	return lines
+
+
+## A key or button label, or an arrow (LEFT, RIGHT, UP, DOWN), on a keycap. Returns
+## the x just past it.
+func _cap(x: float, what: Variant, baseline := FOOT_BASELINE) -> float:
+	var top := baseline - 13.0
+	if what is String:
+		var width := _width(_small, SMALL, what) + 6.0
+		_box(x, top, width, 16.0, BONE)
+		_text(_small, SMALL, what, x + 3.0, baseline, SHELL)
+		return x + width
+	_box(x, top, 12.0, 16.0, BONE)
+	var middle := Vector2(x + 6.0, top + 8.0)
+	for k in 4:  # a triangle built from four bars, widest at the back
+		var length := 2.0 * k + 1.0
+		match what:
+			LEFT:
+				_box(middle.x - 2.0 + k, middle.y - k - 1.0, 1.0, length, SHELL)
+			RIGHT:
+				_box(middle.x + 1.0 - k, middle.y - k - 1.0, 1.0, length, SHELL)
+			UP:
+				_box(middle.x - k - 1.0, middle.y - 3.0 + k, length, 1.0, SHELL)
+			DOWN:
+				_box(middle.x - k - 1.0, middle.y + 1.0 - k, length, 1.0, SHELL)
+	return x + 12.0
+
+
+func _hint(x: float, caps: Array, label: String) -> float:
+	for cap: Variant in caps:
+		x = _cap(x, cap) + 2.0
+	return x + 3.0 + _text(_small, SMALL, label, x + 3.0, FOOT_BASELINE, BONE) + 16.0

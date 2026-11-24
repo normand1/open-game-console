@@ -1,0 +1,11 @@
+# Who may sign a release of the console's software, and the index of tested games Get
+# Games fetches, in OpenSSH's allowed-signers form (ssh-keygen(1), "ALLOWED SIGNERS").
+# update.py takes a release only if its manifest was signed by a key here, for this name
+# and the namespace open-game-console-release; the store takes an index only if it was
+# signed for open-game-console-index (store/publish-index.sh). One namespace's signature
+# does not pass for the other's. The private half is not in this
+# repo: release.sh signs with ~/.config/open-game-console/release_ed25519 on the Mac.
+#
+# A release carries this file, so a new key can be brought in by a release signed with
+# the old one, with both lines here.
+release@open-game-console namespaces="open-game-console-release,open-game-console-index" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAVhtNkc2wTCuPZjKmDw/ZyN4m99Nm73X7CV/85rUZzL open game console release

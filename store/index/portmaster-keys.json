@@ -1,0 +1,1963 @@
+{
+ "about": "Which key each button of the console's phone gamepad presses, for itch.io games that PortMaster has ported: from each port's .gptk file, by store/dev/portmaster_keys.py. Keyed by the game's itch.io page (untested.page_key).",
+ "source": "https://github.com/PortsMaster/PortMaster-New",
+ "licence": "MIT License\n\nCopyright (c) 2021 christianhaitian\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+ "made": "2026-11-23",
+ "games": {
+  "aelexaender.itch.io/the-brainvore": {
+   "title": "The Brainvore",
+   "port": "brainvore",
+   "keys": {
+    "select": "tab",
+    "start": "esc",
+    "a": "space",
+    "b": "shift",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "agateau.itch.io/pixelwheels": {
+   "title": "Pixel Wheels",
+   "port": "pixelwheels",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "enter",
+    "b": "esc",
+    "y": "space",
+    "x": "space",
+    "lb": "down",
+    "rb": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "alevgor.itch.io/haunted-lands": {
+   "title": "Haunted Lands",
+   "port": "hauntedlands",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "a",
+    "x": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "rb": "v"
+   }
+  },
+  "antidissmist.itch.io/flip-of-dark": {
+   "title": "Flip of Dark",
+   "port": "flipofdark",
+   "keys": {
+    "start": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "c",
+    "b": "x",
+    "x": "x",
+    "y": "c"
+   }
+  },
+  "aptbenj.itch.io/a-thanksgiving-game": {
+   "title": "A Thanksgiving Game",
+   "port": "thanksgiving",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "space",
+    "y": "s",
+    "lb": "shift",
+    "rb": "c",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "atticusfinn.itch.io/heirloom": {
+   "title": "Heirloom",
+   "port": "heirloom",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "r",
+    "lb": "t",
+    "rb": "d",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "be1ugabot.itch.io/holy-shit": {
+   "title": "Holy Shit",
+   "port": "holyshit",
+   "keys": {
+    "start": "enter",
+    "a": "a",
+    "b": "space",
+    "rb": "r",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "benjamin-halko.itch.io/make-new-friends": {
+   "title": "Make New Friends",
+   "port": "makenewfriends",
+   "keys": {
+    "start": "enter",
+    "a": "enter",
+    "b": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "billwoo.itch.io/rise-of-the-penguins-gb": {
+   "title": "Rise of the Penguins GB",
+   "port": "riseofthepenguinsgb",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "z",
+    "y": "x",
+    "lb": "q",
+    "rb": "e",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "bitbrain.itch.io/cave/devlog/302573/legend-of-the-forge-update-v01": {
+   "title": "Cave Legend Of The Forge",
+   "port": "cavelotf",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "enter",
+    "b": "e",
+    "x": "b",
+    "y": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "boghog.itch.io/redpulse": {
+   "title": "REDPULSE",
+   "port": "redpulse",
+   "keys": {
+    "select": "esc",
+    "start": "shift",
+    "a": "z",
+    "b": "x",
+    "lb": "c",
+    "rb": "v",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "bokonon-yossarian.itch.io/kerners": {
+   "title": "Kerners",
+   "port": "kerners",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "a": "enter",
+    "b": "z",
+    "x": "x",
+    "y": "tab",
+    "lb": "q",
+    "rb": "e",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "boscheinen.itch.io/adventure-rush": {
+   "title": "Adventure Rush",
+   "port": "adventurerush",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "space",
+    "b": "space",
+    "x": "space",
+    "y": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "brainjar.itch.io/caidens-quest": {
+   "title": "Caiden's Quest",
+   "port": "caidenquest",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "a": "z",
+    "b": "space",
+    "x": "x",
+    "rb": "r",
+    "lb": "l",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "bredfrown.itch.io/crystal-story": {
+   "title": "Crystal Story Awakening",
+   "port": "crystalstoryawakening",
+   "keys": {
+    "start": "i",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "x",
+    "b": "z",
+    "x": "c",
+    "y": "space",
+    "lb": "s",
+    "rb": "a"
+   }
+  },
+  "brianna-lei.itch.io/butterfly-soup": {
+   "title": "Butterfly Soup",
+   "port": "butterflysoup",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "a": "enter",
+    "b": "esc",
+    "y": "h",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "bump-dev.itch.io/recursive-run": {
+   "title": "Recursive Run",
+   "port": "recursiverun",
+   "keys": {
+    "start": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space",
+    "b": "space",
+    "x": "r",
+    "y": "r"
+   }
+  },
+  "carloc.itch.io/the-final-boss": {
+   "title": "The Final Boss",
+   "port": "thefinalboss",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "e",
+    "b": "w",
+    "x": "9",
+    "y": "q",
+    "lb": "7",
+    "rb": "1"
+   }
+  },
+  "carsonk.itch.io/crunkys-fun-rager": {
+   "title": "Crunky's Fun Rager",
+   "port": "crunkyfun",
+   "keys": {
+    "select": "esc",
+    "a": "space",
+    "b": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "chrislsound.itch.io/x-yze": {
+   "title": "X-YZE",
+   "port": "xyze",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "ci.itch.io/maddening-euphoria": {
+   "title": "Maddening Euphoria",
+   "port": "maddeningeu",
+   "keys": {
+    "select": "esc",
+    "a": "space",
+    "b": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "clubdeprogramacion.itch.io/bomberpibe": {
+   "title": "BomberPibe",
+   "port": "bomberpibe",
+   "keys": {
+    "start": "enter",
+    "a": "x",
+    "b": "c",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "d-eros.itch.io/tomb-robo": {
+   "title": "Tomb Robo",
+   "port": "tombrobo",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "lb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "dakota-vaughan.itch.io/fell": {
+   "title": "Fell",
+   "port": "fell",
+   "keys": {
+    "start": "esc",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "shift",
+    "y": "enter"
+   }
+  },
+  "dannygaray60.itch.io/toziuha-night-order-of-the-alchemists": {
+   "title": "Toziuha Night - Order of the Alchemists",
+   "port": "toziuha2",
+   "keys": {
+    "select": "shift",
+    "start": "enter",
+    "a": "x",
+    "b": "c",
+    "x": "x",
+    "rb": "space",
+    "lb": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "darkdes.itch.io/drawngeon-tutoretta-easy-quest": {
+   "title": "Tutoretta's Easy Quest",
+   "port": "tutoretta",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "r",
+    "x": "f",
+    "y": "1",
+    "lb": "a",
+    "rb": "d",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "q",
+    "dright": "e"
+   }
+  },
+  "dbisdorf.itch.io/unfathomable": {
+   "title": "Unfathomable!",
+   "port": "unfathomable",
+   "keys": {
+    "select": "esc",
+    "a": "enter",
+    "b": "tab",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "dechro.itch.io/plug-away": {
+   "title": "Plug Away",
+   "port": "plugaway",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "d",
+    "b": "space",
+    "x": "m",
+    "y": "a",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "digitalgodtower.itch.io/macchas-world": {
+   "title": "Maccha's World",
+   "port": "macchasworld",
+   "keys": {
+    "select": "q",
+    "start": "1",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "right",
+    "b": "down",
+    "x": "up",
+    "y": "left",
+    "lb": "e",
+    "rb": "shift"
+   }
+  },
+  "dinoleaf.itch.io/crop-and-claw": {
+   "title": "Crop and Claw",
+   "port": "crop_and_claw",
+   "keys": {
+    "start": "a",
+    "a": "x",
+    "b": "z",
+    "lb": "z",
+    "rb": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "dinoleaf.itch.io/crop-and-claw-2": {
+   "title": "Crop and Claw 2",
+   "port": "cropandclaw2",
+   "keys": {
+    "select": "q",
+    "start": "v",
+    "a": "space",
+    "b": "x",
+    "x": "c",
+    "y": "v",
+    "lb": "space",
+    "rb": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "dreamveilgames.itch.io/forsworn": {
+   "title": "Forsworn",
+   "port": "forsworn",
+   "keys": {
+    "select": "esc",
+    "a": "enter",
+    "b": "space",
+    "x": "i",
+    "y": "shift",
+    "lb": "q",
+    "rb": "e",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "dtrgames.itch.io/fire-boy": {
+   "title": "Fire Boy",
+   "port": "fireboy",
+   "keys": {
+    "dleft": "left",
+    "dright": "right",
+    "dup": "up",
+    "ddown": "down",
+    "a": "space",
+    "x": "p"
+   }
+  },
+  "eatkin.itch.io/ben-was-assimilated": {
+   "title": "Ben Was Assimilated",
+   "port": "benwas",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "a": "d",
+    "b": "s",
+    "x": "w",
+    "y": "a",
+    "lb": "shift",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "efilheim.itch.io/grimdungeon": {
+   "title": "Grim Dungeon",
+   "port": "grimdungeon",
+   "keys": {
+    "start": "enter",
+    "a": "enter",
+    "b": "backspace",
+    "x": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "eltentacle.itch.io/meg-and-the-trapper": {
+   "title": "Meg and the Trapper",
+   "port": "megandtrapper",
+   "keys": {
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space",
+    "x": "ctrl"
+   }
+  },
+  "freaknarf.itch.io/grow-seed-pinball": {
+   "title": "Grow,Seed!Pinball",
+   "port": "growseedpinball",
+   "keys": {
+    "start": "enter",
+    "a": "right",
+    "b": "right",
+    "x": "left",
+    "y": "left",
+    "rb": "right",
+    "lb": "left",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "goldenforestgames.itch.io/circle-breaker-madness": {
+   "title": "Circle Breaker Madness",
+   "port": "circlebreaker",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "enter",
+    "b": "esc",
+    "lb": "left",
+    "rb": "right",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "guselect.itch.io/comeback": {
+   "title": "COMEBACK",
+   "port": "comeback",
+   "keys": {
+    "select": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "x",
+    "b": "z"
+   }
+  },
+  "hijong-park.itch.io/choky-suppression": {
+   "title": "Choky Suppression!",
+   "port": "chokysuppression",
+   "keys": {
+    "a": "a",
+    "b": "b",
+    "x": "x",
+    "lb": "l",
+    "rb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "hijong-park.itch.io/frantic-dimension": {
+   "title": "Frantic Dimension",
+   "port": "franticdimension",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "right",
+    "b": "down",
+    "x": "up",
+    "y": "left",
+    "rb": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "hijong-park.itch.io/opendefender": {
+   "title": "OpenDefender",
+   "port": "opendefender",
+   "keys": {
+    "start": "enter",
+    "select": "esc",
+    "a": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "hwilson.itch.io/outofammo": {
+   "title": "Out of Ammo",
+   "port": "outofammo",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "space",
+    "b": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "hwilson.itch.io/saprophyte": {
+   "title": "SAPROPHYTE",
+   "port": "saprophyte",
+   "keys": {
+    "select": "r",
+    "a": "x",
+    "b": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "hypnoticowl.itch.io/bar-hop": {
+   "title": "Bar Hop",
+   "port": "barhop",
+   "keys": {
+    "start": "space",
+    "a": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "ivysly.itch.io/carpetgallery": {
+   "title": "Carpet Gallery",
+   "port": "carpetgallery",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "lb": "c",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "jab-lao.itch.io/shin-fangame-tensei": {
+   "title": "Shin Fangame Tensei",
+   "port": "sft",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "c",
+    "y": "u",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "jab-lao.itch.io/yu-gi-oh-2": {
+   "title": "Yugioh 2",
+   "port": "yugioh2",
+   "keys": {
+    "a": "z",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "jdmgames.itch.io/watch-ducks-legacy": {
+   "title": "Watch Ducks Legacy",
+   "port": "watchduckslegacy",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "enter",
+    "x": "q",
+    "y": "q"
+   }
+  },
+  "jitsauce.itch.io/orthodon": {
+   "title": "Orthodon",
+   "port": "orthodon",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "right",
+    "b": "down",
+    "x": "up",
+    "y": "left",
+    "lb": "r",
+    "rb": "space"
+   }
+  },
+  "johngabrieluk.itch.io/resistor": {
+   "title": "Resistor",
+   "port": "resistor",
+   "keys": {
+    "start": "enter",
+    "a": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "johngabrieluk.itch.io/voidbeat": {
+   "title": "Voidbeat",
+   "port": "voidbeat",
+   "keys": {
+    "start": "enter",
+    "a": "x",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "konfa-games.itch.io/slime-299k": {
+   "title": "Slime 3k Demake",
+   "port": "slime3k",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "a": "z",
+    "b": "x",
+    "lb": "x",
+    "rb": "z",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "kultisti.itch.io/juurru": {
+   "title": "Juurru",
+   "port": "juurru",
+   "keys": {
+    "start": "esc",
+    "select": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "b",
+    "b": "space",
+    "y": "esc",
+    "x": "r"
+   }
+  },
+  "levc-egm.itch.io/theothersidedemo": {
+   "title": "Tales From The Other Side",
+   "port": "talesfromtheotherside",
+   "keys": {
+    "start": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "z",
+    "b": "x",
+    "x": "c",
+    "y": "shift"
+   }
+  },
+  "lillymogames.itch.io/habroxia-2": {
+   "title": "Habroxia 2",
+   "port": "habroxia2",
+   "keys": {
+    "select": "backspace",
+    "start": "enter",
+    "a": "l",
+    "b": "k",
+    "x": "i",
+    "y": "j",
+    "lb": "e",
+    "rb": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "linky439.itch.io/hoopervania": {
+   "title": "Hoopervania",
+   "port": "hoopervania",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "x",
+    "b": "b",
+    "x": "c",
+    "y": "v",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "mason-lindroth.itch.io/hylics": {
+   "title": "Hylics",
+   "port": "hylics",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "x",
+    "x": "z",
+    "y": "a",
+    "lb": "q",
+    "rb": "w"
+   }
+  },
+  "maybell.itch.io/merpworld": {
+   "title": "Merp in Merpworld",
+   "port": "merpinmerpworld",
+   "keys": {
+    "start": "esc",
+    "select": "tab",
+    "a": "z",
+    "b": "z",
+    "x": "x",
+    "y": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "michael-grieshofer.itch.io/a-tower-in-the-forest": {
+   "title": "A Tower in the Forest",
+   "port": "atowerintheforest",
+   "keys": {
+    "select": "p",
+    "start": "p",
+    "a": "space",
+    "b": "s",
+    "x": "w",
+    "y": "p",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "michaelwave1997.itch.io/kobold-kastilla": {
+   "title": "Kobold Kastilla",
+   "port": "koboldkastilla",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "a": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "miguelthedrmr.itch.io/marco-treasure-quest": {
+   "title": "Marco's Treasure Quest",
+   "port": "marcotreasurequest",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "x",
+    "x": "z",
+    "y": "shift",
+    "lb": "w",
+    "rb": "s"
+   }
+  },
+  "mikecardinal.itch.io/mustardman": {
+   "title": "SUPER ULTRA MUSTARD MAN",
+   "port": "mustardman",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "lb": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "milkbar-lads.itch.io/inferna": {
+   "title": "Inferna",
+   "port": "inferna",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space"
+   }
+  },
+  "mors-games.itch.io/moon-child-fe": {
+   "title": "Moon Child FE",
+   "port": "moonchildfe",
+   "keys": {
+    "start": "enter",
+    "select": "esc",
+    "a": "z",
+    "b": "x",
+    "rb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "mostlymadproductions.itch.io/vylan": {
+   "title": "Vylan",
+   "port": "vylan",
+   "keys": {
+    "start": "enter",
+    "a": "space",
+    "b": "esc",
+    "lb": "left",
+    "rb": "right",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "mslivo.itch.io/sandtrix": {
+   "title": "Sandtrix",
+   "port": "sandtrix",
+   "keys": {
+    "start": "p",
+    "a": "enter",
+    "b": "enter",
+    "x": "enter",
+    "y": "enter",
+    "lb": "enter",
+    "rb": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "mvln.itch.io/phasing-puller": {
+   "title": "Phasing Puller",
+   "port": "phasingpuller",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space",
+    "x": "x",
+    "y": "r"
+   }
+  },
+  "narwhalnut.itch.io/carni-forest": {
+   "title": "Carni-Forest",
+   "port": "carniforest",
+   "keys": {
+    "a": "space",
+    "b": "shift",
+    "x": "e",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "nicmagnier.itch.io/unlevel": {
+   "title": "Unlevel",
+   "port": "unlevel",
+   "keys": {
+    "start": "space",
+    "a": "space",
+    "b": "space",
+    "lb": "backspace",
+    "rb": "n",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "nimblebeastscollective.itch.io/simulation-theory": {
+   "title": "Simulation Theory",
+   "port": "simtheory",
+   "keys": {
+    "select": "esc",
+    "a": "space",
+    "b": "z",
+    "x": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "nion-ne.itch.io/mage-recall": {
+   "title": "Mage Recall",
+   "port": "magerecall",
+   "keys": {
+    "start": "enter",
+    "select": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "c",
+    "y": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "npjarcade.itch.io/thunder-punch": {
+   "title": "Thunder Punch",
+   "port": "thunderpunch",
+   "keys": {
+    "start": "esc",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "space"
+   }
+  },
+  "patashu.itch.io/unwin": {
+   "title": "Unwin",
+   "port": "unwin",
+   "keys": {
+    "select": "r",
+    "start": "enter",
+    "a": "x",
+    "b": "z",
+    "x": "c",
+    "y": "y",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "pixel-boy.itch.io/guardian-sphere": {
+   "title": "Guardian Sphere",
+   "port": "guardiansphere",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "c",
+    "b": "v"
+   }
+  },
+  "pixel-boy.itch.io/quest-of-graal-dx": {
+   "title": "Quest of Graal DX",
+   "port": "questofgraaldx",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "x",
+    "b": "up",
+    "y": "c",
+    "lb": "x"
+   }
+  },
+  "pixeliminal.itch.io/do-not-take-this-cat-home": {
+   "title": "Do NOT Take This Cat Home",
+   "port": "donottakethiscathome",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "enter",
+    "x": "h",
+    "y": "ctrl",
+    "lb": "tab",
+    "rb": "tab",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "popcar2.itch.io/lonely-space": {
+   "title": "It's Lonely Out in Space",
+   "port": "lonelyspace",
+   "keys": {
+    "start": "esc",
+    "a": "e",
+    "b": "space",
+    "x": "space",
+    "y": "q",
+    "lb": "space",
+    "rb": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "programancer.itch.io/derelict": {
+   "title": "Derelict",
+   "port": "derelict",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "a",
+    "b": "a",
+    "x": "s",
+    "y": "s",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "punkcake.itch.io/wratchs-den": {
+   "title": "The Wratch's Den",
+   "port": "wratchsden",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "x",
+    "b": "esc",
+    "lb": "space",
+    "rb": "space"
+   }
+  },
+  "rowanfuture.itch.io/gbjam12": {
+   "title": "Professor Lucifer",
+   "port": "professorlucifer",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "rubic.itch.io/cairn": {
+   "title": "Cairn",
+   "port": "cairn",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "space",
+    "b": "e",
+    "x": "x",
+    "y": "r",
+    "lb": "i",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "s20-tbl.itch.io/papilio": {
+   "title": "Papilio",
+   "port": "papilio",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "x",
+    "x": "c",
+    "y": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "saturnyoshi.itch.io/lxd-red-honey": {
+   "title": "LXD Red Honey",
+   "port": "lxdredhoney",
+   "keys": {
+    "start": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "z",
+    "b": "x",
+    "y": "a",
+    "x": "c",
+    "rb": "a",
+    "lb": "c"
+   }
+  },
+  "saturnyoshi.itch.io/snapdragon": {
+   "title": "Snapdragon",
+   "port": "snapdragon",
+   "keys": {
+    "start": "1",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "z",
+    "b": "x",
+    "y": "v",
+    "x": "c",
+    "rb": "c",
+    "lb": "v"
+   }
+  },
+  "scary-lemon.itch.io/brad-has-a-pain": {
+   "title": "Brad Has A Pain",
+   "port": "bradhasapain",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "x",
+    "x": "z",
+    "y": "shift",
+    "lb": "w",
+    "rb": "s"
+   }
+  },
+  "schwegg.itch.io/dodd-goes-to-the-museum": {
+   "title": "Dodd Goes to the Museum",
+   "port": "doddgoestothemuseum",
+   "keys": {
+    "select": "down",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "up",
+    "b": "down",
+    "lb": "1"
+   }
+  },
+  "shinutoki.itch.io/step-by-step": {
+   "title": "Step by Step",
+   "port": "stepbystep",
+   "keys": {
+    "select": "esc",
+    "start": "r",
+    "a": "space",
+    "b": "u",
+    "rb": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "sinoc.itch.io/shmoop": {
+   "title": "Project S.H.M.O.O.P",
+   "port": "projectshmoop",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "x": "c",
+    "y": "c",
+    "lb": "c",
+    "rb": "z",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "sirmilkman.itch.io/diceheck": {
+   "title": "Diceheck",
+   "port": "diceheck",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space",
+    "b": "shift",
+    "lb": "shift",
+    "rb": "shift"
+   }
+  },
+  "sirmilkman.itch.io/lines": {
+   "title": "Line game",
+   "port": "linegame",
+   "keys": {
+    "start": "esc",
+    "select": "esc",
+    "a": "z",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "skinner-space.itch.io/crazy-cook": {
+   "title": "Crazy Cook",
+   "port": "crazycook",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "space",
+    "b": "space"
+   }
+  },
+  "splendidland.itch.io/formless-star": {
+   "title": "Formless Star",
+   "port": "formlessstar",
+   "keys": {
+    "select": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "esc",
+    "x": "x",
+    "y": "c"
+   }
+  },
+  "st33d.itch.io/sad-god": {
+   "title": "SAD GOD",
+   "port": "sadgod",
+   "keys": {
+    "start": "enter",
+    "a": "space",
+    "b": "space",
+    "lb": "p",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "steven-miller.itch.io/eye-contact": {
+   "title": "Eye Contact",
+   "port": "eyecontact",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "y": "shift",
+    "lb": "p",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/matchstick-elegy": {
+   "title": "Matchstick Elegy",
+   "port": "matchstickelegy",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "y": "shift",
+    "lb": "p",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/omelettes": {
+   "title": "Omelettes",
+   "port": "omelettes",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "y": "shift",
+    "lb": "p",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/permanence": {
+   "title": "Permanence",
+   "port": "permanence",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "y": "shift",
+    "lb": "p",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/predetermined": {
+   "title": "Predetermined",
+   "port": "predetermined",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "lb": "p",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/pull-chain": {
+   "title": "Pull Chain",
+   "port": "pullchain",
+   "keys": {
+    "start": "enter",
+    "select": "esc",
+    "a": "space",
+    "b": "z",
+    "rb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "steven-miller.itch.io/shack-o-lantern": {
+   "title": "Shack-o'-Lantern",
+   "port": "shackolantern",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/shackle": {
+   "title": "Shackle",
+   "port": "shackle",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/stingy-seating": {
+   "title": "Stingy Seating",
+   "port": "stingyseating",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "lb": "m",
+    "rb": "r"
+   }
+  },
+  "steven-miller.itch.io/vampire-garden": {
+   "title": "Vampire Garden",
+   "port": "vampiregarden",
+   "keys": {
+    "select": "esc",
+    "start": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "a": "space",
+    "b": "z",
+    "y": "p",
+    "rb": "r"
+   }
+  },
+  "suits-sandals.itch.io/khimera-destroy-all-monster-girls": {
+   "title": "Khimera: Destroy All Monster Girls",
+   "port": "khimera",
+   "keys": {
+    "start": "q",
+    "a": "a",
+    "b": "s",
+    "x": "w",
+    "y": "d",
+    "lb": "w",
+    "rb": "w",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "sulfic-games.itch.io/dont-hide": {
+   "title": "Don't Hide",
+   "port": "donthide",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "taska.itch.io/crossbow-cavern": {
+   "title": "Crossbow Cavern",
+   "port": "crossbowcavern",
+   "keys": {
+    "a": "z",
+    "b": "x",
+    "y": "a",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "terarin.itch.io/imagestriker2": {
+   "title": "ImageStriker2",
+   "port": "imagestriker2",
+   "keys": {
+    "start": "enter",
+    "a": "space",
+    "b": "space",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  },
+  "terrycavanagh.itch.io/mr-platformer": {
+   "title": "Mr. Platformer",
+   "port": "mrplatformer",
+   "keys": {
+    "a": "space",
+    "b": "space",
+    "rb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "tinycactus.itch.io/swordwitchsapprentice": {
+   "title": "The Sword Witch's Apprentice",
+   "port": "swordwitchsapprentice",
+   "keys": {
+    "select": "esc",
+    "start": "w",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "x": "w",
+    "b": "s",
+    "y": "a",
+    "a": "d",
+    "lb": "w",
+    "rb": "w"
+   }
+  },
+  "torch60.itch.io/soma-spirits-rebalance": {
+   "title": "Soma Spirits",
+   "port": "somaspirits",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "x",
+    "x": "z",
+    "y": "shift",
+    "lb": "w",
+    "rb": "s"
+   }
+  },
+  "torch60.itch.io/soma-union": {
+   "title": "Soma Union",
+   "port": "somaunion",
+   "keys": {
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter",
+    "b": "x",
+    "x": "z",
+    "y": "shift",
+    "lb": "w",
+    "rb": "s"
+   }
+  },
+  "trashy-rascal-studios.itch.io/lasagna-boy-classic": {
+   "title": "Lasagna Boy Classic",
+   "port": "lasagnaboyclassic",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "a": "enter"
+   }
+  },
+  "tsv-games.itch.io/long-spear": {
+   "title": "Long Spear",
+   "port": "longspear",
+   "keys": {
+    "select": "b",
+    "start": "a",
+    "a": "a",
+    "b": "b",
+    "x": "x",
+    "lb": "l",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "untamed-arcade.itch.io/must-have-been-the-wind": {
+   "title": "Must have been the wind",
+   "port": "must-have-been-the-wind",
+   "keys": {
+    "start": "esc",
+    "a": "space",
+    "b": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "vittorioromeo.itch.io/open-hexagon": {
+   "title": "Open Hexagon",
+   "port": "openhexagon",
+   "keys": {
+    "a": "enter",
+    "b": "esc",
+    "x": "shift",
+    "y": "space",
+    "lb": "left",
+    "rb": "right",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "walfie.itch.io/vacuous-sugar-quest": {
+   "title": "Vacuous Sugar Quest",
+   "port": "vacuoussugarquest",
+   "keys": {
+    "start": "esc",
+    "a": "z",
+    "b": "x",
+    "rb": "r",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "weentermakesgames.itch.io/monster-battlegrounds": {
+   "title": "Monster Battlegrounds",
+   "port": "monsterbattlegrounds",
+   "keys": {
+    "select": "backspace",
+    "start": "h",
+    "a": "right",
+    "b": "down",
+    "x": "up",
+    "y": "left",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "lb": "space",
+    "rb": "enter"
+   }
+  },
+  "wingedadventurer.itch.io/super-pentagon": {
+   "title": "Super Pentagon",
+   "port": "superpentagon",
+   "keys": {
+    "a": "space",
+    "b": "c",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "wolfmandigital.itch.io/ur4g": {
+   "title": "U R 4 GUYS",
+   "port": "urguys",
+   "keys": {
+    "select": "esc",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "x": "t",
+    "b": "g",
+    "y": "f",
+    "a": "h",
+    "start": "enter",
+    "lb": "q",
+    "rb": "e"
+   }
+  },
+  "xenological.itch.io/8bitbuccaneer": {
+   "title": "8-BIT BUCCANEER",
+   "port": "8bitbuccaneer",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "space",
+    "b": "r",
+    "x": "m",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "yaru.itch.io/arengius": {
+   "title": "Arengius",
+   "port": "arengius",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "a": "z",
+    "b": "x",
+    "x": "z",
+    "y": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "yaru.itch.io/bushido-panda": {
+   "title": "Bushido Panda",
+   "port": "bushidopanda",
+   "keys": {
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "yaru.itch.io/hyper-overlap-2-turbo-edition": {
+   "title": "Hyper Overlap 2: Turbo Edition",
+   "port": "hyperoverlap2",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "z",
+    "b": "x",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "yomic.itch.io/alphaman": {
+   "title": "Alphaman",
+   "port": "alphaman",
+   "keys": {
+    "select": "esc",
+    "start": "enter",
+    "a": "x",
+    "b": "z",
+    "x": "c",
+    "y": "shift",
+    "lb": "a",
+    "rb": "s",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right"
+   }
+  },
+  "youdoyoubuddy.itch.io/lead-haul": {
+   "title": "Lead Haul",
+   "port": "leadhaul",
+   "keys": {
+    "select": "esc",
+    "start": "esc",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d",
+    "lb": "q",
+    "a": "e",
+    "b": "space"
+   }
+  },
+  "youkaicountry.itch.io/yknytt": {
+   "title": "YKnytt",
+   "port": "yknytt",
+   "keys": {
+    "a": "w",
+    "b": "e",
+    "x": "q",
+    "y": "s",
+    "lb": "z",
+    "rb": "a",
+    "dup": "up",
+    "ddown": "down",
+    "dleft": "left",
+    "dright": "right",
+    "start": "esc"
+   }
+  },
+  "zejoant.itch.io/quarion": {
+   "title": "Quarion",
+   "port": "quarion",
+   "keys": {
+    "select": "r",
+    "start": "esc",
+    "a": "space",
+    "b": "shift",
+    "x": "shift",
+    "y": "space",
+    "lb": "e",
+    "rb": "shift",
+    "dup": "w",
+    "ddown": "s",
+    "dleft": "a",
+    "dright": "d"
+   }
+  }
+ }
+}

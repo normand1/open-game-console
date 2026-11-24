@@ -1,0 +1,795 @@
+<!doctype html>
+<!--
+  The phones' page for Get Games, the console's store (../backend/web.py serves it).
+
+  It opens on the places games come from (itch.io, PortMaster: ../backend/hub.py), and
+  each is its own: a sidebar of its sections (itch.io's Certified, then, signed in,
+  Purchased and each of the player's collections; PortMaster's Tested here, Installed,
+  All games and its genres), and the chosen section's games: a picture, a title, a
+  badge, and one button. A game's details, and what its badge means, are a tap away.
+  Choosing a source or a section here shows it on the TV too (POST /api/source and
+  /api/section). Signing in, and buying, are itch.io's alone.
+
+  It shows what GET /api/state and /api/shelf say and sends back each press: nothing
+  about the games, the sources or installing is written here.
+
+  Unlike a game's controller, this page follows the way the phone is held and is not
+  turned to lie sideways: its one piece of typing, the sign-in code, needs the phone's
+  keyboard the right way up.
+
+  When the store closes, the console's menu answers at this same address with its
+  remote, which carries a meta tag saying so. This page watches for that and opens it,
+  as the remote watched for this page. The remote tells the two apart by that tag's
+  words, so they must appear nowhere in this file (dev/test_store.py checks).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#222326">
+<link rel="icon" href="data:,">
+<title>Get Games</title>
+<style>
+@font-face { font-family: "Jersey 25"; src: url("/jersey25.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Jersey 10"; src: url("/jersey10.ttf") format("truetype"); font-display: swap; }
+/* The printed case's colours, as the menu on the TV and its remote use them. */
+:root {
+  --shell: #222326; --bezel: #f2796b; --bezel-down: #c85e52; --field: #0e5e62; --field-dark: #0a4b50;
+  --field-light: #18807f; --bone: #f5efe2; --bone-down: #a9d9d3; --mist: #a9d9d3; --shade: rgba(0, 0, 0, 0.4);
+  --side: 118px; --head: 64px;
+}
+@media (min-width: 600px) { :root { --side: 210px; } }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html { background: var(--field); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh; color: var(--bone); background: var(--field);
+  font: 400 22px/1.15 "Jersey 10", ui-monospace, Menlo, monospace;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior-y: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+h1, h2, h3, p { margin: 0; font-weight: 400; }
+.big { font-family: "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+.mist { color: var(--mist); }
+
+/* The band, as on the TV: the shell's charcoal over a coral line. */
+header {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; height: var(--head);
+  background: var(--shell); border-bottom: 5px solid var(--bezel); padding: 0 14px;
+}
+header h1 { font-size: 38px; line-height: 0.9; flex: 1 1 auto; white-space: nowrap; }
+#who { text-align: right; min-width: 0; font-size: 20px; line-height: 1; }
+#who b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
+
+/* A key is a bone cap with charcoal on it, as on the remote. */
+button, .button {
+  font: inherit; font-size: 22px; line-height: 1; color: var(--shell); background: var(--bone); border: 0; border-radius: 0;
+  margin: 0; padding: 10px 16px 12px; cursor: pointer; text-decoration: none; display: inline-block; text-align: center;
+  box-shadow: 0 5px 0 var(--shade); touch-action: manipulation;
+}
+button:active, .button:active { background: var(--bone-down); box-shadow: none; transform: translateY(5px); }
+button.main, .button.main { background: var(--bezel); }
+button.main:active, .button.main:active { background: var(--bezel-down); }
+button.quiet { background: transparent; color: var(--mist); box-shadow: none; padding: 4px 0; text-decoration: underline; font-size: 20px; }
+button.quiet:active { transform: none; color: var(--bone); }
+button[disabled] { opacity: 0.45; pointer-events: none; }
+
+/* The sidebar: one section a line, the chosen one lit, as a console's store. */
+#frame { display: grid; grid-template-columns: var(--side) 1fr; min-height: calc(100dvh - var(--head) - 5px); }
+#side {
+  position: sticky; top: calc(var(--head) + 5px); align-self: start; height: calc(100dvh - var(--head) - 5px);
+  display: flex; flex-direction: column; background: var(--field-dark); padding: 8px 0 12px; overflow-y: auto;
+}
+.sec {
+  display: block; width: 100%; text-align: left; background: transparent; color: var(--mist); box-shadow: none;
+  padding: 12px 8px 12px 10px; border-left: 5px solid transparent; font-size: 22px; overflow-wrap: anywhere;
+}
+.sec:active { transform: none; background: var(--field); }
+.sec.on { color: var(--bone); background: var(--field); border-left-color: var(--bezel); }
+#hint { color: var(--mist); font-size: 18px; padding: 8px 10px 0 15px; }
+#side .foot { margin-top: auto; padding: 12px 10px 0 15px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+#room { color: var(--mist); font-size: 18px; }
+#room:empty { display: none; }
+
+main { padding: 12px 12px 24px; min-width: 0; }
+#notice { background: var(--field-dark); border-left: 5px solid var(--bezel); padding: 8px 10px; margin-bottom: 12px; font-size: 20px; }
+#notice:empty { display: none; }
+#heading { font-size: 32px; line-height: 1; margin: 2px 0 12px; overflow-wrap: anywhere; }
+#empty { color: var(--mist); }
+/* All, Free or Paid, over the certified games. */
+#filters { display: flex; margin: 0 0 12px; }
+#filters:empty { display: none; }
+.seg { background: var(--field-dark); color: var(--mist); box-shadow: none; padding: 8px 16px 10px; font-size: 20px; }
+.seg:active { transform: none; }
+.seg.on { background: var(--bone); color: var(--shell); }
+#items { display: grid; gap: 8px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { #items { grid-template-columns: 1fr 1fr; } }
+
+/* A game: its picture, its title, its badge, and one button. Tap it for the rest. */
+.item { background: var(--field-dark); display: grid; grid-template-columns: 64px 1fr; gap: 0 10px; padding: 8px; cursor: pointer; }
+.cover { width: 64px; height: 64px; object-fit: cover; background: var(--field-light); display: block; }
+.item > .cover { grid-row: span 2; }
+.cover.none { display: flex; align-items: center; justify-content: center; font-size: 36px; color: var(--field); }
+.item h3 { font-size: 24px; line-height: 0.95; overflow-wrap: anywhere; }
+.item .act { grid-column: 2; margin-top: 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 38px; }
+.item .act button, .item .act .button { font-size: 20px; padding: 7px 14px 9px; }
+.state { color: var(--mist); font-size: 20px; }
+.state.done { color: var(--bone); }
+.state.wrong { color: var(--bezel); }
+.bar { flex: 1 1 60px; height: 14px; background: var(--field); position: relative; min-width: 50px; }
+.bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--bone); transition: width 0.3s linear; }
+.bar.busy i { width: 30%; animation: slide 1.1s steps(8) infinite; }
+@keyframes slide { 0% { left: 0; } 100% { left: 70%; } }
+
+/* A badge: a mark and a word or two. Tapping it says what it means. */
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 5px; padding: 3px 8px 4px 6px; font-size: 18px;
+  background: var(--field); box-shadow: none; color: var(--bone);
+}
+.chip:active { transform: none; background: var(--field-light); }
+.chip .mark { width: 15px; height: 15px; display: inline-flex; flex: none; }
+.mark svg { width: 100%; height: 100%; }
+.certified, .likely { color: var(--bone); }
+.unknown { color: var(--mist); }
+.untested { color: var(--bezel); }
+
+/* Over the page: a game's details, what a badge means, signing in, and the times
+   there is no store to press. */
+.sheet { position: fixed; inset: 0; z-index: 5; display: none; background: rgba(10, 75, 80, 0.94); overflow-y: auto;
+  padding: calc(env(safe-area-inset-top) + 18px) 14px 24px; }
+.sheet.on { display: block; }
+.sheet .box { max-width: 560px; margin: 0 auto; background: var(--shell); border: solid var(--bezel); border-width: 5px 0; padding: 16px 14px 18px; }
+.sheet h2 { font-size: 34px; line-height: 1; margin-bottom: 8px; overflow-wrap: anywhere; }
+.sheet p { margin-bottom: 10px; }
+.sheet .top { display: grid; grid-template-columns: 96px 1fr; gap: 12px; align-items: start; margin-bottom: 10px; }
+.sheet .top .cover { width: 96px; height: 96px; }
+.sheet .by { color: var(--mist); font-size: 20px; }
+.sheet .facts { color: var(--mist); font-size: 20px; margin-bottom: 12px; }
+.sheet .facts div { padding-left: 14px; position: relative; }
+.sheet .facts div::before { content: ""; position: absolute; left: 0; top: 0.42em; width: 6px; height: 6px; background: var(--bezel); }
+.sheet .say { color: var(--shell); background: var(--bezel); padding: 8px 10px; margin-bottom: 12px; }
+.sheet .acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; }
+.sheet .close { margin-top: 14px; }
+.legend { display: grid; gap: 8px; margin: 14px 0 4px; padding-top: 12px; border-top: 2px solid var(--field); }
+.legend div { display: grid; grid-template-columns: 18px 1fr; gap: 2px 8px; align-items: center; font-size: 20px; }
+.legend .mark { width: 18px; height: 18px; display: inline-flex; grid-column: 1; grid-row: 1; }
+.legend b { font-weight: 400; grid-column: 2; grid-row: 1; }
+.legend .means { grid-column: 2; color: var(--mist); font-size: 18px; }
+.badge-big { display: flex; align-items: center; gap: 10px; font-size: 32px; margin-bottom: 8px; }
+.badge-big .mark { width: 28px; height: 28px; display: inline-flex; }
+ol { margin: 0 0 6px; padding: 0; list-style: none; counter-reset: step; }
+li { counter-increment: step; padding: 0 0 14px 34px; position: relative; }
+li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 24px; height: 24px; background: var(--bezel);
+  color: var(--shell); text-align: center; line-height: 22px; }
+input {
+  font: 400 20px/1.2 ui-monospace, Menlo, monospace; width: 100%; margin: 8px 0 0; padding: 12px 10px; color: var(--shell);
+  background: var(--bone); border: 0; border-radius: 0; -webkit-user-select: text; user-select: text; -webkit-appearance: none; appearance: none;
+}
+#signwrong { color: var(--shell); background: var(--bezel); padding: 8px 10px; margin: 0 0 12px; }
+#signwrong:empty { display: none; }
+.pair { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+/* The choice of where games come from: one big key each. */
+#choose { padding: 16px 14px 24px; max-width: 640px; margin: 0 auto; display: none; }
+#choose.on { display: block; }
+#choose h2 { font-size: 34px; margin-bottom: 12px; }
+.source { display: block; width: 100%; text-align: left; margin: 0 0 16px; padding: 14px 14px 16px; background: var(--bone); }
+.source b { display: block; font-weight: 400; font-size: 34px; line-height: 1; margin-bottom: 6px; }
+.source span { display: block; font-size: 20px; line-height: 1.1; }
+.source i { display: block; font-style: normal; font-size: 18px; margin-top: 6px; color: var(--field-dark); }
+#choose .foot { margin-top: 8px; }
+#frame.off { display: none; }
+#back { margin: 0 0 6px 15px; }
+#credit { color: var(--mist); font-size: 18px; margin: -4px 0 12px; }
+#credit:empty { display: none; }
+#veil { text-align: center; padding-top: 28vh; background: var(--field); }
+#veil h2 { font-size: 40px; }
+.dots { display: inline-flex; gap: 8px; margin-top: 22px; }
+.dots i { width: 12px; height: 12px; background: var(--bone); animation: blink 1.2s steps(1) infinite; }
+.dots i:nth-child(2) { animation-delay: 0.4s; } .dots i:nth-child(3) { animation-delay: 0.8s; }
+@keyframes blink { 0%, 100% { background: var(--bezel); } 34% { background: var(--bone); } }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="big" id="title">Get Games</h1>
+  <div id="who"></div>
+</header>
+<div id="choose">
+  <h2 class="big">Get games from</h2>
+  <div id="sources"></div>
+  <p class="mist" id="chooseroom"></p>
+  <div class="foot"><button class="quiet" id="leave2">Back to the menu</button></div>
+</div>
+<div id="frame" class="off">
+  <nav id="side">
+    <button class="quiet" id="back">‹ Sources</button>
+    <div id="sections"></div>
+    <p id="hint"></p>
+    <div class="foot">
+      <p id="room"></p>
+      <button class="quiet" id="leave">Back to the menu</button>
+    </div>
+  </nav>
+  <main>
+    <div id="notice"></div>
+    <h2 class="big" id="heading"></h2>
+    <p id="credit"></p>
+    <div id="filters"></div>
+    <p id="empty"></p>
+    <div id="items"></div>
+  </main>
+</div>
+
+<div class="sheet" id="detail"><div class="box" id="detailbox"></div></div>
+<div class="sheet" id="meaning"><div class="box" id="meaningbox"></div></div>
+
+<div class="sheet" id="sign">
+  <div class="box">
+    <h2 class="big">Sign in to itch.io</h2>
+    <div id="signwrong"></div>
+    <div id="bycode">
+      <ol>
+        <li>Open itch.io and allow this console. itch.io then shows you a code.<br>
+          <a class="button main" id="openitch" target="_blank" rel="noopener" style="margin-top:10px">Open itch.io</a></li>
+        <li>Come back to this page and put the code here.
+          <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="code from itch.io"></li>
+      </ol>
+    </div>
+    <div id="bykey">
+      <p>This console is not registered with itch.io yet, so for now it signs in with an API key. That is for whoever is setting it up.</p>
+      <ol>
+        <li>Make a key in your itch.io settings.<br>
+          <a class="button" href="https://itch.io/user/settings/api-keys" target="_blank" rel="noopener" style="margin-top:10px">Open itch.io settings</a></li>
+        <li>Paste it here. It goes to this console only, over your own network.
+          <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API key"></li>
+      </ol>
+    </div>
+    <div class="pair">
+      <button class="main" id="signgo">Sign in</button>
+      <button class="quiet" id="signno">Not now</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet" id="veil">
+  <h2 class="big" id="veilhead">Finding the console</h2>
+  <p class="mist" id="veilline"></p>
+  <div class="dots"><i></i><i></i><i></i></div>
+</div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+// What marks the menu's remote, which is what answers here once the store has closed.
+// Written in two pieces: the remote looks for these very words to tell its own page
+// from a game's, and must not find them in this one.
+const MARK = 'name="console-' + 'remote"';
+
+// The badges' marks: fixed pictures, never anything the console sent.
+const MARKS = {
+  certified: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect width="16" height="16" fill="currentColor"/><path d="M3.5 8.5l3 3 6-7" stroke="#0a4b50" stroke-width="2.5" fill="none"/></svg>',
+  likely: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 8.5l2.5 2.5 4.5-5.5" stroke="currentColor" stroke-width="2" fill="none"/></svg>',
+  unknown: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 6.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.6v.4" stroke="currentColor" stroke-width="2" fill="none"/><rect x="7" y="11.5" width="2" height="2" fill="currentColor"/></svg>',
+  untested: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><rect x="4" y="7" width="8" height="2" fill="currentColor"/></svg>',
+};
+const EMPTY = {certified: 'No games in the list yet.', purchased: 'No games bought yet.'};
+const CHOICES = [['all', 'All'], ['free', 'Free'], ['paid', 'Paid']];
+const NONE_CHOSEN = {free: 'No free games in the list yet.', paid: 'No paid games in the list yet.'};
+
+// state: GET /api/state for this phone's source. shelf: GET /api/shelf for its section.
+let state = null, shown = -1, misses = 0, leaving = false;
+let source = null;                        // this phone's source, "" for the choice; it starts at the TV's
+let section = null;                       // this phone's section; it starts at the TV's
+let choice = null;                        // all, free or paid certified games; likewise
+let shelf = null, shelfRev = -1, shelfOf = '', shelfChoice = '', shelfAsking = false;
+const items = new Map();                  // a game's key -> {el, drawn}
+let openKey = '', badgeKey = '';          // the game whose details or badge are open
+let sheetDrawn = '';                      // what the open details sheet was drawn from
+let asking = '', askingUntil = 0;         // the game "remove?" was asked of
+let wanted = null;                        // a press that waits for a sign-in: [path, body]
+let said = '', saidUntil = 0;             // what the last press got back, when it was refused
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+// As the store words a size: megabytes below a gigabyte, gigabytes to one place above.
+function amount(size) {
+  if (size < 999.5e6) return Math.max(1, Math.round(size / 1e6)) + ' MB';
+  return (size / 1e9).toFixed(1).replace(/\.0$/, '') + ' GB';
+}
+
+// This phone's token, which the menu's remote keeps at this address too: a phone that
+// has typed the code the TV shows is trusted with installing and removing.
+let token = '';
+try { token = localStorage.getItem('console-phone') || ''; } catch (e) {}
+if (!/^[0-9a-f]{24}$/.test(token)) {
+  const bytes = new Uint8Array(12);
+  if (window.crypto && crypto.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let k = 0; k < bytes.length; k++) bytes[k] = Math.floor(Math.random() * 256);
+  token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('console-phone', token); } catch (e) {}
+}
+
+// Opened from the code on the TV: this phone can see the TV, so the console trusts it
+// (installing and removing need that). The secret leaves the address bar at once.
+const pairing = new URLSearchParams(location.search).get('pair') || '';
+if (pairing) {
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+}
+
+async function post(path, body) {
+  const answer = await fetch(path, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Console-Phone': token}, body: JSON.stringify(body || {})});
+  let got = {};
+  try { got = await answer.json(); } catch (e) {}
+  if (!answer.ok) throw new Error(got.error || 'The console did not take that.');
+  return got;
+}
+
+// --- What the console says ---------------------------------------------------
+async function pull() {
+  try {
+    const asked = source === null ? '' : source;
+    const answer = await fetch('/api/state?source=' + encodeURIComponent(asked), {cache: 'no-store'});
+    if (!answer.ok) throw new Error('not the store');
+    const got = await answer.json();
+    if (source === null) {
+      // Opened now: where the TV is.
+      source = got.source || '';
+      if (source !== asked) { shown = -1; return pull(); }
+    }
+    if (asked !== source) return;        // moved to another source while this was asked
+    state = got;
+    misses = 0;
+    if (!leaving) veil('');
+    if (said && Date.now() > saidUntil) { said = ''; shown = -1; }
+    if (!source) {
+      if (state.rev !== shown) { shown = state.rev; drawChoice(); }
+      return;
+    }
+    if (section === null || !state.sections.some((s) => s.id === section)) section = state.section;
+    if (choice === null) choice = state.filter || 'all';
+    if (state.rev !== shown) { shown = state.rev; draw(); }
+    if (state.rev !== shelfRev || section !== shelfOf || choice !== shelfChoice) await pullShelf();
+  } catch (e) {
+    misses += 1;
+    if (misses >= 3) await seek();
+  }
+}
+async function pullShelf() {
+  if (shelfAsking) return;
+  shelfAsking = true;
+  try {
+    const asked = choice, from = source;
+    const answer = await fetch('/api/shelf?source=' + encodeURIComponent(from) + '&section=' + encodeURIComponent(section) + '&filter=' + encodeURIComponent(asked), {cache: 'no-store'});
+    if (answer.ok && from === source) {
+      shelf = await answer.json();
+      shelfRev = shelf.rev;
+      shelfOf = section = shelf.section;
+      shelfChoice = asked;
+      drawShelf();
+    }
+  } catch (e) {}
+  shelfAsking = false;
+}
+async function look() {
+  await pull();
+  setTimeout(look, document.hidden ? 2500 : 700);
+}
+// The store is not answering. If the menu's remote is there now, open it.
+async function seek() {
+  if (!leaving) veil(state ? 'Lost touch with the console' : 'Finding the console', state ? 'Trying again.' : '');
+  try {
+    const answer = await fetch('/', {cache: 'no-store'});
+    const page = await answer.text();
+    if (answer.ok && page.includes(MARK)) location.replace('/');
+  } catch (e) {}
+}
+function veil(head, line) {
+  $('veilhead').textContent = head;
+  $('veilline').textContent = line || '';
+  $('veil').classList.toggle('on', !!head);
+}
+
+// --- The choice of where games come from ------------------------------------------
+function drawChoice() {
+  $('frame').classList.add('off');
+  $('choose').classList.add('on');
+  $('title').textContent = 'Get Games';
+  $('who').textContent = '';
+  const list = $('sources');
+  list.textContent = '';
+  for (const one of state.sources || []) {
+    const go = el('button', 'source');
+    go.append(el('b', 'big', one.title), el('span', '', one.about));
+    const note = one.busy ? 'Installing now' : (one.installed ? one.installed + ' installed' : '');
+    if (note) go.append(el('i', '', note));
+    go.onclick = () => openSource(one.id);
+    list.append(go);
+  }
+  $('chooseroom').textContent = said || (typeof state.free === 'number' ? amount(state.free) + ' free on the console' : '');
+}
+
+// A source chosen here, or the choice again (""): this phone shows it, and so does the TV.
+function openSource(id) {
+  source = id;
+  section = null; choice = null; state = null;
+  shelf = null; shelfRev = -1; shelfOf = ''; shelfChoice = '';
+  for (const [, held] of items) held.el.remove();
+  items.clear();
+  closeSheet('detail'); closeSheet('meaning');
+  shown = -1;
+  post('/api/source', {source: id}).catch(() => {});
+  window.scrollTo(0, 0);
+  pull();
+}
+$('back').onclick = () => openSource('');
+
+// --- The frame: who is signed in, the sections, the room left --------------------
+function draw() {
+  $('choose').classList.remove('on');
+  $('frame').classList.remove('off');
+  const mine = (state.sources || []).find((s) => s.id === source);
+  $('title').textContent = mine ? mine.title : 'Get Games';
+  $('credit').textContent = state.credit || '';
+  const who = $('who');
+  who.textContent = '';
+  if (!state.signsIn) {
+    // A source with no sign-in.
+  } else if (state.account) {
+    who.append(el('b', '', state.account.name + (state.offline ? ' (offline)' : '')));
+    const out = el('button', 'quiet', 'Sign out');
+    out.onclick = () => act(() => post('/api/signout'));
+    who.append(out);
+  } else {
+    const sign = el('button', 'main', 'Sign in');
+    sign.onclick = () => openSign(null);
+    who.append(sign);
+  }
+  $('notice').textContent = said || state.notice || (state.ready ? '' : 'The store\'s installer is not running.');
+  $('room').textContent = typeof state.free === 'number' ? amount(state.free) + ' free' : '';
+  $('hint').textContent = state.account || !state.signsIn ? '' : 'Sign in to see your games.';
+  drawSections();
+}
+
+function drawSections() {
+  const list = $('sections');
+  list.textContent = '';
+  for (const one of state.sections) {
+    const go = el('button', 'sec' + (one.id === section ? ' on' : ''), one.title);
+    go.onclick = () => choose(one.id);
+    list.append(go);
+  }
+}
+
+// All, free or paid certified games, chosen here: the TV shows the same.
+function narrow(to) {
+  if (to === choice) return;
+  choice = to;
+  post('/api/section', {source: source, section: section, filter: to}).catch(() => {});
+  drawFilters();
+  pullShelf();
+}
+function drawFilters() {
+  const bar = $('filters');
+  bar.textContent = '';
+  if (section !== 'certified') return;
+  for (const [id, words] of CHOICES) {
+    const go = el('button', 'seg' + (id === choice ? ' on' : ''), words);
+    go.onclick = () => narrow(id);
+    bar.append(go);
+  }
+}
+
+// A section chosen here: this phone shows it, and so does the TV.
+function choose(id) {
+  if (id === section) return;
+  section = id;
+  drawSections();
+  drawFilters();
+  $('heading').textContent = titleOf(id);
+  post('/api/section', {source: source, section: id}).catch(() => {});
+  pullShelf();
+  window.scrollTo(0, 0);
+}
+function titleOf(id) {
+  const one = state && state.sections.find((s) => s.id === id);
+  return one ? one.title : '';
+}
+
+// --- The games of the chosen section ---------------------------------------------
+function drawShelf() {
+  $('heading').textContent = titleOf(shelf.section);
+  drawFilters();
+  const none = shelf.section === 'certified' && NONE_CHOSEN[shelf.filter] || EMPTY[shelf.section] || 'No games here.';
+  $('empty').textContent = shelf.rows.length ? '' : none;
+  const list = $('items');
+  const keep = new Set();
+  let before = null;
+  for (const game of shelf.rows) {
+    keep.add(game.key);
+    const sure = asking === game.key && Date.now() < askingUntil;
+    const drawn = JSON.stringify([game, state && state.ready, !!(state && state.account), sure, source]);
+    let held = items.get(game.key);
+    if (!held || held.drawn !== drawn) {
+      const fresh = item(game);
+      if (held) held.el.replaceWith(fresh);
+      held = {el: fresh, drawn: drawn};
+      items.set(game.key, held);
+    }
+    // In the shelf's order.
+    if (held.el.previousSibling !== before || held.el.parentNode !== list) {
+      if (before) before.after(held.el); else list.prepend(held.el);
+    }
+    before = held.el;
+  }
+  for (const [key, held] of items) {
+    if (!keep.has(key)) { held.el.remove(); items.delete(key); }
+  }
+  if (openKey) showDetail(openKey);
+}
+
+function picture(game, cls) {
+  if (game.cover) {
+    const image = el('img', cls);
+    image.src = '/covers/' + encodeURIComponent(game.cover);
+    image.alt = '';
+    image.loading = 'lazy';
+    image.onerror = () => image.replaceWith(el('div', cls + ' none big', (game.title || '?').slice(0, 1)));
+    return image;
+  }
+  return el('div', cls + ' none big', (game.title || '?').slice(0, 1));
+}
+
+function chip(game) {
+  const badge = game.badge;
+  const button = el('button', 'chip ' + badge.level);
+  const mark = el('span', 'mark');
+  mark.innerHTML = MARKS[badge.level] || MARKS.unknown;
+  button.append(mark, el('span', '', badge.label));
+  button.onclick = (event) => { event.stopPropagation(); showMeaning(game.key); };
+  return button;
+}
+
+function item(game) {
+  const box = el('div', 'item');
+  box.onclick = () => showDetail(game.key);
+  box.append(picture(game, 'cover'));
+  const words = el('div');
+  words.append(el('h3', 'big', game.title));
+  if (game.badge) words.append(chip(game));
+  box.append(words);
+  const doing = el('div', 'act');
+  doing.onclick = (event) => event.stopPropagation();
+  doing.append(...main(game));
+  box.append(doing);
+  return box;
+}
+
+// The one thing a row offers: a button, or how far along, or a word.
+function main(game) {
+  const out = [];
+  switch (game.state) {
+    case 'get':
+      if (game.error) out.push(el('span', 'state wrong', 'Did not work'));
+      out.push(pressing('Install', '/api/install', bodyOf(game)));
+      break;
+    case 'installed':
+      if (game.update) out.push(pressing('Update', '/api/update', {source: source, id: game.id}));
+      else out.push(el('span', 'state done', '✓ Installed'));
+      out.push(removing(game, false));
+      break;
+    case 'queued': case 'working':
+      out.push(...progress(game));
+      break;
+    case 'buy': {
+      const buy = el('a', 'button', 'Buy');
+      buy.href = game.page; buy.target = '_blank'; buy.rel = 'noopener';
+      if (game.page) out.push(buy);
+      break;
+    }
+    case 'no':
+      out.push(el('span', 'state', 'Can’t run here'));
+      break;
+    case 'blocked':
+      out.push(el('span', 'state', 'Not available'));
+      break;
+  }
+  return out;
+}
+
+function bodyOf(game) {
+  return game.id ? {source: source, id: game.id} : {source: source, itch: game.itch};
+}
+
+function progress(game) {
+  const known = typeof game.progress === 'number';
+  const bar = el('div', 'bar' + (known ? '' : ' busy'));
+  const fill = el('i');
+  if (known) fill.style.width = Math.round(game.progress * 100) + '%';
+  bar.append(fill);
+  const words = game.state === 'queued' ? 'Waiting' : (known ? Math.round(game.progress * 100) + '%' : (game.step || 'Working'));
+  return [el('span', 'state', words), bar];
+}
+
+// Install or Update: it downloads, so it signs in first when nobody has, at a source
+// that signs in.
+function pressing(label, path, body) {
+  const go = el('button', 'main', label);
+  go.disabled = !state || !state.ready;
+  go.onclick = () => state.account || !state.signsIn ? act(() => post(path, body)) : openSign([path, body]);
+  return go;
+}
+
+// A press: do it, then look at once. What went wrong is said where it is seen.
+async function act(press) {
+  said = '';
+  try { await press(); } catch (e) { said = e.message; saidUntil = Date.now() + 6000; }
+  shown = -1;
+  await pull();
+}
+
+// --- A game's details --------------------------------------------------------------
+function find(key) {
+  return shelf && shelf.rows.find((game) => game.key === key);
+}
+
+function showDetail(key) {
+  const game = find(key);
+  if (!game) { closeSheet('detail'); return; }
+  // Drawn again only when something in it changed, so a tap is never lost to a redraw.
+  const drawn = JSON.stringify([game, said, asking === key && Date.now() < askingUntil, state.ready, !!state.account]);
+  if (openKey === key && drawn === sheetDrawn && $('detail').classList.contains('on')) return;
+  openKey = key;
+  sheetDrawn = drawn;
+  const box = $('detailbox');
+  box.textContent = '';
+  const top = el('div', 'top');
+  top.append(picture(game, 'cover'));
+  const words = el('div');
+  words.append(el('h2', 'big', game.title));
+  if (game.author) words.append(el('div', 'by', 'by ' + game.author));
+  if (game.badge) words.append(chip(game));
+  top.append(words);
+  box.append(top);
+  if (game.description) box.append(el('p', '', game.description));
+  const facts = el('div', 'facts');
+  if (game.controls) facts.append(el('div', '', game.controls));
+  if (game.size) facts.append(el('div', '', amount(game.size) + ' to download'));
+  if (facts.children.length) box.append(facts);
+  if (said) box.append(el('div', 'say', said));
+  else if (game.error) box.append(el('div', 'say', game.error));
+  else if (game.why) box.append(el('div', 'say', game.why));
+
+  const acts = el('div', 'acts');
+  if (game.state === 'get') acts.append(pressing('Install', '/api/install', bodyOf(game)));
+  if (game.state === 'installed' && game.update) acts.append(pressing('Update', '/api/update', {source: source, id: game.id}));
+  if (game.state === 'installed') acts.append(removing(game, true));
+  if (game.state === 'queued' || game.state === 'working') {
+    acts.append(...progress(game));
+    if (!['Removing', 'Stopping', 'Adding it to the menu'].includes(game.step)) {
+      const stop = el('button', '', 'Stop');
+      stop.onclick = () => act(() => post('/api/cancel', {source: source, id: game.id}));
+      acts.append(stop);
+    }
+  }
+  if (game.state === 'buy' && game.page) {
+    const buy = el('a', 'button main', 'Buy on itch.io');
+    buy.href = game.page; buy.target = '_blank'; buy.rel = 'noopener';
+    acts.append(buy);
+  }
+  if (acts.children.length) box.append(acts);
+  const close = el('button', 'quiet close', 'Close');
+  close.onclick = () => closeSheet('detail');
+  box.append(close);
+  $('detail').classList.add('on');
+}
+
+// Remove, and a second tap within four seconds to be sure: on a game's row, and in its
+// details.
+function removing(game, inSheet) {
+  const sure = asking === game.key && Date.now() < askingUntil;
+  const off = el('button', sure ? 'main' : '', sure ? 'Tap again to remove' : 'Remove');
+  const again = () => { if (inSheet) showDetail(game.key); else drawShelf(); };
+  off.onclick = () => {
+    if (asking === game.key && Date.now() < askingUntil) { asking = ''; act(() => post('/api/remove', {source: source, id: game.id})); return; }
+    asking = game.key; askingUntil = Date.now() + 4000; again();
+    setTimeout(() => { if (asking === game.key && Date.now() >= askingUntil) { asking = ''; again(); } }, 4100);
+  };
+  return off;
+}
+
+// --- What a badge means --------------------------------------------------------------
+function showMeaning(key) {
+  const game = find(key);
+  if (!game || !game.badge) { closeSheet('meaning'); return; }
+  badgeKey = key;
+  const badge = game.badge;
+  const box = $('meaningbox');
+  box.textContent = '';
+  const head = el('div', 'badge-big ' + badge.level);
+  const mark = el('span', 'mark');
+  mark.innerHTML = MARKS[badge.level] || MARKS.unknown;
+  head.append(mark, el('span', 'big', badge.label));
+  box.append(head);
+  box.append(el('p', '', badge.meaning));
+  if (badge.detail) box.append(el('p', 'mist', badge.detail));
+  if (state.hardware) box.append(el('p', 'mist', 'This console: ' + state.hardware + '.'));
+  const legend = el('div', 'legend');
+  for (const one of state.badges || []) {
+    const line = el('div', one.level);
+    const small = el('span', 'mark');
+    small.innerHTML = MARKS[one.level] || MARKS.unknown;
+    line.append(small, el('b', '', one.label), el('span', 'means', one.meaning));
+    legend.append(line);
+  }
+  box.append(legend);
+  const close = el('button', 'quiet close', 'Close');
+  close.onclick = () => closeSheet('meaning');
+  box.append(close);
+  $('meaning').classList.add('on');
+}
+
+function closeSheet(id) {
+  $(id).classList.remove('on');
+  if (id === 'detail') { openKey = ''; sheetDrawn = ''; }
+  if (id === 'meaning') badgeKey = '';
+}
+for (const id of ['detail', 'meaning']) {
+  $(id).addEventListener('click', (event) => { if (event.target === $(id)) closeSheet(id); });
+}
+
+// --- Signing in ----------------------------------------------------------------
+async function openSign(then) {
+  wanted = then;
+  $('signwrong').textContent = '';
+  const byCode = state.signin === 'code';
+  $('bycode').style.display = byCode ? '' : 'none';
+  $('bykey').style.display = byCode ? 'none' : '';
+  $('sign').classList.add('on');
+  if (byCode && !$('openitch').href) {
+    try { $('openitch').href = (await post('/api/signin/start')).url; }
+    catch (e) { $('signwrong').textContent = e.message; }
+  }
+}
+function closeSign() {
+  $('sign').classList.remove('on');
+  $('code').value = ''; $('key').value = '';
+}
+$('signno').onclick = closeSign;
+$('signgo').onclick = async () => {
+  const go = $('signgo');
+  go.disabled = true; go.textContent = 'Signing in';
+  try {
+    await post('/api/signin', state.signin === 'code' ? {code: $('code').value} : {key: $('key').value});
+    const next = wanted;
+    closeSign();
+    $('openitch').removeAttribute('href');
+    if (next) await act(() => post(next[0], next[1]));
+    else { shown = -1; await pull(); }
+  } catch (e) {
+    $('signwrong').textContent = e.message;
+  }
+  go.disabled = false; go.textContent = 'Sign in';
+};
+for (const id of ['code', 'key']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('signgo').click(); });
+
+$('leave').onclick = $('leave2').onclick = async () => {
+  leaving = true;
+  veil('Back to the menu', 'The remote opens here in a moment.');
+  try { await post('/api/leave'); } catch (e) { leaving = false; veil(''); said = e.message; saidUntil = Date.now() + 6000; shown = -1; }
+};
+// Back on the page, perhaps from buying a game on itch.io: ask for the account's games
+// again (the console asks itch.io at most every 15 seconds, whoever asks).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  shown = -1;
+  if (state && state.account && source === 'itch') post('/api/owned/again').catch(() => {});
+  pull();
+});
+if (/^[0-9a-f]{8,64}$/.test(pairing)) post('/api/pair', {pair: pairing}).catch(() => {});
+look();
+</script>
+</body>
+</html>

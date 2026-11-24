@@ -1,0 +1,58 @@
+# Sonic Time Twisted, as tested on the console. The file's name is the game's id.
+# How to add a game, or a test on other hardware: README.md beside this file.
+
+title = "Sonic Time Twisted"
+author = "Overboundn"
+page = "https://overboundn.itch.io/sonic-time-twisted"
+cover = "https://img.itch.zone/aW1hZ2UvMzk4NzcvNjI0MTEzLnBuZw==/315x250%23c/L1ZXqr.png"
+# Free to download on itch.io: its price is nothing, or pay what you want from nothing.
+free = true
+description = "A fan-made Sonic game in the style of the 16-bit ones, with a past and a future to its zones."
+controls = "Phone: A, B or X jump, Select pause. Keys: arrows, A, S or D, Enter, Esc"
+input = ["keyboard"]
+saves = ["~/.config/SonicTimeTwisted"]
+
+[itch]
+game = 39877
+file = "SonicTimeTwisted-1.1.2-Ubuntu.tar.xz"
+size = 88429680
+
+[run]
+program = "SonicTimeTwisted"
+with = "box64-0.4.4"
+needs = ["x11"]
+
+[run.env]
+BOX64_LD_LIBRARY_PATH = "{game}/lib:{runtime:box64-0.4.4}/x86lib"
+
+[run.keys]
+dup = "up"
+ddown = "down"
+dleft = "left"
+dright = "right"
+a = "a"
+b = "s"
+x = "d"
+start = "enter"
+select = "esc"
+
+# Written before the first run, where the game's own first settings differ from the
+# tested ones; never written over after that.
+[[run.seed]]
+file = "~/.config/SonicTimeTwisted/settings.ini"
+text = """
+[video_options]
+mode="4.000000"
+flashing_reduced="1.000000"
+score_tally_mode="0.000000"
+vsync="1.000000"
+format_version="1.000000"
+"""
+
+[[tested_on]]
+board = "Raspberry Pi 4 Model B"
+memory = 1
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-11-20
+result = "59 frames a second of 60, in real time. Starts in 6 seconds. A 32-bit x86 build, through Box64 0.4.4."
+note = "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard."

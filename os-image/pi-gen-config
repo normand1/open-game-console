@@ -1,0 +1,21 @@
+# pi-gen's settings for the console's image. build.sh hands this file to pi-gen as its
+# `config`. pi-gen's own README (os-image/pi-gen/README.md, "Config") lists them all.
+# build.sh adds the settings that change from build to build: the date, the stages and
+# the password.
+
+IMG_NAME=open-game-console
+PI_GEN_RELEASE="Open Game Console"
+RELEASE=trixie
+TARGET_HOSTNAME=open-game-console
+
+# The console's user is pi, as on wizardbox. Left to pi-gen, the first boot stops to
+# ask for a new user name, and a console has nothing to type it with. Keeping the name
+# needs a password: build.sh makes a random one each build and keeps it nowhere.
+FIRST_USER_NAME=pi
+DISABLE_FIRST_BOOT_USER_RENAME=1
+PASSWORDLESS_SUDO=1
+
+ENABLE_SSH=0
+
+# A plain .img, not a zip: list.sh and Raspberry Pi Imager both take it as it is.
+DEPLOY_COMPRESSION=none

@@ -1,0 +1,478 @@
+<!doctype html>
+<!--
+  The console's gamepad for phones (pad_host.py). session.py serves this page while a
+  game runs that has no page of its own for phones. Each phone that opens it is one
+  controller: the game reads its presses as it reads a controller on a cable.
+
+  The page carries no rules. It sends each button going down and coming up, and shows
+  what it is told. Home, held for a second, asks the console to end the game: the
+  console counts the second, and the page only draws it.
+
+  It is laid out for a phone held sideways. A phone held upright (or one whose rotation
+  is locked) is shown the same page turned a quarter.
+
+  Keyboard opens the phone's own keyboard, for a game that asks for a name or other
+  words: what is typed goes to the game as keys, as it changes (type, key), and Enter
+  sends Enter. Its box is drawn the way the phone is held, not turned.
+
+  When the game ends, the menu answers at this same address with its remote. This page
+  watches for that, and opens it.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="console-pad" content="gamepad">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gamepad">
+<meta name="theme-color" content="#0e5e62">
+<link rel="icon" href="/icon.png">
+<title>Console gamepad</title>
+<style>
+@font-face { font-family: "Jersey 25"; src: url("/jersey25.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Jersey 10"; src: url("/jersey10.ttf") format("truetype"); font-display: swap; }
+/* The printed case's colours, as the menu on the TV and its remote use them. */
+:root {
+  --shell: #222326; --bezel: #f2796b; --bezel-down: #c85e52; --field: #0e5e62;
+  --bone: #f5efe2; --bone-down: #a9d9d3; --mist: #a9d9d3; --shade: rgba(0, 0, 0, 0.4);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: var(--field); color: var(--bone);
+  font: 400 20px/1.1 "Jersey 10", ui-monospace, Menlo, monospace;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none; touch-action: none;
+}
+body { position: fixed; inset: 0; }
+#probe { position: fixed; visibility: hidden; pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+/* Everything is sized in --u: one pixel on a phone 390 high held sideways. */
+#stage {
+  position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; touch-action: none;
+  --u: 1px; --il: 0px; --ir: 0px; --it: 0px; --ib: 0px;
+  display: flex; flex-direction: column; background: var(--field);
+}
+#say {
+  flex: 1 1 0; min-height: 0; position: relative; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  padding: calc(var(--it) + var(--u) * 6) calc(var(--ir) + var(--u) * 150) calc(var(--u) * 4) calc(var(--il) + var(--u) * 150);
+}
+#head { font: 400 calc(var(--u) * 30)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace;
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#line { font-size: calc(var(--u) * 18); color: var(--mist); margin-top: calc(var(--u) * 3);
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.corner { position: absolute; top: calc(var(--it) + var(--u) * 12); font-size: calc(var(--u) * 18);
+  color: var(--mist); max-width: calc(var(--u) * 140); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#seat { left: calc(var(--il) + var(--u) * 16); }
+#link { right: calc(var(--ir) + var(--u) * 16); display: flex; align-items: center; gap: calc(var(--u) * 6); }
+#lamp { width: calc(var(--u) * 9); height: calc(var(--u) * 9); background: var(--bezel); }
+.linked #lamp { background: var(--bone); }
+
+/* The band, as on the TV: the shell's charcoal between two coral lines. */
+#band {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  background: var(--shell); border: solid var(--bezel); border-width: calc(var(--u) * 5) 0;
+  padding: calc(var(--u) * 14) calc(var(--ir) + var(--u) * 30) calc(var(--u) * 18) calc(var(--il) + var(--u) * 30);
+  margin-bottom: calc(var(--ib) + var(--u) * 10);
+}
+/* A key is a bone cap with charcoal on it, as the hints at the foot of the TV's screen show them. */
+.key {
+  color: var(--shell); background: var(--bone); position: relative; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 calc(var(--u) * 5) 0 var(--shade); font-size: calc(var(--u) * 24);
+}
+.key.down { background: var(--bone-down); box-shadow: none; transform: translateY(calc(var(--u) * 5)); }
+.key svg { width: 46%; height: 46%; pointer-events: none; fill: var(--shell); shape-rendering: crispEdges; }
+
+/* The D-pad is one place to put a thumb: where the thumb is decides the direction. */
+#dpad { display: grid; grid-template: repeat(3, calc(var(--u) * 78)) / repeat(3, calc(var(--u) * 78)); gap: calc(var(--u) * 3); }
+#dpad .hub { grid-area: 2 / 2; background: var(--bone); opacity: 0.25; }
+#dup { grid-area: 1 / 2; } #dleft { grid-area: 2 / 1; } #dright { grid-area: 2 / 3; } #ddown { grid-area: 3 / 2; }
+#dup svg { transform: rotate(-90deg); } #dleft svg { transform: rotate(180deg); } #ddown svg { transform: rotate(90deg); }
+
+#mid { display: flex; flex-direction: column; align-items: center; gap: calc(var(--u) * 14); }
+#mid .key { width: calc(var(--u) * 104); height: calc(var(--u) * 46); }
+/* Home fills with coral for as long as it must be held. */
+#home::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bezel); }
+#home.down::before { width: 100%; transition: width 1s linear; }
+#home span { position: relative; }
+
+/* A, B, X and Y sit as they do on a controller: A at the bottom, B at the right. */
+#face { display: grid; grid-template: repeat(3, calc(var(--u) * 78)) / repeat(3, calc(var(--u) * 78)); gap: calc(var(--u) * 3); }
+#face .key { font: 400 calc(var(--u) * 46)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#y { grid-area: 1 / 2; } #x { grid-area: 2 / 1; } #b { grid-area: 2 / 3; } #a { grid-area: 3 / 2; }
+#a { background: var(--bezel); }
+#a.down { background: var(--bezel-down); }
+
+#kbd { font-size: calc(var(--u) * 20); }
+
+/* Typing into the game: over the pad, the way the phone is held, at the top so the
+   phone's keyboard leaves it in sight. */
+#typing { position: fixed; inset: 0; z-index: 10; display: none; align-items: flex-start; justify-content: center;
+  background: rgba(10, 75, 80, 0.94); padding: calc(env(safe-area-inset-top) + 12px) 12px 12px;
+  touch-action: manipulation; -webkit-user-select: text; user-select: text; }
+#typing.on { display: flex; }
+#typing .box { width: 100%; max-width: 560px; background: var(--shell); border: solid var(--bezel); border-width: 5px 0;
+  padding: 12px 14px 14px; }
+#typing .head { font: 400 26px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; margin-bottom: 8px; }
+#typed { font: 400 22px/1.2 ui-monospace, Menlo, monospace; width: 100%; padding: 10px; border: 0; border-radius: 0;
+  color: var(--shell); background: var(--bone); -webkit-user-select: text; user-select: text; -webkit-appearance: none; }
+#typing .row { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+#typing button { font: inherit; font-size: 22px; line-height: 1; border: 0; border-radius: 0; padding: 9px 16px 11px;
+  color: var(--shell); background: var(--bone); box-shadow: 0 5px 0 var(--shade); }
+#typing button:active { box-shadow: none; transform: translateY(5px); }
+#typing button.main { background: var(--bezel); }
+#typing button.quiet { background: transparent; color: var(--mist); box-shadow: none; text-decoration: underline; margin-left: auto; }
+
+/* Over everything while there is no game to press: finding it, or it has ended. */
+#veil { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; background: var(--field); padding: calc(var(--u) * 24) calc(var(--u) * 40); }
+#veil.on { display: flex; }
+#veilhead { font: 400 calc(var(--u) * 44)/1.05 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#veilline { font-size: calc(var(--u) * 24); color: var(--mist); margin-top: calc(var(--u) * 10); }
+#veil .dots { display: flex; gap: calc(var(--u) * 8); margin-top: calc(var(--u) * 22); }
+#veil .dots i { width: calc(var(--u) * 12); height: calc(var(--u) * 12); background: var(--bone); animation: blink 1.2s steps(1) infinite; }
+#veil .dots i:nth-child(2) { animation-delay: 0.4s; } #veil .dots i:nth-child(3) { animation-delay: 0.8s; }
+@keyframes blink { 0%, 100% { background: var(--bezel); } 34% { background: var(--bone); } }
+</style>
+</head>
+<body>
+<div id="probe"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- An arrow built from four bars, like the ones on the TV. It points right. -->
+  <symbol id="arrow" viewBox="0 0 8 7">
+    <rect x="2" y="0" width="1" height="7"/><rect x="3" y="1" width="1" height="5"/>
+    <rect x="4" y="2" width="1" height="3"/><rect x="5" y="3" width="1" height="1"/>
+  </symbol>
+</svg>
+<div id="stage">
+  <div id="say">
+    <div id="seat" class="corner"></div>
+    <div id="link" class="corner"><span id="lamp"></span><span id="linkword">finding</span></div>
+    <div id="head"></div>
+    <div id="line"></div>
+  </div>
+  <div id="band">
+    <div id="dpad" role="group" aria-label="Direction pad">
+      <div class="key" id="dup"><svg><use href="#arrow"/></svg></div>
+      <div class="key" id="dleft"><svg><use href="#arrow"/></svg></div>
+      <div class="hub"></div>
+      <div class="key" id="dright"><svg><use href="#arrow"/></svg></div>
+      <div class="key" id="ddown"><svg><use href="#arrow"/></svg></div>
+    </div>
+    <div id="mid">
+      <div class="key" id="home" data-b="home" role="button" aria-label="Home: hold to go back to the menu"><span>Home</span></div>
+      <div class="key" id="select" data-b="select" role="button">Select</div>
+      <div class="key" id="start" data-b="start" role="button">Start</div>
+      <div class="key" id="kbd" role="button" aria-label="Keyboard: type into the game">Keyboard</div>
+    </div>
+    <div id="face">
+      <div class="key" id="y" data-b="y" role="button">Y</div>
+      <div class="key" id="x" data-b="x" role="button">X</div>
+      <div class="key" id="b" data-b="b" role="button">B</div>
+      <div class="key" id="a" data-b="a" role="button">A</div>
+    </div>
+  </div>
+  <div id="veil" class="on">
+    <div id="veilhead">Finding the console</div>
+    <div id="veilline"></div>
+    <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+</div>
+<div id="typing" role="dialog" aria-label="Type into the game">
+  <div class="box">
+    <div class="head">Type into the game</div>
+    <input id="typed" type="text" autocomplete="off" autocapitalize="sentences" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <div class="row">
+      <button id="tenter" class="main">Enter</button>
+      <button id="tback" aria-label="Backspace">&#9003;</button>
+      <button id="tclose" class="quiet">Close</button>
+    </div>
+  </div>
+</div>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+// What marks a page as this gamepad. Whatever else answers at this address once the
+// game has ended is the menu's remote, or another game's own controller: open it.
+const OURS = 'name="console-pad"';
+const TOKEN = 'console-pad-token';
+const HINT = 'Hold Home to go back to the menu.';
+
+let socket = null, linked = false, retry = 0, heard = 0, seated = false, turned = false;
+let parting = false;   // the console has said the game is ending
+let crowded = false;   // all four controllers are taken: this phone waits for one
+
+// --- The stage -------------------------------------------------------------
+function layout() {
+  const w = window.innerWidth, h = window.innerHeight;
+  turned = h > w;
+  const W = Math.max(w, h), H = Math.min(w, h);
+  stage.style.width = W + 'px';
+  stage.style.height = H + 'px';
+  stage.style.transform = turned ? `translate(${w}px, 0) rotate(90deg)` : 'none';
+  const edge = getComputedStyle($('probe'));
+  const p = {t: parseFloat(edge.paddingTop) || 0, r: parseFloat(edge.paddingRight) || 0, b: parseFloat(edge.paddingBottom) || 0, l: parseFloat(edge.paddingLeft) || 0};
+  const inset = turned ? {l: p.t, r: p.b, t: p.r, b: p.l} : p;
+  for (const k of ['l', 'r', 't', 'b']) stage.style.setProperty('--i' + k, inset[k] + 'px');
+  const wide = W - inset.l - inset.r, high = H - inset.t - inset.b;
+  stage.style.setProperty('--u', Math.max(0.5, Math.min(1.8, high / 390, wide / 640)) + 'px');
+}
+
+// --- The line to the console -----------------------------------------------
+function send(message) { if (linked) socket.send(JSON.stringify(message)); }
+function veil(head, line = '') {
+  $('veilhead').textContent = head;
+  $('veilline').textContent = line;
+  $('veil').classList.toggle('on', !!head);
+}
+function lamp() {
+  stage.classList.toggle('linked', linked);
+  $('linkword').textContent = linked ? 'connected' : 'finding';
+}
+function token() { try { return localStorage.getItem(TOKEN) || ''; } catch (e) { return ''; } }
+function connect() {
+  clearTimeout(retry);
+  // The console answers the page and the socket on the one port.
+  const s = new WebSocket(`ws://${location.host || 'localhost:8080'}/gamepad`);
+  socket = s;
+  // The token is how a phone that reloads or drops gets its own controller back.
+  s.onopen = () => { if (socket !== s) return; linked = true; heard = Date.now(); lamp(); send({t: 'hello', token: token()}); };
+  s.onmessage = (e) => { if (socket !== s) return; heard = Date.now(); let m = null; try { m = JSON.parse(e.data); } catch (x) {} if (m && m.t) take(m); };
+  s.onclose = () => {
+    if (socket !== s) return;
+    linked = false;
+    lamp();
+    letGoAll();
+    if (!parting && !crowded) veil(seated ? 'Lost touch with the console' : 'Finding the console', seated ? 'Trying again.' : '');
+    retry = setTimeout(seek, parting ? 300 : 700);
+  };
+  s.onerror = () => { try { s.close(); } catch (e) {} };
+}
+// Looks at what answers at this address now. This gamepad: take up with it again. The
+// menu's remote or a game's own page: open it. Nothing: look again.
+async function seek() {
+  clearTimeout(retry);
+  if (linked) return;
+  try {
+    const answer = await fetch('/', {cache: 'no-store'});
+    const page = await answer.text();
+    if (answer.ok && !page.includes(OURS)) { location.replace('/'); return; }
+    if (answer.ok) { connect(); return; }
+  } catch (e) {}
+  retry = setTimeout(seek, parting ? 700 : 1000);
+}
+setInterval(() => {
+  if (!linked) return;
+  if (Date.now() - heard > 5000) { try { socket.close(); } catch (e) {} return; }
+  send({t: 'ping'});
+}, 1500);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { letGoAll(); return; }
+  if (!linked) seek();
+});
+
+function take(m) {
+  switch (m.t) {
+    case 'welcome':
+      seated = true;
+      parting = false;
+      crowded = false;
+      if (m.token) { try { localStorage.setItem(TOKEN, m.token); } catch (e) {} }
+      $('seat').textContent = 'Player ' + (m.seat || 1);
+      $('head').textContent = m.title || '';
+      $('line').textContent = m.pad === false ? 'No controller could be made. Home still works.' : HINT;
+      veil('');
+      break;
+    case 'full':
+      crowded = true;
+      veil('All four controllers are taken', 'This one joins when a place is free.');
+      clearTimeout(retry);
+      retry = setTimeout(() => { try { socket.close(); } catch (e) {} }, 3000);
+      break;
+    case 'ending':
+      parting = true;
+      letGoAll();
+      veil('Back to the menu');
+      break;
+    case 'bye':
+      parting = true;
+      letGoAll();
+      veil('The game has ended', 'Finding the menu.');
+      break;
+  }
+}
+
+// --- The buttons -------------------------------------------------------------
+// Several fingers can be down at once. Each is followed on its own, and a button is
+// down for as long as any finger holds it.
+const fingers = new Map();   // pointer id -> {kind: 'dpad' | 'key' | 'home', on: Set of button names}
+const holders = {};          // button name -> how many fingers hold it
+function hold(name) {
+  holders[name] = (holders[name] || 0) + 1;
+  if (holders[name] > 1) return;
+  $(name).classList.add('down');
+  send({t: 'd', b: name});
+  if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+}
+function drop(name) {
+  if (!holders[name]) return;
+  holders[name] -= 1;
+  if (holders[name] > 0) return;
+  $(name).classList.remove('down');
+  send({t: 'u', b: name});
+}
+function put(finger, names) {
+  for (const name of finger.on) if (!names.has(name)) drop(name);
+  for (const name of names) if (!finger.on.has(name)) hold(name);
+  finger.on = names;
+}
+function letGoAll() {
+  for (const finger of fingers.values()) put(finger, new Set());
+  fingers.clear();
+}
+// The directions a thumb at (x, y) asks of the D-pad: none at its middle, one along
+// an arm, two between arms.
+function directions(x, y) {
+  const box = $('dpad').getBoundingClientRect();
+  let dx = x - (box.left + box.width / 2), dy = y - (box.top + box.height / 2);
+  if (turned) [dx, dy] = [dy, -dx];   // the page is drawn a quarter turned
+  const far = Math.hypot(dx, dy), names = new Set();
+  if (far < box.width * 0.09) return names;
+  if (Math.abs(dx) > far * 0.38) names.add(dx > 0 ? 'dright' : 'dleft');
+  if (Math.abs(dy) > far * 0.38) names.add(dy > 0 ? 'ddown' : 'dup');
+  return names;
+}
+function under(x, y) {
+  const at = document.elementFromPoint(x, y);
+  return at && at.closest ? at : null;
+}
+function follow(finger, x, y) {
+  if (finger.kind === 'dpad') { put(finger, directions(x, y)); return; }
+  if (finger.kind !== 'key') return;
+  // A thumb rolls from one button onto the next. Off them all, it keeps the last.
+  const at = under(x, y);
+  const key = at ? at.closest('[data-b]') : null;
+  if (key && key.dataset.b !== 'home') put(finger, new Set([key.dataset.b]));
+}
+stage.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (!linked || !seated || parting) return;
+  const at = under(e.clientX, e.clientY);
+  if (!at) return;
+  const key = at.closest('[data-b]');
+  let finger = null;
+  if (at.closest('#kbd')) finger = {kind: 'kbd', on: new Set()};
+  else if (at.closest('#dpad')) finger = {kind: 'dpad', on: new Set()};
+  else if (key && key.dataset.b === 'home') finger = {kind: 'home', on: new Set()};
+  else if (key) finger = {kind: 'key', on: new Set()};
+  if (!finger) return;
+  const old = fingers.get(e.pointerId);
+  if (old) put(old, new Set());
+  fingers.set(e.pointerId, finger);
+  // A finger may leave the button it began on and still be this page's to follow.
+  try { e.target.releasePointerCapture(e.pointerId); } catch (x) {}
+  if (finger.kind === 'home') put(finger, new Set(['home']));
+  else follow(finger, e.clientX, e.clientY);
+});
+window.addEventListener('pointermove', (e) => {
+  const finger = fingers.get(e.pointerId);
+  if (finger) follow(finger, e.clientX, e.clientY);
+});
+for (const kind of ['pointerup', 'pointercancel']) {
+  window.addEventListener(kind, (e) => {
+    const finger = fingers.get(e.pointerId);
+    if (!finger) return;
+    put(finger, new Set());
+    fingers.delete(e.pointerId);
+    // The phone shows its keyboard only for a box focused in the tap itself.
+    if (finger.kind === 'kbd' && kind === 'pointerup') openTyping();
+  });
+}
+window.addEventListener('blur', letGoAll);
+// Nothing on the page scrolls, zooms, selects or opens a menu.
+// Typing's box is the exception: it takes taps, and its text can be chosen.
+for (const kind of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart'])
+  document.addEventListener(kind, (e) => {
+    if (e.target && e.target.closest && e.target.closest('#typing')) return;
+    e.preventDefault();
+  }, {passive: false});
+
+// A keyboard works too, for trying the page on a computer.
+const KEYS = {ArrowLeft: 'dleft', ArrowRight: 'dright', ArrowUp: 'dup', ArrowDown: 'ddown',
+  z: 'a', x: 'b', a: 'x', s: 'y', Enter: 'start', Shift: 'select', Escape: 'home'};
+const typed = {kind: 'keys', on: new Set()};
+document.addEventListener('keydown', (e) => {
+  if (typingOpen()) return;
+  const name = KEYS[e.key];
+  if (!name) return;
+  e.preventDefault();
+  if (e.repeat || !linked || !seated || parting) return;
+  fingers.set('keys', typed);
+  put(typed, new Set([...typed.on, name]));
+});
+document.addEventListener('keyup', (e) => {
+  const name = KEYS[e.key];
+  if (!name) return;
+  put(typed, new Set([...typed.on].filter((held) => held !== name)));
+});
+
+// --- Typing ----------------------------------------------------------------------
+// What the box held when it was last sent: a change is sent as backspaces for what
+// went and the text that came, so a word the phone corrects is corrected in the game.
+let sentText = '';
+function typingOpen() { return $('typing').classList.contains('on'); }
+function openTyping() {
+  if (!linked || !seated || parting) return;
+  letGoAll();
+  sentText = '';
+  $('typed').value = '';
+  $('typing').classList.add('on');
+  $('typed').focus();
+  send({t: 'typing'});
+}
+function closeTyping() {
+  $('typing').classList.remove('on');
+  $('typed').blur();
+}
+$('typed').addEventListener('input', () => {
+  const was = Array.from(sentText), now = Array.from($('typed').value);
+  let same = 0;
+  while (same < was.length && same < now.length && was[same] === now[same]) same += 1;
+  if (was.length > same) send({t: 'key', k: 'backspace', n: was.length - same});
+  if (now.length > same) send({t: 'type', text: now.slice(same).join('')});
+  sentText = $('typed').value;
+});
+function enter() {
+  send({t: 'key', k: 'enter'});
+  sentText = '';
+  $('typed').value = '';
+  closeTyping();
+}
+$('typed').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  enter();
+});
+$('tenter').addEventListener('click', enter);
+// Backspace past what was typed here: into what the game held already.
+$('tback').addEventListener('click', () => {
+  if ($('typed').value) { $('typed').value = Array.from($('typed').value).slice(0, -1).join(''); $('typed').dispatchEvent(new Event('input')); }
+  else send({t: 'key', k: 'backspace', n: 1});
+  $('typed').focus();
+});
+$('tclose').addEventListener('click', closeTyping);
+
+window.addEventListener('resize', layout);
+window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', layout);
+layout();
+lamp();
+connect();
+</script>
+</body>
+</html>

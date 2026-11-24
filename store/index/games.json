@@ -1,0 +1,350 @@
+{
+  "format": 1,
+  "name": "Open Game Console: tested games",
+  "updated": "2026-11-23",
+  "games": [
+    {
+      "id": "simons-quest-revamped",
+      "title": "Castlevania II: Simon's Quest Revamped",
+      "author": "MetroidQuest",
+      "description": "A fan remake of Konami's 1987 game, made in GameMaker by MetroidQuest, who gave PortMaster leave to share it. Run by PortMaster's gmloader.",
+      "controls": "Phone: A jumps, B whips, Y sub-weapon, X items, Select map, Start",
+      "input": [
+        "pad"
+      ],
+      "portmaster": {
+        "port": "simonsqrev",
+        "url": "https://github.com/PortsMaster/PortMaster-New/releases/download/2026-01-07_1231/simonsqrev.zip",
+        "md5": "51f3452ea1f500323d87b420dd5a0611",
+        "size": 71156708
+      },
+      "run": {
+        "program": "simonsqrev/gmloadernext.aarch64",
+        "dir": "simonsqrev",
+        "args": [
+          "-c",
+          "gmloader.json"
+        ],
+        "env": {
+          "LD_LIBRARY_PATH": "{dir}/lib",
+          "SDL_VIDEODRIVER": "wayland"
+        },
+        "keys": {
+          "dup": "up",
+          "ddown": "down",
+          "dleft": "left",
+          "dright": "right",
+          "a": "a",
+          "b": "s",
+          "y": "d",
+          "x": "m",
+          "select": "space",
+          "start": "enter"
+        }
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-23",
+          "result": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder.",
+          "note": "PortMaster's simonsqrev.zip of 2026-01-07. GameMaker shows no frame rate here."
+        }
+      ],
+      "tested": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder."
+    },
+    {
+      "id": "freedoom-phase-1",
+      "title": "Freedoom: Phase 1",
+      "author": "The Freedoom project",
+      "description": "Free levels, monsters and music for the Doom engine, four episodes of them, played in Crispy Doom. From PortMaster's Doom Engines.",
+      "controls": "Phone: D-pad moves, A fires and chooses, B opens, X strafes, Y weapon",
+      "input": [
+        "pad"
+      ],
+      "saves": [
+        "~/.local/share/crispy-doom"
+      ],
+      "portmaster": {
+        "port": "doomengines",
+        "url": "https://github.com/PortsMaster/PortMaster-New/releases/download/2026-04-28_1830/doomengines.zip",
+        "md5": "5a929b0c4077bacff3d2ee2a7c12ddf1",
+        "size": 75208155
+      },
+      "run": {
+        "program": "doomengines/engines/crispy/crispydoom",
+        "dir": "doomengines",
+        "args": [
+          "-iwad",
+          "iwads/FREEDOOM1.WAD"
+        ],
+        "env": {
+          "LD_LIBRARY_PATH": "/usr/lib/aarch64-linux-gnu:{dir}/libs",
+          "SDL_VIDEODRIVER": "wayland"
+        },
+        "keys": {
+          "dup": "up",
+          "ddown": "down",
+          "dleft": "left",
+          "dright": "right",
+          "a": "ctrl",
+          "b": "space",
+          "x": "alt",
+          "y": "e",
+          "start": "esc",
+          "select": "tab"
+        },
+        "seed": [
+          {
+            "file": "~/.local/share/crispy-doom/default.cfg",
+            "text": "joyb_speed 29\n"
+          },
+          {
+            "file": "~/.local/share/crispy-doom/crispy-doom.cfg",
+            "text": "key_menu_forward 29\nkey_menu_confirm 29\nkey_menu_back 57\nkey_menu_abort 57\nkey_nextweapon 18\ncrispy_uncapped 1\n"
+          }
+        ]
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-23",
+          "result": "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again.",
+          "note": "PortMaster's doomengines.zip of 2026-04-28 (Crispy Doom 7.0)."
+        }
+      ],
+      "tested": "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again."
+    },
+    {
+      "id": "freedoom-phase-2",
+      "title": "Freedoom: Phase 2",
+      "author": "The Freedoom project",
+      "description": "Free levels, monsters and music for Doom II's engine, 32 levels of them, played in GZDoom with OpenGL ES. From PortMaster's Doom Engines.",
+      "controls": "Phone: D-pad moves, A fires and chooses, B opens, X strafes, Y weapon",
+      "input": [
+        "pad"
+      ],
+      "saves": [
+        "~/.config/gzdoom"
+      ],
+      "portmaster": {
+        "port": "doomengines",
+        "url": "https://github.com/PortsMaster/PortMaster-New/releases/download/2026-04-28_1830/doomengines.zip",
+        "md5": "5a929b0c4077bacff3d2ee2a7c12ddf1",
+        "size": 75208155
+      },
+      "run": {
+        "program": "doomengines/engines/gzdoom_4.14.2/gzdoom",
+        "dir": "doomengines",
+        "args": [
+          "-config",
+          "{home}/.config/gzdoom/console.ini",
+          "+queryiwad",
+          "0",
+          "+gl_es",
+          "1",
+          "+vid_preferbackend",
+          "3",
+          "+vid_fullscreen",
+          "1",
+          "-iwad",
+          "iwads/FREEDOOM2.WAD"
+        ],
+        "env": {
+          "LD_LIBRARY_PATH": "/usr/lib/aarch64-linux-gnu:{dir}/libs",
+          "SDL_VIDEODRIVER": "wayland"
+        },
+        "keys": {
+          "dup": "up",
+          "ddown": "down",
+          "dleft": "left",
+          "dright": "right",
+          "a": "enter",
+          "b": "space",
+          "x": "alt",
+          "y": "e",
+          "start": "esc",
+          "select": "tab"
+        },
+        "seed": [
+          {
+            "file": "~/.config/gzdoom/console.ini",
+            "text": "[GlobalSettings]\nuse_joystick=false\ncl_run=true\n\n[Doom.Bindings]\nUpArrow=+forward\nDownArrow=+back\nLeftArrow=+left\nRightArrow=+right\nEnter=+attack\nSpace=+use\nAlt=+strafe\nE=weapnext\nTab=togglemap\n"
+          }
+        ]
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-23",
+          "result": "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again.",
+          "note": "PortMaster's doomengines.zip of 2026-04-28 (GZDoom 4.14.2)."
+        }
+      ],
+      "tested": "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again."
+    },
+    {
+      "id": "sonic-robo-blast-2",
+      "title": "Sonic Robo Blast 2",
+      "author": "Sonic Team Junior",
+      "description": "A 3D platformer, a fan game of Sega's Sonic by Sonic Team Junior. PortMaster's ready-to-run build of version 2.2.9.",
+      "controls": "Phone: D-pad runs, A jumps, B spins, X and Y turn the camera, Start menu",
+      "input": [
+        "pad"
+      ],
+      "saves": [
+        "~/.local/share/srb2"
+      ],
+      "portmaster": {
+        "port": "srb2",
+        "url": "https://github.com/PortsMaster/PortMaster-New/releases/download/2025-10-04_1030/srb2.zip",
+        "md5": "f9d60fcf238b95796880d9deec3f3f2e",
+        "size": 190881717
+      },
+      "run": {
+        "program": "SRB2/lsdlsrb2",
+        "dir": "SRB2",
+        "args": [
+          "-home",
+          "{home}/.local/share/srb2",
+          "-software",
+          "-width",
+          "960",
+          "-height",
+          "540"
+        ],
+        "env": {
+          "LD_LIBRARY_PATH": "{dir}/libs",
+          "SDL_VIDEODRIVER": "wayland"
+        },
+        "seed": [
+          {
+            "file": "~/.local/share/srb2/.srb2/autoexec.cfg",
+            "text": "use_gamepad \"1\"\ndirectionchar \"Movement\"\nautobrake \"On\"\nsetcontrol \"forward\" \"UP ARROW\" \"HATUP\"\nsetcontrol \"backward\" \"DOWN ARROW\" \"HATDOWN\"\nsetcontrol \"strafeleft\" \"LEFT ARROW\" \"HATLEFT\"\nsetcontrol \"straferight\" \"RIGHT ARROW\" \"HATRIGHT\"\nsetcontrol \"turnleft\" \"a\" \"JOY3\"\nsetcontrol \"turnright\" \"d\" \"JOY4\"\nsetcontrol \"jump\" \"SPACE\" \"JOY1\"\nsetcontrol \"spin\" \"LSHIFT\" \"JOY2\"\nsetcontrol \"pause\" \"p\" \"JOY7\"\nsetcontrol \"systemmenu\" \"JOY8\"\nsetcontrol \"camtoggle\" \"v\"\nsetcontrol \"camreset\" \"r\"\nsetcontrol \"centerview\" \"END\"\nsetcontrol \"talkkey\" \"t\"\nsetcontrol \"scores\" \"TAB\"\nsetcontrol \"screenshot\" \"F8\"\n"
+          }
+        ]
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-23",
+          "result": "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it.",
+          "note": "PortMaster's srb2.zip of 2025-10-04. A controller plugged into the console is player 1, before any phone."
+        }
+      ],
+      "tested": "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it."
+    },
+    {
+      "id": "sonic-time-twisted",
+      "title": "Sonic Time Twisted",
+      "author": "Overboundn",
+      "page": "https://overboundn.itch.io/sonic-time-twisted",
+      "cover": "https://img.itch.zone/aW1hZ2UvMzk4NzcvNjI0MTEzLnBuZw==/315x250%23c/L1ZXqr.png",
+      "free": true,
+      "description": "A fan-made Sonic game in the style of the 16-bit ones, with a past and a future to its zones.",
+      "controls": "Phone: A, B or X jump, Select pause. Keys: arrows, A, S or D, Enter, Esc",
+      "input": [
+        "keyboard"
+      ],
+      "saves": [
+        "~/.config/SonicTimeTwisted"
+      ],
+      "itch": {
+        "game": 39877,
+        "file": "SonicTimeTwisted-1.1.2-Ubuntu.tar.xz",
+        "size": 88429680
+      },
+      "run": {
+        "program": "SonicTimeTwisted",
+        "with": "box64-0.4.4",
+        "needs": [
+          "x11"
+        ],
+        "env": {
+          "BOX64_LD_LIBRARY_PATH": "{game}/lib:{runtime:box64-0.4.4}/x86lib"
+        },
+        "keys": {
+          "dup": "up",
+          "ddown": "down",
+          "dleft": "left",
+          "dright": "right",
+          "a": "a",
+          "b": "s",
+          "x": "d",
+          "start": "enter",
+          "select": "esc"
+        },
+        "seed": [
+          {
+            "file": "~/.config/SonicTimeTwisted/settings.ini",
+            "text": "[video_options]\nmode=\"4.000000\"\nflashing_reduced=\"1.000000\"\nscore_tally_mode=\"0.000000\"\nvsync=\"1.000000\"\nformat_version=\"1.000000\"\n"
+          }
+        ]
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 1,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-20",
+          "result": "59 frames a second of 60, in real time. Starts in 6 seconds. A 32-bit x86 build, through Box64 0.4.4.",
+          "note": "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard."
+        }
+      ],
+      "tested": "59 frames a second of 60, in real time. Starts in 6 seconds. A 32-bit x86 build, through Box64 0.4.4."
+    },
+    {
+      "id": "spelunky-classic-hd",
+      "title": "Spelunky Classic HD",
+      "author": "yancharkin",
+      "page": "https://yancharkin.itch.io/spelunky-classic-hd",
+      "cover": "https://img.itch.zone/aW1nLzE3MjI1MDQ4LnBuZw==/315x250%23c/%2BjtMuc.png",
+      "free": true,
+      "description": "Dig down through caves that are different every time. Whip the snakes, grab the gold, and try to reach the bottom alive.",
+      "controls": "Phone: A jump, B whip, Start pause. Keys: Z, X, Esc",
+      "input": [
+        "keyboard"
+      ],
+      "saves": [
+        "~/.config/SpelunkyClassicHD"
+      ],
+      "itch": {
+        "game": 155813,
+        "file": "spelunky_classic_hd-linux-arm64.zip"
+      },
+      "run": {
+        "program": "SpelunkyClassicHD",
+        "needs": [
+          "x11"
+        ],
+        "keys": {
+          "dup": "up",
+          "ddown": "down",
+          "dleft": "left",
+          "dright": "right",
+          "a": "z",
+          "b": "x",
+          "start": "esc"
+        }
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 1,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-20",
+          "result": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator.",
+          "note": "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard."
+        }
+      ],
+      "tested": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator."
+    }
+  ]
+}

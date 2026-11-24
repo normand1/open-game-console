@@ -1,0 +1,9 @@
+# Where update.py looks for a newer release: the address of the folder that holds
+# manifest.json, manifest.json.sig and the archive release.sh made. The first line not
+# starting with # is the address. CONSOLE_UPDATE_URL, if set, is used instead.
+#
+# GitHub Releases of the console's repo (TASK-15): GitHub sends each name under
+# latest/download/ to that file of the newest release, so the newest release must carry
+# all three (gh release create, menu/README.md, "Updates"). Until the repo has a release,
+# this answers 404 and the Update screen says it could not look.
+https://github.com/normand1/open-game-console/releases/latest/download

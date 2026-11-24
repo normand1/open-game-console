@@ -1,0 +1,32 @@
+#!/bin/bash
+# PortMaster's helpers for launch scripts, as the open game console needs them (see
+# control.txt). Messages go to the game's log: the TV is the game's.
+export PM_FUNCS_VERSION=5
+export PM_SCRIPTNAME="$(basename "${PM_SCRIPTNAME:-$0}")"
+export PM_PORTNAME="${PM_PORTNAME:-${PM_SCRIPTNAME%.sh}}"
+export PM_VERSION="$(cat "$controlfolder/version" 2>/dev/null)"
+export PM_RESOURCE_DIR="$controlfolder/resources"
+# Nothing is mounted: folders and files are linked instead, as on RetroDECK.
+export PM_CAN_MOUNT="N"
+
+bind_directories() {
+  rm -f "$1"
+  mkdir -p "$(dirname "$1")"
+  ln -sfv "$2" "$1"
+}
+
+bind_files() {
+  rm -f "$1"
+  mkdir -p "$(dirname "$1")"
+  ln -sfv "$2" "$1"
+}
+
+pm_message() { echo "PortMaster: $*"; }
+pm_show_error() { echo "PortMaster error: $*" >&2; }
+pm_message_close() { :; }
+pm_message_end() { :; }
+pm_begin_splash() { :; }
+pm_end_splash() { :; }
+pm_gptokeyb_finish() { :; }
+pm_finish() { :; }
+pm_platform_helper() { :; }

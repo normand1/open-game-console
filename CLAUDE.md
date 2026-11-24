@@ -1,0 +1,429 @@
+# Game console
+
+A Raspberry Pi 4 behind a TV that boots straight into a game menu. It ships with no
+controller: each player's phone is one. This file is what a game needs to run well on
+it. Wizard Siege is the first game on it, and the worked example for every rule here.
+
+## Where things are
+
+- `menu/`: the console's own software. [menu/README.md](menu/README.md) covers adding a
+  game (a folder in `~/games` with a `game.json`), the menu's controls, the controller
+  guide a new console starts with, the phone remote, the gamepad it serves phones for
+  a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
+  console's colours, which its phone pages and Get Games follow), the screen savers
+  the resting menu can show, deploying, and
+  pressing keys and taking screenshots over SSH. It also covers the opening run before the logo: how its
+  pictures and sounds are made
+  ([Change how it looks](menu/README.md#change-how-it-looks)), how to record it on the
+  Mac ([Check it without standing at the TV](menu/README.md#check-it-without-standing-at-the-tv)),
+  and what it costs on the Pi ([Known limits](menu/README.md#known-limits)).
+  [menu/docs/opening.mp4](menu/docs/opening.mp4) is that recording, with sound. The
+  README's pictures are in `menu/docs/`.
+- `gen-images/`: the eight paintings the menu's opening run is made from
+  (`menu/art/opening/` turns them into `menu/pi/launcher/opening/`). Two models from
+  Hugging Face cut them up: [SAM](https://huggingface.co/facebook/sam-vit-large) for the
+  hand and gun, and
+  [Depth Anything V2](https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf)
+  for the layers by distance.
+- `motion-tracking/`: a test of the camera, and the hand tracker a game would use.
+  It puts a box on each hand the camera sees. Its second mode stretches strings
+  between two pinches, to flick and play: `pi/app/strings.gd` is the pattern for
+  reading a pinch or a flick from a hand's 21 points, and `--puppet` for testing one
+  with scripted hands. Its [README](motion-tracking/README.md) has what was measured
+  and what is unchecked.
+- Punch Quarry: `~/punch-quarry`, a repo of its own. The first game played with the
+  hands: smash the blocks that close in round your picture. Its README has how it is
+  made and measured. It uses motion-tracking's tracker.
+- `case/`: the printed cases, for a Bambu Lab P2S. Each is drawn by one build123d
+  script (`uv run` it to remake the files), and its README has the print plates, how
+  each part lies on the bed, the hardware, assembly, wiring and the parameters.
+  - Arcade Wedge (with the camera), in the folder itself:
+    [case/README.md](case/README.md). The one that has been printed. One of its fan
+    clips snapped: [Camera mount](case/README.md#camera-mount) has why, and the shape
+    used since.
+  - 16-Bit Mini (with or without the camera):
+    [case/16bit_mini/README.md](case/16bit_mini/README.md). Not printed:
+    [What has been checked](case/16bit_mini/README.md#what-has-been-checked).
+  - Midnight Grimoire (a spell book, no camera):
+    [case/grimoire/README.md](case/grimoire/README.md). Not printed:
+    [What has been checked](case/grimoire/README.md#what-has-been-checked).
+  - Fossil Rib Cage (a skeleton over a purple body, no camera):
+    [case/ribcage/README.md](case/ribcage/README.md). Its shell and its cage each
+    failed their first print, and the fix to the cage is not printed yet. Read
+    [What has been checked](case/ribcage/README.md#what-has-been-checked) before
+    drawing another case: a part has to start on the bed as one piece, and nothing
+    may lean for long while it stands alone. The slicer warns of neither.
+    [Printing](case/ribcage/README.md#printing) has why the shell prints upside-down.
+  - Cat Nap (a white cat asleep on a purple quilted cushion, no camera, no power
+    button): [case/catnap/README.md](case/catnap/README.md). Not printed:
+    [What has been checked](case/catnap/README.md#what-has-been-checked). Its cat and
+    star are meshes made from blended rounded shapes, not solids, so they are in its
+    STL and 3MF files but not its STEP file. It is its concept picture seen in a
+    mirror, so the cables leave behind the cat:
+    [What differs](case/catnap/README.md#what-differs-from-the-concept-picture).
+  - Moonbell Cottage (a white cottage with a purple shingle roof, no camera):
+    [case/cottage/README.md](case/cottage/README.md). Not printed:
+    [What has been checked](case/cottage/README.md#what-has-been-checked). Seven parts
+    in five colours. Its walls print upside-down and its roof on end:
+    [Printing](case/cottage/README.md#printing) has why, and why the gables are a
+    separate block. Its moon is a mesh, so it is not in its STEP file. It too is its
+    concept picture seen in a mirror:
+    [What differs](case/cottage/README.md#what-differs-from-the-concept-picture).
+  - Penguin Mug (a round black mug with a penguin's face and a blue handle, no
+    camera): [case/penguin/README.md](case/penguin/README.md). Not printed:
+    [What has been checked](case/penguin/README.md#what-has-been-checked). Eight parts
+    in four colours. It is round, so the Pi's sockets are in two recesses up to
+    27 mm deep: [Check before printing](case/penguin/README.md#check-before-printing).
+    Its beak is a mesh, so it is not in its STEP file. Not a mirror image:
+    [What differs](case/penguin/README.md#what-differs-from-the-concept-picture).
+  - Star Dart (a purple dart with cream stripes, a gold flash and a blue button, no
+    camera): [case/dart/README.md](case/dart/README.md). Not printed:
+    [What has been checked](case/dart/README.md#what-has-been-checked). Twelve parts
+    in five colours, all solids. Its nose prints upside-down and tipped, its sloped
+    top flat on the bed: [Printing](case/dart/README.md#printing). Its blue cap rests
+    on the real button's plunger, so measure the button before printing the cap:
+    [Check before printing](case/dart/README.md#check-before-printing). It too is its
+    concept picture seen in a mirror:
+    [What differs](case/dart/README.md#what-differs-from-the-concept-picture).
+  - Run a new part through `uv run case/print_check.py <part>.stl` before calling it
+    printable: it makes those two checks layer by layer, and marks both parts that
+    failed.
+- `os-image/`: the SD card image. `os-image/build.sh` makes it from this repo with
+  pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
+  menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
+  key, network, sign-in or `guide-seen`. `build.sh --dev` adds this Mac's SSH key and turns SSH on. Its
+  [README](os-image/README.md) has the two parts it needs in `os-image/parts/`, the
+  packages, and what is on the image and what is left off.
+  - `check.sh` checks an image, and `build.sh` runs it at the end. `list.sh` lists a
+    path on an image, since the Mac cannot read ext4.
+  - Only Get Games is on it. It has not been on a Pi yet (TASK-14.4). Its first boot
+    names the Pi `open-game-console`; the dev Pi is still `wizardbox`, which the deploy
+    scripts and the notes below use. The old `open-game-console-lite.img` is plain
+    Raspberry Pi OS with first-boot settings and nothing of the console.
+  - `pi` may run anything as root with no password, on the image (pi-gen's
+    `010_pi-nopasswd`) as on wizardbox. The console's root helpers have narrow sudoers
+    lines of their own, which only guard anything once that rule is gone: an open
+    question.
+- `third-party-games/`: other people's games, natively or through Box64. Read its
+  [README](third-party-games/README.md) before trying a downloaded Linux, x86 or Windows
+  game: what ran and how well, how to judge a game from its page, the test steps, and
+  fixes by symptom. Its "PortMaster's list" has where to find games to try, and what
+  that list does and does not promise.
+- `store/`: Get Games, the menu entry that gets games from several sources, kept
+  apart: it opens on a choice of them (`store/pi/backend/hub.py` says what a source
+  is, for adding another).
+  - itch.io: the tested games, through butler, itch.io's own installer, and any other
+    game on the player's account with a Linux build, marked as not tested. Two things
+    it borrows from PortMaster for those: Godot 4.2+ games start on OpenGL ES, and a
+    game PortMaster ported gets its key map (`store/index/portmaster-keys.json`).
+  - PortMaster: its ready-to-run ARM64 ports, downloaded from its releases. A port
+    starts through its own launch script, with a console stand-in for PortMaster's
+    control folder (`store/pi/portmaster`), or as its test says.
+  - No game from any source is on the OS image: each downloads when a player asks.
+  Read its [README](store/README.md) before changing how games are found or installed:
+  what is checked, the index's fields, the badges, and the tools that run it without
+  the TV.
+- `tested-games/`: the list of tested games, one TOML file a game with the hardware it
+  was tested on, which `tested-games/build.py` builds into `store/index/games.json`.
+  Others add games and tests by pull request: its [README](tested-games/README.md) is
+  the guide, and has what each badge on a console means (certified, should run,
+  unknown, not tested). Never edit `games.json` by hand.
+- Wizard Siege: `~/wizard_game`. Its `docs/COUCH.md` documents the phone controllers,
+  the Pi build and the frame rates measured.
+
+## This repo is public
+
+Everything committed here is published on GitHub (`normand1/open-game-console`), and
+stays in its history. Keep each commit fit for a stranger to read:
+
+- **The console only.** A game lives in a repo of its own, the owner's games too:
+  Wizard Siege in `~/wizard_game`, Punch Quarry in `~/punch-quarry`. The camera test in
+  `motion-tracking/` is the one app kept here. A doc may name a game as its example,
+  and links only to files in this repo.
+- **Your own games' menu entries** go in `menu/games/`, which git ignores and
+  `menu/deploy.sh` copies to the Pi all the same.
+- **Task notes** stay in `backlog/`, which git ignores. A doc says "TASK-15" and
+  leaves it there.
+- **Made-up details in tests and pictures.** Network names, serial numbers and
+  Bluetooth addresses are invented. A Wi-Fi picture is taken against
+  `CONSOLE_WIFI_FAKE`, a menu picture with the two entries the repo carries, and a
+  camera picture over a plain background with a photo of a hand or the script's
+  (`--puppet`). The home's network names, the owner's room, a person's face and an
+  account's name are what this keeps out.
+- **Commit as `dave@opengameconsole.org`**: look at `git config user.email` first.
+- **Keys stay on the Mac.** `menu/pi/release-signers` has the release key's public
+  half, and its private half is in `~/.config/open-game-console/`.
+
+## The machine
+
+| | |
+|---|---|
+| Board | Pi 4 with 4 GB, all of it in use since 22 Nov 2026 (before that it was held to 1 GB, and the games tested up to then were tested so). To test as a smaller console, add `total_mem=1024` (or 2048) to `/boot/firmware/config.txt` and reboot; take the line out and reboot to go back. A game started from the menu gets the whole machine, as the menu quits first |
+| Graphics memory | A 512 MB pool (CMA) out of the board's memory, shared with everything else |
+| Screen | 1080p, set by the menu as it starts, or 720p chosen in Menu, then Screen. At 4K a game runs out of graphics memory. A TV unplugged and plugged back in comes back at its own size (4K): `sudo systemctl restart console` |
+| Engine | Godot 4.7.2 arm64 at `~/godot/godot`, running an exported pack with `--main-pack` |
+| Renderer | Godot's Vulkan "Mobile" renderer, on Mesa's V3DV driver |
+| Controls | Phones. The menu is worked from a phone too (its remote is a page on port 8080), or a gamepad or keyboard. A game with no page for phones gets the console's gamepad page on that port |
+| USB controllers | None ships with it. Wired Xbox, PlayStation, Switch and most PC pads work with the drivers in Raspberry Pi OS's kernel, so the image needs none added. Wireless ones pair in Menu, then Bluetooth controllers (no real pad tried yet), and a pad no layout knows has its buttons set up from the guide. Read [Which controllers work](menu/README.md#which-controllers-work) before adding a driver, for a pad whose buttons are mixed up, or for a wireless Xbox pad |
+| Network | A cable to the router, or Wi-Fi joined from the menu (Menu, then Wi-Fi: [Wi-Fi](menu/README.md#wi-fi)). A console with neither raises a Wi-Fi network of its own after 20 seconds, for a phone to join from the guide's code and choose the home network ([Wi-Fi](menu/README.md#wi-fi); not yet tried with the cable out). The image carries a Wi-Fi country (US unless `build.sh --country` says another), so the radio is on from the first boot |
+| Camera | The one chosen in Menu, then Camera; with none chosen, a USB webcam if one is plugged in (a Logitech BRIO, read with `v4l2-ctl` at 640x480), else an OV5647 on the ribbon connector, read with `rpicam-vid`. On this Pi the ribbon input stopped receiving on 19 Nov 2026, with two cameras and two cables: the webcam is what works |
+
+The menu quits while a game runs, so a game has the whole machine. `session.py` starts
+a game with `ALSA_CARD` set to the sound output chosen in the menu (play through ALSA's
+default device and it follows), `CONSOLE_SAFE_AREA` (below), any controller layouts
+set up in the menu in `SDL_GAMECONTROLLERCONFIG`, and the camera chosen in the menu in
+`CONSOLE_CAMERA`: "auto", "ribbon", or a webcam's name under `/dev/v4l/by-id`, which
+survives unplugging. motion-tracking's tracker reads it; a game that opens a camera
+itself should too.
+
+## What a game must do
+
+### Take every control from phones
+
+No one can press anything on the TV.
+
+- Put every choice on a phone: joining, settings, starting, pausing, playing again,
+  leaving. The TV only shows.
+- Serve the controller from the game: a web page and a WebSocket on one port, with the
+  address on the TV as a QR code. Phones install nothing. Put the Pi's IP address in
+  the code, since some phones cannot look up `.local` names.
+- Use port 8080. Port 80 needs a system setting the Pi does not have. The menu's
+  remote has that port while the menu shows, and the menu quits before a game starts.
+- Say so in the game's `game.json`: `"input": ["phones"]`
+  ([Add a game](menu/README.md#add-a-game) has the other values). Without `phones`
+  there, the console serves its own gamepad on port 8080 while the game runs, and the
+  game cannot have the port.
+- Serve the page at `/`, and keep its socket off `/remote`, which is the menu's. A
+  phone on the menu's remote is told a game is starting, looks at `/` once a second,
+  and opens whatever page answers there that is not the remote: the game's controller,
+  with nothing to scan.
+- Hand the phones back the same way. A page whose game has closed should look at `/`
+  again and load it when the menu's remote answers (it carries
+  `<meta name="console-remote">`). Get Games' page does (`seek()` in
+  `store/pi/page/index.html`): a phone was back on the remote 4.6 s after leaving.
+  So does Wizard Siege's (`seek()` in `game/pad/index.html`): two phones were back 4.7
+  to 5.2 s after Exit, about 3 s of it the menu loading.
+- Tell every phone the game is closing (Wizard Siege sends `bye`), then quit a moment
+  later so the word goes out. The page then says so, where it would otherwise say it
+  has lost touch. Look at `/` too when the game has been out of reach a couple of
+  seconds with no goodbye: a game that dies says nothing.
+- Write those words in two pieces in the page's own script
+  (`'name="console-' + 'remote"'`). The remote opens whatever page at `/` lacks
+  `name="console-remote"` anywhere in its text, so a page that holds the words whole
+  is taken for the remote and never opened.
+- Close from a phone. A game that exits returns to the menu. The console's own way
+  back out of a game needs a keyboard, a gamepad or its gamepad page, and a game with
+  a page of its own has taken that page's place.
+- Keep a player's seat when their phone drops. Phones lock and browsers reload: the
+  page keeps a token and gets its seat back, and the game covers for it meanwhile.
+- Send a phone only what it should show, and read its input in the game. The page
+  carries no rules.
+- Lay the page out for a phone held sideways, and turn it yourself when the phone is
+  upright: many phones have rotation locked.
+- The page is plain `http`. What a browser gives only to `https` pages is out: tilt
+  and motion, keeping the screen awake.
+
+Start from Wizard Siege's `PadServer`, `QrCode`, `CouchSession` and
+`game/pad/index.html` rather than from nothing.
+
+### Or read a controller, and leave phones to the console
+
+A game that reads a controller needs no page. Its `game.json` says
+`"input": ["pad"]`, and the console gives each phone a gamepad of its own
+([menu/README.md](menu/README.md#a-gamepad-for-games-with-no-page-of-their-own) has
+how, and what was measured).
+
+- Each phone is an Xbox 360 controller to the game, up to four. One appears when its
+  phone joins, after the game has started: take controllers as they come. GZDoom
+  does not, so phones play it as a keyboard
+  ([third-party-games](third-party-games/README.md#three-ready-to-run-ports-tried-2026-11-23)).
+- A controller plugged into the console is there before any phone. A game that gives
+  player 1 the first pad it finds (SRB2 does) gives it to that controller.
+- It has a D-pad, A, B, X, Y, Start and Select. No sticks, triggers or shoulder
+  buttons: a game that needs them needs its own page.
+- Home is the console's. Held for a second it ends the game, so the game needs no way
+  out of its own for phones.
+- A press reaches the game about 30 ms after it leaves the phone, with the console on
+  its cable.
+- A phone that drops keeps its controller, with every button let go. The game sees
+  nothing unplugged.
+
+### Render the letters before drawing them
+
+Godot renders a letter the first time it is drawn, then sends that font size's whole
+sheet of letters to the graphics card again. V3DV sets memory aside for every one. A
+screen that brings a few hundred new letters at once took 20,000 buffers within a
+second, and the Pi killed the game.
+
+- Before the first screen with many words, render every letter of every font size and
+  outline the game uses: `TextServer.font_render_range(font_rid, Vector2i(size,
+  outline), 32, 126)`. Wizard Siege's `Look.warm()` is the pattern. Warmed, the same
+  screen took 700 buffers.
+- Add a size there whenever a screen uses a new one.
+- How it looks when missed: the game dies as a wordy screen first appears, with exit
+  code 137, 134 or 1 and `MESA: error: Failed to allocate device memory for BO`. A
+  screen with few words (a HUD) survives, which hides it until a lobby or a menu.
+
+### Draw with rects, lines and textures
+
+Each `draw_circle`, `draw_arc`, `draw_colored_polygon` or `draw_polyline` builds its
+own buffer on this driver, every frame: 115 to 343 µs a call, against 1 µs for
+`draw_rect` or `draw_texture_rect`. Replacing them took Wizard Siege's battle from 42
+frames a second to 54.
+
+- Draw circles as a disc texture, arcs and polylines with `draw_line`, polygons with
+  `draw_primitive`. Wizard Siege's `FastDraw` (`game/fx/fast_draw.gd`) has drop-in
+  versions.
+
+### Keep each pixel cheap
+
+- Ship an `override.cfg` beside the pack with `window/stretch/mode="viewport"`: the
+  game draws at its own size (960×540) and is scaled up.
+- Keep loops out of full-screen shaders. Wizard Siege's dungeon lights every pixel
+  from up to 32 lights and draws 15 to 25 frames a second, where its island draws 60.
+  A game can leave a heavy level off the console's list (`--couch-arenas`).
+- Count the full-screen draws. On the menu's OpenGL renderer (`gl_compatibility`) at
+  1080p, each full-screen quad Godot draws costs this Pi about 9 ms, even a plain
+  rectangle, and drawing a SubViewport onto the screen about 10 ms. The opening run's
+  numbers are in [menu/README.md](menu/README.md#known-limits). Not measured on Vulkan.
+
+### Budget the frame by what is on show
+
+A frame costs about as much as the ground it shows. Wizard Siege: one view 60 frames a
+second, two phones' split screen about 45, four 33 to 40.
+
+- On a split screen, look closer the more panes there are.
+- Draw the world once and give each pane a camera on it, with every layer that culls
+  told all the panes' rectangles.
+
+### Leave the cores to the hand tracker, if the game uses the camera
+
+`motion-tracking/pi/tracker/tracker.py` finds hands and writes them down a pipe, a box
+and 21 points each. Following one hand takes three of the four cores about 25 ms a
+frame. These were measured off-screen. The one run on the TV so far came close: 22
+looks a second for a real hand, 108 buffers:
+
+- With the tracker running beside a Godot screen: 25 looks a second for one hand, 19
+  for two, 27 with `--hands=1`.
+- Show the camera's picture with the OpenGL renderer (`--rendering-driver opengl3_es`
+  and `gl_compatibility`, as the menu runs). A texture replaced every frame took three
+  quarters of a core and 1,900 buffers on V3DV, a quarter of a core and under 200 on
+  OpenGL.
+- A game that shows no picture can start the tracker with `--no-picture`, and one
+  that shows it small or in big pixels with `--picture=240x180`.
+- Draw only when something changed (`run/low_processor_mode`), if the game can. Punch
+  Quarry cannot: drawing 60 frames a second, it has two hands looked for 16 times a
+  second on the TV, and one 19 times off-screen. Holding it to 30 frames gained a
+  look or two.
+- Where hands move fast, follow arms, not hands (`--follow=arms`, `body.py`). Played
+  for real, Punch Quarry lost every punched hand: followed by its fingers, a hand has
+  left its square between two looks. A body-pose model finds both fists in one 25 ms
+  look, 25 times a second in the game, whatever they did since the last.
+- Count the whole path between two sightings of a hand, not the sightings alone, draw
+  the hand every frame a little ahead of its last sighting, and carry a fast swing on
+  a moment when its fist drops out of sight (Punch Quarry's `game.gd`).
+- The hands are the controller: put every choice on them, a block to strike or a
+  square to hold, as the rule for phones above puts every choice on a phone.
+- Two hands are looked at one after the other. Looking at both at once on two cores
+  each was no quicker: the Pi's memory is the limit, not its cores.
+- These games run from their folders with `godot --path`, as the menu does. Such a
+  project has no `class_name`s: its scripts `preload` each other.
+
+### Keep words inside the TV's margin
+
+Some TVs cut the edges off the picture. Menu, then Screen, sets a margin from 0 to 10%
+of each side, with a test picture to set it by, and the menu keeps its own words inside
+it.
+
+- A game is told it in `CONSOLE_SAFE_AREA`: a whole number, the percentage of the
+  screen's width and height to keep clear on each side ("0" to "10"). Keep words,
+  scores and controls that far in. Backgrounds can still fill the screen.
+- In Godot: `var margin := int(OS.get_environment("CONSOLE_SAFE_AREA")) / 100.0`,
+  then lay the HUD out inside `Rect2(size * margin, size * (1.0 - 2.0 * margin))`.
+
+### Say so before a long wait
+
+Building a level takes this Pi six or seven seconds, with the game deaf meanwhile.
+
+- Put the words on the TV, and send the phones their message, before the wait begins.
+- Give the page twenty seconds of quiet at those moments before it takes the game for
+  lost.
+
+## Checking a game on the Pi
+
+A game is ready for the console when each of these has been seen on the Pi's own
+display, started from the menu:
+
+1. Every screen reached once, with the driver's buffers staying in the hundreds or low
+   thousands through each screen's first second.
+2. The frame rate read for each screen and each number of players, and written into the
+   game's docs.
+3. A level begun, finished and begun again from phones alone.
+4. The game closed from a phone, and the menu back.
+5. Memory steady over a few minutes of play.
+
+`--headless` on the Pi proves only that phones can reach the game: the failures above
+show only on the real display. Start the game from the menu to measure it. Beside the
+menu it has less memory than it will really have, since the menu and its screen hold
+about 300 MB of the graphics memory.
+
+```sh
+sudo systemctl restart console        # the menu reads game.json only as it opens
+sudo cat /sys/kernel/debug/dri/fec00000.v3d/bo_stats   # the driver's buffers, now
+grep -a "Project FPS" ~/console/console.log | tail     # with --print-fps in the command
+sudo dmesg | grep -i "out of memory"                   # what killed it, if anything
+```
+
+- [menu/README.md](menu/README.md) has the commands to press keys and take a screenshot.
+- `~/staging-phones/try.sh` on the Pi starts the phone-duel entry from the menu with
+  other arguments, samples memory and frame rate, and puts the entry back. Copy it for
+  another game.
+- Wizard Siege's `scripts/couch_phones.gd` plays as scripted phones from the Mac.
+- After a restart `wizardbox.local` may not answer for a while: use the Pi's address
+  with `ssh -o HostKeyAlias=wizardbox.local`.
+- A TV that is off reads as unplugged (`cat /sys/class/drm/card1-HDMI-A-1/status` says
+  `disconnected`): a game then draws one frame a second and cannot open the HDMI sound.
+  Look before measuring. A screen in memory measures drawing without the TV
+  (`store/dev/offscreen.sh` is the pattern).
+- A game that draws a lot may be fine on a small screen and far too slow at 1080p:
+  VertSky made 57 frames a second at 640×480 and 6 at 1080p
+  ([third-party-games](third-party-games/README.md#portmasters-list)).
+- wizardbox is on Wi-Fi as well as the cable (since 21 Nov 2026), and
+  `wizardbox.local` may answer with the Wi-Fi address (192.168.1.13). Behind the TV
+  that link stalls for half a second to two seconds every second or two, and the
+  address goes when the menu's Wi-Fi screen moves to another network. Time things and
+  tunnel over the cable's address, 192.168.1.3, and play phone games with the cable in.
+- Other sessions use the same Pi, and only one thing has its screen: starting
+  `kiosk.service` stops the menu, and restarting the menu stops a game. Look before
+  taking it (`systemctl is-active console kiosk`, `pgrep -af godot`), and when a test
+  goes black, at who did what: `sudo journalctl --since "-5 min" | grep COMMAND=`.
+- The menu lists the game played last first, then the games never played in title
+  order, then Get Games, and opens on the first. The order changes with every game
+  played, so a script must not count presses: `~/console/dev/order.py --presses ID`
+  prints the presses from the first entry, from the order the menu wrote as it
+  opened. Delete `$XDG_RUNTIME_DIR/console-menu-order` before restarting the menu and
+  add `--wait` to wait for the new one, then press Backspace to skip the opening run
+  (it does nothing on the games list). `motion-tracking/dev/ontv.sh` is the pattern.
+- A console that has never closed the controller guide opens on it, and the first
+  scripted presses turn its pages. wizardbox has closed it. On a new card, run
+  `mkdir -p ~/.config/console && touch ~/.config/console/guide-seen` first.
+- Xwayland is installed (the third-party games need it), so `cage` sets `DISPLAY`.
+  Start Godot with `--display-driver wayland`, as the menu's entries do, or it picks
+  X11.
+
+## On this Mac
+
+- A local tool sends `GET /` to every port a program opens. A game's server must
+  answer or drop it quietly: an engine error for it fails a test suite at random.
+  That is why `PadServer` does the WebSocket handshake itself.
+- Check a phone page in WebKit as well as Chrome: iPhones are WebKit whatever the
+  browser's name. Playwright's WebKit cannot reach the Pi from here, so drive the page
+  against a game on the Mac with WebKit, and against the Pi with Chrome.
+- When Chrome and Python cannot reach the Pi either (`No route to host`, while `curl`
+  and `ssh` can: macOS gives the local network to the app that started them), tunnel:
+  `ssh -N -L 18080:127.0.0.1:8080 pi@wizardbox.local`, then `http://localhost:18080`.
+  WebKit reaches the Pi that way too.
+- A second program can open port 8080 on the Mac while another holds it (seen with
+  `python3 -m http.server` beside the menu), and a browser is then answered by either.
+  The Pi refuses the second, and the menu's guide says the port is in use. Look with
+  `lsof -i :8080` before a test, and after one for what it left running.

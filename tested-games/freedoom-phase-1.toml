@@ -1,0 +1,56 @@
+# Freedoom: Phase 1 in Crispy Doom, from PortMaster's ready-to-run Doom Engines, as
+# tested on the console. How to add a game, or a test: README.md beside this file.
+
+title = "Freedoom: Phase 1"
+author = "The Freedoom project"
+description = "Free levels, monsters and music for the Doom engine, four episodes of them, played in Crispy Doom. From PortMaster's Doom Engines."
+controls = "Phone: D-pad moves, A fires and chooses, B opens, X strafes, Y weapon"
+input = ["pad"]
+saves = ["~/.local/share/crispy-doom"]
+
+[portmaster]
+port = "doomengines"
+url = "https://github.com/PortsMaster/PortMaster-New/releases/download/2026-04-28_1830/doomengines.zip"
+md5 = "5a929b0c4077bacff3d2ee2a7c12ddf1"
+size = 75208155
+
+[run]
+program = "doomengines/engines/crispy/crispydoom"
+dir = "doomengines"
+args = ["-iwad", "iwads/FREEDOOM1.WAD"]
+
+[run.env]
+# The system's libraries first: the port's libsndfile wants libFLAC 8, which Debian 13 lacks.
+LD_LIBRARY_PATH = "/usr/lib/aarch64-linux-gnu:{dir}/libs"
+SDL_VIDEODRIVER = "wayland"
+
+[run.keys]
+dup = "up"
+ddown = "down"
+dleft = "left"
+dright = "right"
+a = "ctrl"
+b = "space"
+x = "alt"
+y = "e"
+start = "esc"
+select = "tab"
+
+# Always run. Never written over: after the first run, the player's.
+[[run.seed]]
+file = "~/.local/share/crispy-doom/default.cfg"
+text = "joyb_speed 29\n"
+
+# A (Ctrl) chooses and agrees in menus too, B (Space) goes back, Y (E) changes weapon,
+# and it draws as often as the screen does.
+[[run.seed]]
+file = "~/.local/share/crispy-doom/crispy-doom.cfg"
+text = "key_menu_forward 29\nkey_menu_confirm 29\nkey_menu_back 57\nkey_menu_abort 57\nkey_nextweapon 18\ncrispy_uncapped 1\n"
+
+[[tested_on]]
+board = "Raspberry Pi 4 Model B"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-11-23
+result = "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again."
+note = "PortMaster's doomengines.zip of 2026-04-28 (Crispy Doom 7.0)."

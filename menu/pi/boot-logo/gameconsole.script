@@ -1,0 +1,73 @@
+# Boot logo: the console's icon on black, its name under it, and three blocks under
+# that which light up in turn.
+#
+# The icon and the name sit exactly where the menu's intro draws them (launcher.gd:
+# ICON_Y and NAME_BASELINE), so the logo the intro ends on is the one the Pi started
+# with. Positions below are fractions of a 1080-line screen. art/make_art.py draws the
+# images, the name included (Plymouth can't draw text).
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+screen.w = Window.GetWidth();
+screen.h = Window.GetHeight();
+screen.x = Window.GetX();
+screen.y = Window.GetY();
+
+# One icon pixel is 9 screen pixels at 1080p. Pick the pre-scaled files that fit.
+if (screen.h >= 2160) {
+    scale = 18;
+    icon.image = Image("icon-18.png");
+    name.image = Image("name-18.png");
+} else if (screen.h >= 1440) {
+    scale = 12;
+    icon.image = Image("icon-12.png");
+    name.image = Image("name-12.png");
+} else if (screen.h >= 1080) {
+    scale = 9;
+    icon.image = Image("icon-9.png");
+    name.image = Image("name-9.png");
+} else {
+    scale = 6;
+    icon.image = Image("icon-6.png");
+    name.image = Image("name-6.png");
+}
+
+icon.sprite = Sprite(icon.image);
+icon.sprite.SetX(screen.x + Math.Int(screen.w / 2 - icon.image.GetWidth() / 2));
+icon.sprite.SetY(screen.y + Math.Int(screen.h * 420 / 1080 - icon.image.GetHeight() / 2));
+
+# The name's baseline is halfway down its image.
+name.sprite = Sprite(name.image);
+name.sprite.SetX(screen.x + Math.Int(screen.w / 2 - name.image.GetWidth() / 2));
+name.sprite.SetY(screen.y + Math.Int(screen.h * 684 / 1080 - name.image.GetHeight() / 2));
+
+block.size = Math.Int(scale * 8 / 3);
+block.on = Image("block-on.png").Scale(block.size, block.size);
+block.off = Image("block-off.png").Scale(block.size, block.size);
+block.left = screen.x + Math.Int(screen.w / 2 - block.size * 2.5);
+block.top = screen.y + Math.Int(screen.h * 800 / 1080 - block.size / 2);
+
+for (i = 0; i < 3; i++) {
+    blocks[i] = Sprite(block.off);
+    blocks[i].SetX(block.left + i * block.size * 2);
+    blocks[i].SetY(block.top);
+}
+
+tick = 0;
+lit = -1;
+
+# Called about 50 times a second.
+fun refresh() {
+    tick++;
+    now = Math.Int(tick / 15) % 3;
+    if (now != lit) {
+        lit = now;
+        for (i = 0; i < 3; i++) {
+            if (i == lit) blocks[i].SetImage(block.on);
+            else blocks[i].SetImage(block.off);
+        }
+    }
+}
+
+Plymouth.SetRefreshFunction(refresh);

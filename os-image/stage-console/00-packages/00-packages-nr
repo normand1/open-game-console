@@ -1,0 +1,50 @@
+# What the console needs beyond Raspberry Pi OS Lite, installed without the packages
+# each recommends. os-image/README.md ("Packages") has how this list was chosen, and
+# what wizardbox has that is left off.
+
+# The menu's screen: one full-screen program on the TV, set to 1080p (session.py).
+cage
+wlr-randr
+
+# Godot draws through these, and opens them itself rather than linking to them:
+# OpenGL ES for the menu, Vulkan (Mesa's V3DV driver) for the games, on Wayland.
+libegl1
+libgles2
+libgl1-mesa-dri
+libvulkan1
+mesa-vulkan-drivers
+libwayland-client0
+libwayland-cursor0
+libwayland-egl1
+libxkbcommon0
+
+# The boot logo (setup-pi.sh installs them itself if they are missing).
+plymouth
+plymouth-themes
+
+# Get Games' runtimes (store/pi/setup-runtimes.sh): x11 for games that draw with X11,
+# and the two libraries Box64 hands to the Pi's own when a game asks for them.
+xwayland
+libglu1-mesa
+libopenal1
+
+# X11 libraries a game may open through Xwayland. Games are tested on wizardbox, which
+# has these because GTK 3 came with its graphics tools; the image leaves GTK off, so
+# they are named here. Spelunky's ARM64 build will not start without libXfixes.
+libxfixes3
+libxcursor1
+libxi6
+libxinerama1
+libxcomposite1
+libxdamage1
+libxtst6
+libxkbcommon-x11-0
+
+# SDL2, which many native Linux games link, PortMaster's ARM64 ports among them (Sonic
+# Robo Blast 2, Crispy Doom, GZDoom, and GameMaker games through its gmloader). With it,
+# its mixer and net libraries, and FluidSynth for Crispy Doom's music.
+# third-party-games/README.md ("Three ready-to-run ports") has what was tried.
+libsdl2-2.0-0
+libsdl2-mixer-2.0-0
+libsdl2-net-2.0-0
+libfluidsynth3

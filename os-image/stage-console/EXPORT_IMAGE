@@ -1,0 +1,8 @@
+# pi-gen makes this stage into the image, and reads this file as it starts to.
+# The console's image is <date>-open-game-console.img, and build.sh --dev's is
+# <date>-open-game-console-dev.img. build.sh hands pi-gen CONSOLE_DEV.
+if [ "${CONSOLE_DEV:-0}" = 1 ]; then
+	IMG_SUFFIX="-dev"
+else
+	IMG_SUFFIX=""
+fi

@@ -1,0 +1,32 @@
+; Motion tracking test. Runs straight from this folder (godot --path app), no export step.
+config_version=5
+
+[application]
+
+config/name="Motion Tracking Test"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+; Draw a frame only when something has changed, and leave the rest of the time to the tracker.
+run/low_processor_mode=true
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.133, 0.137, 0.149, 1)
+
+[display]
+
+; Drawn at 960 x 540 and scaled up to the TV, as the console's games are.
+window/size/viewport_width=960
+window/size/viewport_height=540
+window/size/mode=3
+window/stretch/mode="viewport"
+window/stretch/aspect="keep"
+
+[rendering]
+
+; OpenGL, as the menu uses, not the Vulkan renderer the console's games use. The camera's
+; picture is a texture replaced thirty times a second: on the Pi's Vulkan driver that
+; took three quarters of a processor core and 1,900 buffers, on its OpenGL driver a
+; third of a core and 190. The hand tracker needs the cores.
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.133, 0.137, 0.149, 1)

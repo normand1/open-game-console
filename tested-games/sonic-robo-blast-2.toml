@@ -1,0 +1,59 @@
+# Sonic Robo Blast 2, PortMaster's ready-to-run port, as tested on the console. The
+# file's name is the game's id. How to add a game, or a test: README.md beside this file.
+
+title = "Sonic Robo Blast 2"
+author = "Sonic Team Junior"
+description = "A 3D platformer, a fan game of Sega's Sonic by Sonic Team Junior. PortMaster's ready-to-run build of version 2.2.9."
+controls = "Phone: D-pad runs, A jumps, B spins, X and Y turn the camera, Start menu"
+input = ["pad"]
+saves = ["~/.local/share/srb2"]
+
+[portmaster]
+port = "srb2"
+url = "https://github.com/PortsMaster/PortMaster-New/releases/download/2025-10-04_1030/srb2.zip"
+md5 = "f9d60fcf238b95796880d9deec3f3f2e"
+size = 190881717
+
+[run]
+program = "SRB2/lsdlsrb2"
+dir = "SRB2"
+# Its software renderer drawn at 960x540 and scaled up: at 1080p it made 12 frames a second.
+args = ["-home", "{home}/.local/share/srb2", "-software", "-width", "960", "-height", "540"]
+
+[run.env]
+LD_LIBRARY_PATH = "{dir}/libs"
+SDL_VIDEODRIVER = "wayland"
+
+# Run at each start: the phone gamepad's D-pad moves (it has no stick), and the camera
+# follows where Sonic runs.
+[[run.seed]]
+file = "~/.local/share/srb2/.srb2/autoexec.cfg"
+text = '''
+use_gamepad "1"
+directionchar "Movement"
+autobrake "On"
+setcontrol "forward" "UP ARROW" "HATUP"
+setcontrol "backward" "DOWN ARROW" "HATDOWN"
+setcontrol "strafeleft" "LEFT ARROW" "HATLEFT"
+setcontrol "straferight" "RIGHT ARROW" "HATRIGHT"
+setcontrol "turnleft" "a" "JOY3"
+setcontrol "turnright" "d" "JOY4"
+setcontrol "jump" "SPACE" "JOY1"
+setcontrol "spin" "LSHIFT" "JOY2"
+setcontrol "pause" "p" "JOY7"
+setcontrol "systemmenu" "JOY8"
+setcontrol "camtoggle" "v"
+setcontrol "camreset" "r"
+setcontrol "centerview" "END"
+setcontrol "talkkey" "t"
+setcontrol "scores" "TAB"
+setcontrol "screenshot" "F8"
+'''
+
+[[tested_on]]
+board = "Raspberry Pi 4 Model B"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-11-23
+result = "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it."
+note = "PortMaster's srb2.zip of 2025-10-04. A controller plugged into the console is player 1, before any phone."

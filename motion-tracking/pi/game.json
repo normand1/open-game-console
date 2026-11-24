@@ -1,0 +1,7 @@
+{
+  "title": "Motion Tracking Test",
+  "description": "The camera finds your hands and puts a box on each one. Hold a hand on STRINGS to stretch strings between your fingers and play them, or on EXIT to leave.",
+  "info": "Camera, no controller",
+  "input": ["hands"],
+  "command": "$GODOT --display-driver wayland --rendering-driver opengl3_es --path app"
+}

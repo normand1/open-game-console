@@ -1,0 +1,23 @@
+#!/bin/bash
+# The open game console as PortMaster's device_info.txt would describe it (see control.txt).
+export DEVICE_NAME="Open Game Console"
+export DEVICE_CPU="BCM2711"
+export DEVICE_ARCH="aarch64"
+export DEVICE_RAM="$(awk '/MemTotal/ { printf "%d", $2 / 1048576 + 0.5 }' /proc/meminfo 2>/dev/null)"
+export DEVICE_HAS_ARMHF="N"
+export DEVICE_HAS_AARCH64="Y"
+export DEVICE_HAS_X86="N"
+export DEVICE_HAS_X86_64="N"
+export CFW_NAME="OpenGameConsole"
+export CFW_VERSION="1"
+export ANALOG_STICKS="2"
+# The screen the menu set: 1080p, or 720p chosen in Menu, then Screen.
+_mode="$(wlr-randr 2>/dev/null | awk '/current/ { print $1; exit }')"
+case "$_mode" in
+  *x*) export DISPLAY_WIDTH="${_mode%x*}" DISPLAY_HEIGHT="${_mode#*x}" ;;
+  *) export DISPLAY_WIDTH=1920 DISPLAY_HEIGHT=1080 ;;
+esac
+unset _mode
+export DISPLAY_ORIENTATION=0
+export ASPECT_X=16
+export ASPECT_Y=9

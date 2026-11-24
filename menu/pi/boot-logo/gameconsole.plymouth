@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Game Console
+Description=The console's logo with three loading blocks, shown while the Pi starts
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/gameconsole
+ScriptFile=/usr/share/plymouth/themes/gameconsole/gameconsole.script

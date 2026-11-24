@@ -1,0 +1,11 @@
+{
+  "title": "Get Games",
+  "description": "Games from itch.io and from PortMaster. Choose them on a phone, and they join the menu.",
+  "info": "Phone, gamepad or keyboard",
+  "input": [
+    "phones",
+    "pad",
+    "keyboard"
+  ],
+  "command": "python3 backend/main.py"
+}

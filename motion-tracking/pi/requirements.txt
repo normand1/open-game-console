@@ -1,0 +1,4 @@
+# What the hand tracker needs, at the versions it was tested with on the Pi.
+ai-edge-litert==2.3.0
+numpy==2.5.5
+pillow==13.0.0

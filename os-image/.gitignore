@@ -1,0 +1,4 @@
+# build.sh fetches pi-gen at a pinned commit; it is not kept in this repo.
+pi-gen/
+# What a build leaves: the image, its package list and the logs.
+deploy/
