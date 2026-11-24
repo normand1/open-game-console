@@ -10,9 +10,10 @@
   When a game starts, the menu closes and the game answers at this same address with
   its own controller page. This page watches for that, and opens it.
 
-  While the menu needs something typed (a Wi-Fi password), it asks, and the page shows a
-  box for it over the keys. The box is not turned with the rest: it follows the way the
-  phone is held, so the phone's keyboard comes up the right way.
+  While the menu needs something typed (a Wi-Fi password, a search of the games list),
+  it asks, and the page shows a box for it over the keys. The box is not turned with the
+  rest: it follows the way the phone is held, so the phone's keyboard comes up the right
+  way. A search is sent letter by letter, so the TV's list follows the typing.
 -->
 <html lang="en">
 <head>
@@ -91,6 +92,9 @@ body { position: fixed; inset: 0; }
 #keys { display: grid; grid-template: calc(var(--u) * 132) calc(var(--u) * 74) / repeat(2, calc(var(--u) * 106)); gap: calc(var(--u) * 12); }
 #ok { grid-column: 1 / 3; background: var(--bezel); font: 400 calc(var(--u) * 64)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
 #ok.down { background: var(--bezel-down); }
+/* The games list's own keys, between the arrows and OK: favourite, apps only, search. */
+#tools { display: grid; grid-template: repeat(3, calc(var(--u) * 66)) / calc(var(--u) * 78); gap: calc(var(--u) * 12); }
+#tools .key { font-size: calc(var(--u) * 24); }
 
 /* Over everything while there is no menu to press: finding it, or a game starting. */
 #veil { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -148,6 +152,11 @@ body { position: fixed; inset: 0; }
       <div class="hub"></div>
       <button class="key" id="right" data-b="right" data-repeat="1" aria-label="Right"><svg><use href="#arrow"/></svg></button>
       <button class="key" id="down" data-b="down" data-repeat="1" aria-label="Down"><svg><use href="#arrow"/></svg></button>
+    </div>
+    <div id="tools">
+      <button class="key" id="fav" data-b="fav" aria-label="Favourite">Fav</button>
+      <button class="key" id="apps" data-b="apps" aria-label="Apps only">Apps</button>
+      <button class="key" id="find" data-b="search" aria-label="Search">Find</button>
     </div>
     <div id="keys">
       <button class="key" id="ok" data-b="accept">OK</button>
@@ -331,9 +340,12 @@ function take(m) {
 // to the menu dropped keeps what was in it.
 let askedFor = '';
 let sent = null;   // {head, text}: this phone's last answer, while it may come back wrong
+let live = false;  // each change to the box is sent as it is made (a search)
 function ask(m) {
   const box = $('askbox');
+  live = !!m.live;
   if (m.again && sent && sent.head === m.head) box.value = sent.text;
+  else if (live && m.head !== askedFor) box.value = typeof m.text === 'string' ? m.text : '';
   else if (m.head !== askedFor) box.value = '';
   sent = null;
   askedFor = m.head || '';
@@ -341,6 +353,7 @@ function ask(m) {
   $('askline').textContent = m.line || '';
   $('askyes').textContent = m.button || 'Join';
   box.inputMode = m.digits ? 'numeric' : 'text';
+  box.enterKeyHint = live ? 'search' : 'go';
   $('askyes').disabled = false;
   $('ask').classList.add('on');
   letGo();
@@ -357,12 +370,13 @@ function unask(done) {
 $('ask').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('askbox').value;
-  if (!text || !linked) return;
+  if ((!text && !live) || !linked) return;
   $('askyes').disabled = true;
   sent = {head: askedFor, text};
   send({t: 'answer', text});
 });
 $('askno').addEventListener('click', () => send({t: 'answer', cancel: true}));
+$('askbox').addEventListener('input', () => { if (live) send({t: 'typing', text: $('askbox').value}); });
 
 // --- The keys ---------------------------------------------------------------
 let held = null, again = 0;

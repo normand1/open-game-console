@@ -3,17 +3,20 @@ extends RefCounted
 ##
 ## The menu serves a small page (remote/index.html) on port 8080, the port every game
 ## on the console uses for its own phone controller. A phone that opens the page gets
-## arrows, OK, Back and Menu. Each press arrives here, and launcher.gd treats it as it
-## treats a key. The page carries no rules: it shows the words it is sent.
+## arrows, OK, Back and Menu, and three keys for the games list: Fav, Apps and Find. Each
+## press arrives here, and launcher.gd treats it as it treats a key. The page carries no
+## rules: it shows the words it is sent.
 ##
 ## While the menu needs something typed (a Wi-Fi password), the page also shows a box
-## for it (ask), and the first phone to answer answers for all.
+## for it (ask), and the first phone to answer answers for all. A search of the games
+## list is typed in that box too, and each letter is sent as it is typed (typed).
 ##
 ## The menu quits before a game starts, so the port is free for the game. The phones
 ## are told a game is starting. Their page then waits for the game's own page to
 ## answer at the same address, and opens it.
 
-## A phone pressed "left", "right", "up", "down", "accept", "back" or "menu".
+## A phone pressed "left", "right", "up", "down", "accept", "back" or "menu", or one of
+## the games list's own: "fav", "apps" or "search".
 signal pressed(what: String, pad: int)
 ## A phone let go of a button it pressed.
 signal released(what: String)
@@ -21,11 +24,13 @@ signal released(what: String)
 signal changed
 ## A phone answered what ask() asked: the text typed, or that it cancelled.
 signal answered(text: String, cancelled: bool)
+## What is in the box now, from a phone asked with `live`: sent with each change.
+signal typed(text: String, pad: int)
 
 const PadServer := preload("res://pad_server.gd")
 
 const PORT := 8080
-const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu"]
+const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search"]
 const LONGEST_ANSWER := 63  # a Wi-Fi password's longest
 ## Network interfaces that are not a home network: loopback, tunnels, containers.
 const SKIP := [
@@ -161,13 +166,19 @@ func show(head: String, line: String) -> void:
 ## Asks every phone to type something, with a heading and a line over the box. Phones
 ## that join meanwhile are asked too. The answer comes as `answered`. `again` says the
 ## last answer was wrong: the phone that gave it puts it back in the box, to be mended.
-## `only` asks that one phone, and takes an answer from no other.
-func ask(head: String, line: String, again := false, only := -1, button := "", digits := false) -> void:
+## `only` asks that one phone, and takes an answer from no other. `live`, a string: the
+## box starts with it, the phone sends what is in the box with each change (typed), and
+## it may answer with nothing in it.
+func ask(head: String, line: String, again := false, only := -1, button := "", digits := false,
+		live: Variant = null) -> void:
 	var message := {"t": "ask", "head": head, "line": line, "again": again}
 	if not button.is_empty():
 		message.button = button  # in place of "Join"
 	if digits:
 		message.digits = true  # a phone shows its number keys
+	if live is String:
+		message.live = true
+		message.text = live
 	if message == _ask and only == _ask_pad:
 		return
 	_ask = message
@@ -375,8 +386,14 @@ func _on_message(pad: int, message: Dictionary) -> void:
 				answered.emit("", true)
 			else:
 				var text: Variant = message.get("text")
-				if text is String and not text.is_empty() and text.length() <= LONGEST_ANSWER:
+				if text is String and text.length() <= LONGEST_ANSWER \
+						and (not text.is_empty() or _ask.get("live", false)):
 					answered.emit(text, false)
+		"typing":
+			var text: Variant = message.get("text")
+			if _phones.has(pad) and _ask.get("live", false) and (_ask_pad < 0 or pad == _ask_pad) \
+					and text is String and text.length() <= LONGEST_ANSWER:
+				typed.emit(text, pad)
 		"ping":
 			_server.send(pad, {"t": "pong"})
 

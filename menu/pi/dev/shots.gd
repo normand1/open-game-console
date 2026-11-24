@@ -6,12 +6,21 @@ extends SceneTree
 ##       --windowed --resolution 1920x1080 -- --plan=wait:0.5,shot:/tmp/menu.png,key:right,wait:0.5,shot:/tmp/next.png
 ##
 ## Steps:  wait:SECONDS   shot:FILE.png   key:left|right|up|down|enter|esc|back
-##         type:TEXT (letters typed on a keyboard, as into the Wi-Fi password box)
+##         key:fav|apps|search (the games list's own: F, Tab and /)
+##         pad:a|b|x|y|start|select|dleft|dright|dup|ddown (a gamepad's button)
+##         type:TEXT (letters typed on a keyboard, as into the Wi-Fi password box or a search)
 ## Anything else after -- (such as --intro) goes to the menu as usual.
 
 const KEYS := {
 	"left": KEY_LEFT, "right": KEY_RIGHT, "up": KEY_UP, "down": KEY_DOWN,
 	"enter": KEY_ENTER, "esc": KEY_ESCAPE, "back": KEY_BACKSPACE,
+	"fav": KEY_F, "apps": KEY_TAB, "search": KEY_SLASH,
+}
+const BUTTONS := {
+	"a": JOY_BUTTON_A, "b": JOY_BUTTON_B, "x": JOY_BUTTON_X, "y": JOY_BUTTON_Y,
+	"start": JOY_BUTTON_START, "select": JOY_BUTTON_BACK,
+	"dleft": JOY_BUTTON_DPAD_LEFT, "dright": JOY_BUTTON_DPAD_RIGHT,
+	"dup": JOY_BUTTON_DPAD_UP, "ddown": JOY_BUTTON_DPAD_DOWN,
 }
 
 
@@ -45,6 +54,12 @@ func _run() -> void:
 				for down: bool in [true, false]:
 					var event := InputEventKey.new()
 					event.keycode = KEYS[value]
+					event.pressed = down
+					Input.parse_input_event(event)
+			"pad":
+				for down: bool in [true, false]:
+					var event := InputEventJoypadButton.new()
+					event.button_index = BUTTONS[value]
 					event.pressed = down
 					Input.parse_input_event(event)
 	quit()

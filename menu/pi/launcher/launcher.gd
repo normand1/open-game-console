@@ -14,11 +14,16 @@ const Camera := preload("res://camera.gd")
 const Colours := preload("res://theme.gd")
 const QrCode := preload("res://qr_code.gd")
 const Savers := preload("res://savers.gd")
+const Library := preload("res://library.gd")
+const Shelf := preload("res://shelf.gd")
+const Cartridges := preload("res://cartridges.gd")
 ## The console's game menu.
 ##
-## Shows one cover per folder in the games directory and lets the player pick one with a
-## keyboard, a gamepad, or a phone (remote.gd). It then quits, leaving the choice in the
-## file named by --next=PATH for session.py to carry out. With --intro it first plays the
+## Shows one cartridge per folder in the games directory, in a row (shelf.gd), and lets
+## the player pick one with a keyboard, a gamepad, or a phone (remote.gd). It then quits,
+## leaving the choice in the file named by --next=PATH for session.py to carry out. A
+## player can mark favourites, choose the cartridge a game is shown on, list only the
+## console's own apps, and search by name (library.gd keeps what is kept). With --intro it first plays the
 ## opening run (opening.gd), which ends on the console's logo, and then the logo
 ## animation.
 ##
@@ -30,7 +35,8 @@ const Savers := preload("res://savers.gd")
 ##
 ## Everything sits on a 640 x 360 grid of 3-pixel squares (1920 x 1080) and is drawn with
 ## rectangles, textures and text only: the Pi's graphics driver is slow at circles and
-## polygons.
+## polygons. The one thing in 3D is the games list's row of cartridges, drawn under the
+## words, and only while that list shows.
 
 const U := 3.0
 const GRID := Vector2(640, 360)
@@ -55,24 +61,19 @@ const CASE_BONE := Color("f5efe2")
 const BIG := 123  # Jersey 25
 const SMALL := 56  # Jersey 10
 
-const BAND_TOP := 60.0
-# Past GRID_PAST games, the band holds a grid of small covers in place of the row.
-const GRID_PAST := 10
-const GRID_COLUMNS := 9
-const GRID_ROWS := 2  # rows on the screen at once; more scroll
-const GRID_TILE := 50.0
-const GRID_GAP := 8.0
-const GRID_TOP := 66.0
-const BAND_HEIGHT := 120.0
-const COVER_Y := 120.0
-const COVER_BIG := 140.0
-const COVER_SMALL := 80.0
-const TITLE_BASELINE := 233.0
-const TEXT_BASELINE := 256.0
+# The games list: the shelf of cartridges (shelf.gd) has the screen from its top to the
+# front edge of its floor, at about 253, and the chosen game's words are under that.
+const TITLE_BASELINE := 282.0
+const TEXT_BASELINE := 300.0
 const TEXT_LINE := 20.0
-const TEXT_WIDTH := 440.0
-const INFO_BASELINE := 302.0
+const TEXT_WIDTH := 590.0
+const INFO_BASELINE := 318.0
 const FOOT_BASELINE := 342.0
+# The list's own buttons, one under another in the top left corner.
+const TOOLS_BASELINE := 24.0
+const TOOLS_LINE := 19.0
+# What a gamepad types a search with, a letter at a time.
+const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 "
 
 # The controller guide: a heading, a taller band with a picture and the steps beside
 # it, and under the band what has been seen of phones and controllers so far.
@@ -205,9 +206,9 @@ const DOWN := 2
 # What the player is holding, which decides the names the hints give the buttons.
 enum { KEYS, PAD, PHONE }
 const BUTTON_NAMES := {
-	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc"},
-	PAD: {"accept": "A", "back": "B", "menu": "Start"},
-	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu"},
+	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "clear": "Bksp"},
+	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "clear": "B"},
+	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "clear": "Back"},
 }
 
 ## The system menu's rows, in order: what each says, what choosing it does, and when it
@@ -278,11 +279,22 @@ const ORDER_FILE := "console-menu-order"
 var _version := ""  # the console software's, from ../VERSION
 var _games: Array[Dictionary] = []
 var _games_dir := ""
-var _selected := 0
-var _scroll := 0.0
-var _grid_top := 0  # the first row of the grid on the screen
-var _grid_scroll := 0.0  # where the grid is drawn from, easing to _grid_top
+var _selected := 0  # the chosen game, as its place in _games
+var _shown: Array[int] = []  # the games on the shelf now, as places in _games: all, or those a filter leaves
+var _played := {}  # when each game was last started, by id (session.py's played.json)
+var _library: RefCounted  # favourites, each game's cartridge, the Apps filter and the search (library.gd)
+var _shelf: Node3D  # the row of cartridges (shelf.gd)
+var _shelf_seen := false  # the cartridges have dropped in once
+var _margin_set := -1  # the TV's margin the shelf was last told
+var _searching := false  # a search is being typed
+var _search_pad := -1  # the phone typing it in its box, or -1 (a keyboard, a gamepad)
+var _search_from := ""  # the game that was chosen as it opened, chosen again if it is stopped
+var _letter := 0  # the letter of LETTERS a gamepad is on
+var _star_art: ImageTexture  # the favourite's star, small
 var _covers_left: Array[Dictionary] = []  # games whose covers are still to be loaded
+var _cover_job := -1  # the cover being loaded on another thread, or -1
+var _cover_game := {}  # the game it is for
+var _cover_made := {}  # what that thread makes of it (_make_cover)
 var _idle := 0.0  # seconds since the last press
 var _rest_after := 300.0  # CONSOLE_IDLE, in seconds
 var _resting := false  # the menu has gone dark, to spare the TV
@@ -324,8 +336,9 @@ var _bluetooth: RefCounted  # the Bluetooth screen (bluetooth.gd), while it show
 var _theme: RefCounted  # the Theme screen (theme.gd), while it shows
 var _colours := {}  # the theme's ten colours drawn with now (theme.gd's resolve())
 var _card: Control  # the Theme screen's copy of the games list, cut to its frame
-var _card_backdrop: ImageTexture  # its background, in the theme on show
-var _card_made := ""  # what that was made for
+var _card_view: SubViewport  # the shelf in that copy: a second one, standing still
+var _card_shelf: Node3D
+var _card_made := ""  # the colours that one was last made in
 var _screen := {}  # screen.json: {"mode", "margin", "saver", "trying", "was"} (session.py)
 var _screen_open := false  # the Screen screen is showing
 var _screen_row := 0  # 0 the size, 1 the margin, 2 the screen saver
@@ -373,7 +386,6 @@ var _ready_at := 0.0
 var _big: FontFile
 var _small: FontFile
 var _icon: Texture2D
-var _backdrop: TextureRect
 var _canvas: Control
 
 
@@ -433,26 +445,20 @@ func _ready() -> void:
 		_hotspot_after = maxf(float(OS.get_environment("CONSOLE_HOTSPOT_AFTER")), 1.0)
 	_load_pad_layouts()
 	_look_for_inputs()
+	_library = Library.new()
 	_load_games()
 	for i in _games.size():
 		if _games[i].id == select:
 			_selected = i
-	_scroll = _selected
-	_follow_in_grid()
-	_grid_scroll = _grid_top
-	# The chosen game's cover now, for its backdrop; the rest a few at a time after
-	# (_load_some_covers), so thirty games open as soon as five.
-	if not _games.is_empty():
-		_load_cover(_games[_selected])
 
-	# The selected game's cover, blown up into big squares in the field's own colours.
-	_backdrop = TextureRect.new()
-	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_backdrop.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_backdrop.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_backdrop.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_backdrop)
+	# The row of cartridges, in 3D under everything drawn here. It shows only while the
+	# games list does (_process), and nothing is drawn in 3D the rest of the time.
+	_shelf = Shelf.new()
+	_shelf.visible = false
+	add_child(_shelf)
+	get_viewport().disable_3d = true
+	_shelf.set_colours(_colours)
+	_stock_shelf()
 
 	if _intro >= 0.0 and Opening.available():
 		_opening = Opening.new()
@@ -498,6 +504,8 @@ func _ready() -> void:
 		func() -> void:
 			if _code_pad >= 0 and not _remote.connected(_code_pad):
 				_end_code()
+			if _search_pad >= 0 and not _remote.connected(_search_pad):
+				_search_answer("", false)  # the phone typing has gone: what it found stays
 			_use(_plugged_in())
 			if _wifi != null:
 				_wifi.hint_region(_remote.region())
@@ -506,10 +514,21 @@ func _ready() -> void:
 			_canvas.queue_redraw()
 	)
 	_remote.released.connect(func(what: String) -> void: _release(what))
+	_remote.typed.connect(
+		func(text: String, pad: int) -> void:
+			if pad == _search_pad and _searching:
+				_use(PHONE)
+				_idle = 0.0
+				_search_for(text)
+				_tell_phones()
+				_canvas.queue_redraw()
+	)
 	_remote.answered.connect(
 		func(text: String, cancelled: bool) -> void:
 			if _code_pad >= 0:
 				_code_answer(text, cancelled)
+			elif _search_pad >= 0:
+				_search_answer(text, cancelled)
 			elif _wifi != null:
 				_use(PHONE)
 				_wifi.answer(text, cancelled)
@@ -524,7 +543,6 @@ func _ready() -> void:
 			_canvas.queue_redraw()
 	)
 	RenderingServer.set_default_clear_color(FIELD)
-	_show_backdrop()
 	if guide_wanted:
 		_open_guide(true)
 	elif wifi_wanted:
@@ -533,8 +551,6 @@ func _ready() -> void:
 		_open_about()
 	elif theme_wanted:
 		_open_theme()
-	if _update != null:
-		_backdrop.visible = false
 	_power_check = About.new(false)
 	if (_blips or sound_wanted) and _sound == null:
 		_sound = IntroSound.new()
@@ -542,7 +558,6 @@ func _ready() -> void:
 	if sound_wanted:
 		_sound_open = true
 		_sound_row = 2
-		_backdrop.visible = false
 		_sound.play.call_deferred("menu", -6.0)  # the test sound, on the output just chosen
 	_usb_disks = _usb_disks_now()
 	# A stick already in when the menu opens is only looked at for the system menu's row;
@@ -595,7 +610,9 @@ func _load_games() -> void:
 			continue
 		var game := {
 			"id": folder, "dir": dir, "title": folder, "description": "", "info": "",
-			"command": "", "problem": "", "cover": null, "backdrop": null,
+			"command": "", "problem": "", "cover": null,
+			# One of the console's own apps (the Apps button lists only these).
+			"app": folder == STORE_ID,
 			# How it is played, as its game.json says. null when it does not say.
 			"input": null,
 			"keys": null,  # the phone gamepad's buttons as keys, for a keyboard game
@@ -607,6 +624,7 @@ func _load_games() -> void:
 			game.description = str(data.get("description", ""))
 			game.info = str(data.get("info", ""))
 			game.command = str(data.get("command", ""))
+			game.app = game.app or data.get("app") == true
 			if data.get("keys") is Dictionary:
 				game.keys = data["keys"]
 			cover = str(data.get("cover", cover))
@@ -624,24 +642,27 @@ func _load_games() -> void:
 			game.cover_path = dir.path_join(cover)
 		_games.append(game)
 
-	# The game played last first, then the games never played in title order, then
-	# Get Games. session.py notes each start in played.json.
-	var played := _read_played()
-	_games.sort_custom(
-		func(a: Dictionary, b: Dictionary) -> bool:
-			if (a.id == STORE_ID) != (b.id == STORE_ID):
-				return b.id == STORE_ID
-			var a_at := float(played.get(a.id, 0.0))
-			var b_at := float(played.get(b.id, 0.0))
-			if a_at != b_at:
-				return a_at > b_at
-			return str(a.title).naturalnocasecmp_to(str(b.title)) < 0
-	)
-	_write_order()
+	# session.py notes each start in played.json.
+	_played = _read_played()
+	_sort_games()
+	_selected = 0
 	for game in _games:
 		if game.has("cover_path"):
 			_covers_left.append(game)
+		else:
+			game.cover = _blank_cover(game)
 
+
+## Favourites first, then the game played last, then the games never played in title
+## order, then Get Games (library.gd's rule). The chosen game stays chosen.
+func _sort_games() -> void:
+	var chosen: String = _games[_selected].id if _selected < _games.size() else ""
+	_games.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return _library.before(a, b, _played, STORE_ID))
+	for i in _games.size():
+		if _games[i].id == chosen:
+			_selected = i
+	_write_order()
 
 ## When each game was last started, by id, from the file session.py keeps beside the
 ## guide's. Empty if there is none.
@@ -667,81 +688,163 @@ func _write_order() -> void:
 	DirAccess.rename_absolute(path + ".part", path)
 
 
-## Loads a game's cover, at the size it is drawn: a big square in the row, a small one
-## in the grid, so thirty covers do not take thirty big pictures of graphics memory.
+## The shelf as the menu opens: a cartridge for every game, the games listed now in
+## their places. The chosen game's cover is loaded at once and the rest behind the menu
+## (_load_some_covers), so thirty games open as soon as five.
+func _stock_shelf() -> void:
+	_shown = _library.shown(_games)
+	if not _shown.is_empty() and not _selected in _shown:
+		_selected = _shown[0]
+	if not _games.is_empty():
+		_load_cover(_games[_selected])
+	_fill(_shelf)
+
+
+## Gives a shelf every game, the covers loaded so far, and the games listed now, all
+## in their places at once.
+func _fill(shelf: Node3D) -> void:
+	var stock := []
+	for game in _games:
+		stock.append({"id": game.id, "design": _library.design_of(game.id),
+			"favourite": _library.is_favourite(game.id), "dim": not _needs(game).is_empty()})
+	shelf.set_games(stock)
+	for game in _games:
+		if game.cover != null:
+			shelf.set_cover(game.id, game.cover, game.get("shades", PackedFloat32Array()))
+	shelf.set_order(_shown_ids(), "" if _shown.is_empty() else str(_games[_selected].id))
+	shelf.settle()
+
+
+func _shown_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for place in _shown:
+		ids.append(_games[place].id)
+	return ids
+
+
+## Puts on the shelf the games that are listed now: all of them, or those the Apps
+## button and the search leave (library.gd). The chosen game stays chosen if it is
+## still listed, else the first that is.
+func _restock() -> void:
+	_shown = _library.shown(_games)
+	if not _shown.is_empty() and not _selected in _shown:
+		_selected = _shown[0]
+	_shelf.set_order(_shown_ids(), "" if _shown.is_empty() else str(_games[_selected].id))
+
+
+## How big a cover is kept, in pixels a side: about what the chosen cartridge's label
+## covers of a 1080p screen, and less with many games, so a hundred covers do not take
+## a hundred big pictures of graphics memory.
+func _cover_side() -> int:
+	if _games.size() <= 16:
+		return 448
+	return 352 if _games.size() <= 40 else 256
+
+
+## Loads a game's cover now: the chosen game's, as the menu opens.
 func _load_cover(game: Dictionary) -> void:
-	_covers_left.erase(game)
-	if not game.has("cover_path") or game.cover != null:
+	if not game in _covers_left:
 		return
-	_add_cover(game, game.cover_path)
-	if _backdrop != null and is_same(_games[_selected], game):
-		_show_backdrop()
+	_covers_left.erase(game)
+	_take_cover(game, _make_cover(game.cover_path, _cover_side()))
 
 
-## Loads covers until a few milliseconds are spent: the chosen game's first, then those
-## on the screen, then the rest.
+## Loads the other covers one at a time on another thread, the nearest to the chosen
+## game first. Reading and shrinking a picture takes this Pi tens of milliseconds, which
+## the row would show as a stutter: only handing it to the graphics card is done here.
 func _load_some_covers() -> void:
-	var until := Time.get_ticks_msec() + 12
-	while not _covers_left.is_empty() and Time.get_ticks_msec() < until:
-		var next: Dictionary = _covers_left[0]
-		var best := INF
-		for game in _covers_left:
-			var away := absf(_games.find(game) - _selected)
-			if away < best:
-				best = away
-				next = game
-		_load_cover(next)
-		_canvas.queue_redraw()
+	if _cover_job >= 0:
+		if not WorkerThreadPool.is_task_completed(_cover_job):
+			return
+		WorkerThreadPool.wait_for_task_completion(_cover_job)
+		_cover_job = -1
+		_take_cover(_cover_game, _cover_made)
 		if _covers_left.is_empty():
 			print("[menu] %d covers loaded by %.1f s" % [_games.size(), Time.get_ticks_msec() / 1000.0])
+	if _covers_left.is_empty():
+		return
+	var next: Dictionary = _covers_left[0]
+	var best := INF
+	for game in _covers_left:
+		var away := absf(_games.find(game) - _selected)
+		if away < best:
+			best = away
+			next = game
+	_covers_left.erase(next)
+	_cover_game = next
+	_cover_made = {}
+	var made := _cover_made
+	var path: String = next.cover_path
+	var side := _cover_side()
+	_cover_job = WorkerThreadPool.add_task(func() -> void: made.merge(_make_cover(path, side)))
 
 
-func _add_cover(game: Dictionary, path: String) -> void:
+## A cover, cut to its middle square and shrunk to `side`, and how bright it is in 64 x
+## 36 places (the shelf tints the squares behind the row by it). Empty if the file is
+## no picture. It touches nothing of the menu's, so it can run on another thread.
+static func _make_cover(path: String, side: int) -> Dictionary:
 	var image := Image.load_from_file(path)
 	if image == null or image.is_empty():
-		return
+		return {}
 	image.convert(Image.FORMAT_RGBA8)
-	var side := mini(image.get_width(), image.get_height())
+	var least := mini(image.get_width(), image.get_height())
 	image = image.get_region(Rect2i(
-		(image.get_width() - side) / 2, (image.get_height() - side) / 2, side, side))
-	var big := int((GRID_TILE if _in_grid() else COVER_BIG) * U)
-	image.resize(big, big, Image.INTERPOLATE_LANCZOS)
-
-	# Backdrop: the middle 16:9 strip, shrunk to 64 x 36, its brightness kept for
-	# recolouring in the theme's background (_tinted).
-	var strip := image.get_region(Rect2i(0, big * 7 / 32, big, big * 9 / 16))
+		(image.get_width() - least) / 2, (image.get_height() - least) / 2, least, least))
+	image.resize(side, side, Image.INTERPOLATE_LANCZOS)
+	# The middle 16:9 strip, as the screen is shaped.
+	var strip := image.get_region(Rect2i(0, side * 7 / 32, side, side * 9 / 16))
 	strip.resize(64, 36, Image.INTERPOLATE_LANCZOS)
 	var shades := PackedFloat32Array()
 	shades.resize(64 * 36)
 	for y in 36:
 		for x in 64:
 			shades[y * 64 + x] = strip.get_pixel(x, y).get_luminance()
-	game.shades = shades
-	game.backdrop = _tinted(shades, FIELD_DARK, FIELD_LIGHT)
-	game.tinted = [FIELD_DARK, FIELD_LIGHT]
-
 	image.generate_mipmaps()
-	game.cover = ImageTexture.create_from_image(image)
+	return {"image": image, "shades": shades}
 
 
-## A backdrop from a cover's brightness: from `dark` where the cover is black to
-## `light` where it is white.
-static func _tinted(shades: PackedFloat32Array, dark: Color, light: Color) -> ImageTexture:
-	var image := Image.create(64, 36, false, Image.FORMAT_RGBA8)
-	for i in shades.size():
-		image.set_pixel(i % 64, i / 64, dark.lerp(light, shades[i]))
+## Gives a game the cover made for it, or a plain label if its file was no picture.
+func _take_cover(game: Dictionary, made: Dictionary) -> void:
+	if made.is_empty():
+		game.erase("cover_path")
+		game.cover = _blank_cover(game)
+	else:
+		game.cover = ImageTexture.create_from_image(made.image)
+		game.shades = made.shades
+	var shades: PackedFloat32Array = game.get("shades", PackedFloat32Array())
+	if _shelf != null:
+		_shelf.set_cover(game.id, game.cover, shades)
+	if _card_shelf != null:  # the Theme screen's copy is drawn again with it
+		_card_shelf.set_cover(game.id, game.cover, shades)
+		_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_card.queue_redraw()
+
+
+## The label of a game with no cover: its initial, big, on the accent. The letter is
+## taken from the font's own sheet of letters, each of its squares made four.
+func _blank_cover(game: Dictionary) -> ImageTexture:
+	const SIDE := 256
+	var image := Image.create(SIDE, SIDE, false, Image.FORMAT_RGBA8)
+	image.fill(BEZEL)
+	var letter := str(game.title).left(1).to_upper()
+	var server := TextServerManager.get_primary_interface()
+	var rids := _big.get_rids()
+	if not letter.is_empty() and not rids.is_empty():
+		var size := Vector2i(BIG, 0)
+		var glyph := server.font_get_glyph_index(rids[0], BIG, letter.unicode_at(0), 0)
+		server.font_render_glyph(rids[0], size, glyph)
+		var page := server.font_get_glyph_texture_idx(rids[0], size, glyph)
+		var area := Rect2i(server.font_get_glyph_uv_rect(rids[0], size, glyph))
+		if page >= 0 and area.has_area() and area.size.x * 2 <= SIDE and area.size.y * 2 <= SIDE:
+			var cut := server.font_get_texture_image(rids[0], size, page).get_region(area)
+			cut.convert(Image.FORMAT_RGBA8)
+			cut.resize(cut.get_width() * 2, cut.get_height() * 2, Image.INTERPOLATE_NEAREST)
+			var ink := Image.create(cut.get_width(), cut.get_height(), false, Image.FORMAT_RGBA8)
+			ink.fill(SHELL)
+			image.blit_rect_mask(ink, cut, Rect2i(Vector2i.ZERO, cut.get_size()),
+				(Vector2i(SIDE, SIDE) - cut.get_size()) / 2)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
-
-
-func _show_backdrop() -> void:
-	if _games.is_empty():
-		_backdrop.texture = null
-		return
-	var game := _games[_selected]
-	if game.get("shades") != null and game.tinted != [FIELD_DARK, FIELD_LIGHT]:  # the theme changed
-		game.backdrop = _tinted(game.shades, FIELD_DARK, FIELD_LIGHT)
-		game.tinted = [FIELD_DARK, FIELD_LIGHT]
-	_backdrop.texture = game.backdrop
 
 
 ## Words the hints for a keyboard, a gamepad or a phone.
@@ -814,15 +917,23 @@ func _tell_phones() -> void:
 		_remote.show("Menu", _row_words(_menu_rows[_menu_row]))
 	elif _games.is_empty():
 		_remote.show("No games yet", "")
+	elif _searching:
+		_remote.show("Search: " + _library.query, _found_words())
+	elif _shown.is_empty():
+		var words := _none_words()
+		_remote.show(words[0], words[1])
 	elif not _games[_selected].problem.is_empty():
 		_remote.show(_games[_selected].title, "This game cannot start.")
 	elif not _needs(_games[_selected]).is_empty():
 		_remote.show(_games[_selected].title, _needs(_games[_selected]) + ". OK starts it anyway.")
 	elif not _notice.is_empty():  # what the TV says across its top, the phones say too
 		_remote.show(_games[_selected].title, _notice)
-	else:
-		_remote.show(_games[_selected].title,
-			"OK plays it." if _games.size() < 2 else "OK plays it. The arrows choose another.")
+	elif _library.narrowed():
+		_remote.show(_games[_selected].title, _found_words() + " Back lists every game.")
+	else:  # what a phone's own keys have set, as it cannot be read off them
+		var id: String = _games[_selected].id
+		_remote.show(_games[_selected].title, "%sCartridge: %s. OK plays it." % [
+			"Favourite. " if _library.is_favourite(id) else "", Cartridges.NAMES[_library.design_of(id)]])
 
 
 ## Every letter of both sizes, rendered before a screen of words asks for them all in
@@ -838,31 +949,26 @@ func _open_guide(first_run: bool) -> void:
 	_warm_letters()
 	_guide = Guide.new(_remote)
 	_guide.first_run = first_run
-	_backdrop.visible = false
 
 
 func _close_guide() -> void:
 	Guide.mark_seen()
 	_guide = null
-	_backdrop.visible = true
 
 
 func _open_wifi() -> void:
 	_warm_letters()
 	_wifi = Wifi.new(_remote.region())
-	_backdrop.visible = false
 
 
 func _open_about() -> void:
 	_warm_letters()
 	_about = About.new()
-	_backdrop.visible = false
 
 
 func _close_wifi() -> void:
 	_wifi = null
 	_remote.unask()
-	_backdrop.visible = true
 
 
 ## After the Wi-Fi screen changed: the phones' box for a password, their words, the TV.
@@ -919,6 +1025,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _wifi != null and _wifi.typing() and event is InputEventKey and event.pressed:
 		_type(event)
 		return
+	if _searching and _search_pad < 0 and event is InputEventKey and event.pressed and not _resting:
+		_search_key(event)
+		return
 	var press := ""
 	if event is InputEventKey and event.pressed:
 		match event.keycode:
@@ -936,6 +1045,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "" if event.echo else "menu"
 			KEY_BACKSPACE:
 				press = "" if event.echo else "back"
+			KEY_F:
+				press = "" if event.echo else "fav"
+			KEY_TAB:
+				press = "" if event.echo else "apps"
+			KEY_SLASH:
+				press = "" if event.echo else "search"
 		if not press.is_empty():
 			_use(KEYS)
 	elif event is InputEventKey and not event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
@@ -969,6 +1084,12 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "back"
 			JOY_BUTTON_START:
 				press = "menu"
+			JOY_BUTTON_Y:
+				press = "fav"
+			JOY_BUTTON_X:
+				press = "apps"
+			JOY_BUTTON_BACK:
+				press = "search"
 	if not press.is_empty():
 		_press(press)
 
@@ -1022,7 +1143,6 @@ func _press(what: String) -> void:
 				_licence_top += page
 			"back", "menu":
 				_licences = PackedStringArray()
-				_backdrop.visible = true
 		_licence_top = clampi(_licence_top, 0, maxi(_licences.size() - LICENCE_SHOWN, 0))
 	elif _guide != null:
 		var unknown := _unknown_pad()
@@ -1037,31 +1157,25 @@ func _press(what: String) -> void:
 	elif _about != null:
 		if what in ["accept", "back", "menu"]:
 			_about = null
-			_backdrop.visible = true
 	elif _update != null:
 		if _update.press(what):
 			_update = null
-			_backdrop.visible = true
 	elif _camera != null:
 		if _camera.press(what):
 			_camera = null
-			_backdrop.visible = true
 	elif _theme != null:
 		var closing: bool = _theme.press(what)
 		if _theme.changed:
 			_theme.changed = false
 			_set_colours(_theme.applied())
 		if closing:
-			_theme = null
-			_card.visible = false
-			_backdrop.visible = true
+			_close_theme()
 	elif _usb != null:
 		# Installing or removing changes the console: a phone shows the TV's code first.
 		if _usb.changes(what) and _press_pad >= 0 and not _remote.trusted(_press_pad):
 			_ask_code(_press_pad, {"name": "USB stick", "action": "usb"})
 		elif _usb.press(what):
 			_usb = null
-			_backdrop.visible = true
 	elif _reset_step > 0:
 		_reset_press(what)
 	elif _screen_open:
@@ -1076,6 +1190,8 @@ func _press(what: String) -> void:
 				_choose_row(_menu_rows[_menu_row])
 			"back", "menu":
 				_menu_open = false
+	elif _searching:
+		_search_press(what)
 	else:
 		match what:
 			"left":
@@ -1083,11 +1199,21 @@ func _press(what: String) -> void:
 			"right":
 				_step(1)
 			"up":
-				_step_row(-1)
+				_change_design(-1)
 			"down":
-				_step_row(1)
+				_change_design(1)
+			"fav":
+				_toggle_favourite()
+			"apps":
+				_library.apps_only = not _library.apps_only
+				_notice = ""
+				_restock()
+			"search":
+				_open_search()
+			"back":
+				_list_all()
 			"accept":
-				if not _games.is_empty() and _games[_selected].problem.is_empty():
+				if not _shown.is_empty() and _games[_selected].problem.is_empty():
 					var game := _games[_selected]
 					_leave({
 						"action": "game", "id": game.id, "title": game.title,
@@ -1190,7 +1316,6 @@ func _reset_press(what: String) -> void:
 		"back", "menu":
 			_reset_step = 0
 			_held_since = -1.0
-			_backdrop.visible = true
 
 
 ## A button let go: on the Factory reset screen, OK let go too soon starts the hold over.
@@ -1261,7 +1386,6 @@ func _screen_press(what: String) -> void:
 
 func _close_screen() -> void:
 	_screen_open = false
-	_backdrop.visible = true
 	_write_screen()
 
 
@@ -1321,7 +1445,6 @@ func _rest(asked := false) -> void:
 	else:
 		_saver = Savers.new(_screen.saver, _small, SMALL)
 		OS.low_processor_usage_mode_sleep_usec = SAVER_SLEEP
-	_backdrop.visible = false
 	RenderingServer.set_default_clear_color(Color.BLACK)
 	if asked:
 		print("[menu] showing the screen saver: %s" % _screen.saver)
@@ -1335,7 +1458,6 @@ func _wake() -> void:
 	_resting = false
 	_saver = null
 	OS.low_processor_usage_mode_sleep_usec = _awake_sleep
-	_backdrop.visible = _guide == null and _wifi == null and not _screen_open
 	RenderingServer.set_default_clear_color(FIELD)
 	_tell_phones()
 	_canvas.queue_redraw()
@@ -1436,19 +1558,16 @@ func _choose_row(row: Dictionary) -> void:
 			_menu_open = false
 			_warm_letters()
 			_update = Update.new()
-			_backdrop.visible = false
 		"camera":
 			_menu_open = false
 			if _camera == null:
 				_warm_letters()
 				_camera = Camera.new()
-				_backdrop.visible = false
 		"usb":
 			_menu_open = false
 			if _usb == null:
 				_warm_letters()
 				_usb = Usb.new()
-				_backdrop.visible = false
 		"trust":
 			_menu_open = false
 			_notice = "This phone is trusted." if _press_pad >= 0 \
@@ -1461,12 +1580,10 @@ func _choose_row(row: Dictionary) -> void:
 			if _bluetooth == null:
 				_warm_letters()
 				_bluetooth = Bluetooth.new()
-				_backdrop.visible = false
 		"sound":
 			_menu_open = false
 			_sound_open = true
 			_sound_row = 0
-			_backdrop.visible = false
 		"theme":
 			_menu_open = false
 			_open_theme()
@@ -1474,13 +1591,11 @@ func _choose_row(row: Dictionary) -> void:
 			_menu_open = false
 			_reset_step = 1
 			_held_since = -1.0
-			_backdrop.visible = false
 		"screen":
 			_menu_open = false
 			_screen_open = true
 			_screen_row = 0
 			_screen_size = _screen.mode
-			_backdrop.visible = false
 		"ssh":
 			if _ssh_wait <= 0.0:
 				OS.create_process("sudo", ["-n", SSH_HELPER, "off" if _ssh == "on" else "on"])
@@ -1536,38 +1651,160 @@ static func ssh_state() -> String:
 
 
 func _step(by: int) -> void:
-	if _games.size() < 2:
+	if _shown.size() < 2:
 		return
-	_selected = wrapi(_selected + by, 0, _games.size())
+	var to := wrapi(_shown.find(_selected) + by, 0, _shown.size())
+	_selected = _shown[to]
 	_notice = ""
-	_follow_in_grid()
-	_show_backdrop()
+	_shelf.choose(to)
 
 
-## Up or down a row of the grid, to the same column, or to the last game when the row
-## below is shorter. Nothing in the row of covers.
-func _step_row(by: int) -> void:
-	if not _in_grid():
+## The chosen game goes onto the next kind of cartridge (or the one before), and is
+## kept on it (library.gd).
+func _change_design(by: int) -> void:
+	if _shown.is_empty():
 		return
-	var to := _selected + by * GRID_COLUMNS
-	if to >= _games.size() and _selected / GRID_COLUMNS < (_games.size() - 1) / GRID_COLUMNS:
-		to = _games.size() - 1
-	if to < 0 or to >= _games.size():
+	var id: String = _games[_selected].id
+	_shelf.set_design(id, _library.step_design(id, by))
+
+
+## Marks the chosen game as a favourite, or takes the mark off. It moves to its new
+## place in the list, and stays chosen.
+func _toggle_favourite() -> void:
+	if _shown.is_empty():
 		return
-	_step(to - _selected)
+	var id: String = _games[_selected].id
+	_shelf.set_favourite(id, _library.toggle_favourite(id))
+	_sort_games()
+	_restock()
 
 
-func _in_grid() -> bool:
-	return _games.size() > GRID_PAST
+## Back on the games list: every game is listed again.
+func _list_all() -> void:
+	if not _library.narrowed():
+		return
+	_library.query = ""
+	_library.apps_only = false
+	_restock()
 
 
-## Scrolls the grid to keep the chosen game's row on the screen.
-func _follow_in_grid() -> void:
-	var row := _selected / GRID_COLUMNS
-	if row < _grid_top:
-		_grid_top = row
-	elif row >= _grid_top + GRID_ROWS:
-		_grid_top = row - GRID_ROWS + 1
+## How many games a search or the Apps button leaves, in words.
+func _found_words() -> String:
+	var what := "app" if _library.apps_only else "game"
+	return "%d %s%s." % [_shown.size(), what, "" if _shown.size() == 1 else "s"]
+
+
+## What the list says when nothing is left on it: a heading and a line.
+func _none_words() -> Array:
+	var back := "%s lists every game." % ("Backspace" if _using == KEYS else _button("clear"))
+	if _searching:
+		back = "Take a letter off, or go on typing."
+	if not _library.query.strip_edges().is_empty():
+		return ["No %s has that name" % ("app" if _library.apps_only else "game"), back]
+	return ["No apps on this console", back]
+
+
+# ------------------------------------------------------------------------ searching
+
+## Opens the search: a name is typed, and the list follows each letter. A phone types
+## in a box on its own page, a keyboard on its keys, and a gamepad chooses letters from
+## a row on the TV.
+func _open_search() -> void:
+	if _games.is_empty():
+		return
+	_searching = true
+	_search_from = "" if _shown.is_empty() else str(_games[_selected].id)
+	_notice = ""
+	_letter = 0
+	_search_pad = _press_pad
+	if _search_pad >= 0:
+		_remote.ask("Search", "Type some of a game's name.", false, _search_pad, "Done", false, _library.query)
+
+
+## Ends the typing. `keep`: the games found stay listed, until Back. Otherwise every
+## game is listed again, with the game that was chosen before the search chosen.
+func _close_search(keep: bool) -> void:
+	_searching = false
+	if _search_pad >= 0:
+		_remote.unask()
+		_search_pad = -1
+	if not keep:
+		_library.query = ""
+		for i in _games.size():
+			if _games[i].id == _search_from:
+				_selected = i
+		_restock()
+
+
+func _search_for(typed: String) -> void:
+	_library.query = typed.left(Library.LONGEST_QUERY)
+	_restock()
+
+
+## The phone that is typing answered: Done, or Cancel. Or it has gone.
+func _search_answer(_text: String, cancelled: bool) -> void:
+	_close_search(not cancelled)
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## A keyboard's keys while a search is typed: letters, not choices.
+func _search_key(event: InputEventKey) -> void:
+	_use(KEYS)
+	_idle = 0.0
+	match event.keycode:
+		KEY_ENTER, KEY_KP_ENTER:
+			if not event.echo:
+				_close_search(true)
+		KEY_ESCAPE:
+			if not event.echo:
+				_close_search(false)
+		KEY_BACKSPACE:
+			if _library.query.is_empty() and not event.echo:
+				_close_search(false)
+			else:
+				_search_for(_library.query.left(-1))
+		KEY_LEFT:
+			_step(-1)
+		KEY_RIGHT:
+			_step(1)
+		_:
+			if event.unicode >= 32:
+				_search_for(_library.query + char(event.unicode))
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## A gamepad's buttons while a search is typed, and any other phone's.
+func _search_press(what: String) -> void:
+	var typing := _using == PAD
+	match what:
+		"left":
+			if typing:
+				_letter = wrapi(_letter - 1, 0, LETTERS.length())
+			else:
+				_step(-1)
+		"right":
+			if typing:
+				_letter = wrapi(_letter + 1, 0, LETTERS.length())
+			else:
+				_step(1)
+		"up":
+			_step(-1)
+		"down":
+			_step(1)
+		"accept":
+			if typing:
+				_search_for(_library.query + LETTERS[_letter])
+			else:
+				_close_search(true)
+		"apps", "back":  # X or B takes a letter off
+			if _library.query.is_empty():
+				_close_search(false)
+			else:
+				_search_for(_library.query.left(-1))
+		"menu", "search":
+			_close_search(true)
 
 
 func _leave(choice: Dictionary) -> void:
@@ -1577,6 +1814,9 @@ func _leave(choice: Dictionary) -> void:
 	match choice.action:
 		"game":
 			_remote.starting(choice.title)
+			_shelf.launch(choice.id)
+			if _blips and _sound != null:
+				_sound.play("leap", -10.0)
 		"restart":
 			_remote.closing("Restarting")
 		"shutdown":
@@ -1595,6 +1835,9 @@ func _leave(choice: Dictionary) -> void:
 
 ## Hand the choice to session.py and quit; it starts the game and reopens the menu after.
 func _finish() -> void:
+	if _cover_job >= 0:  # a cover half loaded is let finish, so its thread is not left behind
+		WorkerThreadPool.wait_for_task_completion(_cover_job)
+		_cover_job = -1
 	var text := JSON.stringify(_choice)
 	if _next_path.is_empty():
 		print(text)
@@ -1604,6 +1847,72 @@ func _finish() -> void:
 			file.store_string(text)
 			file.close()
 	get_tree().quit()
+
+
+## How long the menu takes to go: a moment, or for a game the time its cartridge takes
+## to reach its deck.
+func _leave_for() -> float:
+	return Shelf.LAUNCH_FOR if _shelf.launching() else LEAVE_FOR
+
+
+## Whether the games list is what the screen shows (the system menu or a question may
+## be over it): the shelf is drawn then, and at no other time.
+func _list_showing() -> bool:
+	return not _resting and _pad_setup == null and _licences.is_empty() and not _sound_open \
+		and _bluetooth == null and _guide == null and _wifi == null and _about == null \
+		and not _screen_open and _reset_step == 0 and _update == null and _usb == null \
+		and _camera == null and _theme == null \
+		and (_intro < 0.0 or _intro - _logo_at >= GROW_AT + GROW_FOR)
+
+
+## Shows or hides the shelf with the list, and moves it on. While it moves the menu
+## draws every frame; the rest of the time only when something changes.
+func _run_shelf(delta: float) -> void:
+	var showing := _list_showing()
+	if showing != _shelf.visible:
+		_shelf.visible = showing
+		get_viewport().disable_3d = not showing
+		if showing and not _shelf_seen:  # the cartridges drop in, the first time
+			_shelf_seen = true
+			_shelf.arrive()
+	var margin := int(_screen.get("margin", 0))
+	if margin != _margin_set:
+		_margin_set = margin
+		_shelf.set_margin(1.0 - margin * 0.02)
+	_shelf.paused = _menu_open or _keep_left >= 0.0 or not _phone_code.is_empty()
+	var lively: bool = showing and (not _shelf.paused or _shelf.launching())
+	if _opening == null and OS.low_processor_usage_mode == lively:
+		OS.low_processor_usage_mode = not lively
+	if showing:
+		var clunk: bool = _shelf.launching() and _leaving < Shelf.LAUNCH_HOME
+		_shelf.step(delta)
+		if clunk and _leaving + delta >= Shelf.LAUNCH_HOME and _blips and _sound != null:
+			_sound.play("land", -8.0)
+	if OS.has_environment("CONSOLE_SHELF_TRACE"):
+		_trace_shelf(delta, showing)
+
+
+var _trace_time := 0.0
+var _trace_frames := 0
+
+## CONSOLE_SHELF_TRACE=1: the frames drawn a second while the list shows, every five
+## seconds, for measuring it on the Pi. "free" also stops waiting for the screen, to
+## see how long a frame really takes.
+func _trace_shelf(delta: float, showing: bool) -> void:
+	if OS.get_environment("CONSOLE_SHELF_TRACE") == "free" \
+			and DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	if not showing:
+		_trace_time = 0.0
+		_trace_frames = 0
+		return
+	_trace_time += delta
+	_trace_frames += 1
+	if _trace_time >= 5.0:
+		print("[menu] shelf: %.1f frames a second (%.1f ms), %d games" % [
+			_trace_frames / _trace_time, 1000.0 * _trace_time / _trace_frames, _shown.size()])
+		_trace_time = 0.0
+		_trace_frames = 0
 
 
 func _end_intro() -> void:
@@ -1636,6 +1945,7 @@ func _drop_opening() -> void:
 
 func _process(delta: float) -> void:
 	_remote.poll(delta)
+	_run_shelf(delta)
 	_watch_network(delta)
 	if _wifi != null and _wifi.poll(delta):
 		_wifi_changed()
@@ -1667,7 +1977,6 @@ func _process(delta: float) -> void:
 					_wake()
 				_usb = _usb_look
 				_usb_look = null
-				_backdrop.visible = false
 				_warm_letters()
 				_tell_phones()
 				_canvas.queue_redraw()
@@ -1723,23 +2032,11 @@ func _process(delta: float) -> void:
 	if _leaving >= 0.0:
 		_leaving += delta
 		redraw = true
-		if _leaving >= LEAVE_FOR + 0.05:
+		if _leaving >= _leave_for() + 0.05:
 			_finish()
 			return
 
 	_load_some_covers()
-	if _grid_scroll != _grid_top:
-		_grid_scroll = lerpf(_grid_scroll, _grid_top, 1.0 - exp(-delta * 16.0))
-		if absf(_grid_scroll - _grid_top) < 0.004:
-			_grid_scroll = _grid_top
-		redraw = true
-
-	var target := float(_selected)
-	if _scroll != target:
-		_scroll = lerpf(_scroll, target, 1.0 - exp(-delta * 16.0))
-		if absf(_scroll - target) < 0.004:
-			_scroll = target
-		redraw = true
 
 	if _resting:
 		if _saver != null:
@@ -1777,6 +2074,8 @@ func _process(delta: float) -> void:
 				_tell_phones()
 				redraw = true
 		if _look_for_inputs():
+			for game in _games:  # what cannot be played now is shown dark
+				_shelf.set_dim(game.id, not _needs(game).is_empty())
 			if _menu_open:  # a camera plugged in or out: its row comes or goes
 				_rows_changed()
 			_tell_phones()
@@ -1900,16 +2199,10 @@ func _draw_screen() -> void:
 		_draw_camera(bleed)
 	elif _theme != null:
 		_draw_theme(bleed)
-	else:
-		_draw_band(bleed, band)
-	if band >= 1.0 and _guide == null and _wifi == null and _about == null and not _screen_open \
-			and _reset_step == 0 and _update == null and _usb == null and _licences.is_empty() \
-			and not _sound_open and _bluetooth == null and _camera == null and _theme == null:
-		if _games.is_empty():
-			_draw_no_games()
-		else:
-			_draw_covers()
-			_draw_details()
+	# The games list: its words, over the shelf. A game that is starting has the screen
+	# to its cartridge.
+	if band >= 1.0 and _list_showing() and not _shelf.launching():
+		_draw_list()
 		if not _notice.is_empty():
 			_draw_notice(bleed)
 		else:
@@ -1924,9 +2217,11 @@ func _draw_screen() -> void:
 	if not _phone_code.is_empty():
 		_draw_code(bleed)
 
-	if _leaving >= 0.0:  # three hard steps to black
-		var step := minf(floorf(_leaving / LEAVE_FOR * 3.0) + 1.0, 3.0)
-		_canvas.draw_rect(bleed, Color(0, 0, 0, step / 3.0))
+	if _leaving >= 0.0:  # three hard steps to black, at the end
+		var since := _leaving - (_leave_for() - LEAVE_FOR)
+		var step := clampf(floorf(since / LEAVE_FOR * 3.0) + 1.0, 0.0, 3.0)
+		if step > 0.0:
+			_canvas.draw_rect(bleed, Color(0, 0, 0, step / 3.0))
 
 
 ## The icon (where the boot logo had it, on black or over the opening run's last world),
@@ -1976,7 +2271,7 @@ func _icon_rect() -> Rect2:
 	return Rect2(origin + icon_at * U, ICON_SIZE * U)
 
 
-func _draw_band(bleed: Rect2, amount: float, top := BAND_TOP, height := BAND_HEIGHT) -> void:
+func _draw_band(bleed: Rect2, amount: float, top: float, height: float) -> void:
 	var width := ceilf(bleed.size.x * amount / (2.0 * U)) * 2.0 * U
 	var left := bleed.position.x
 	_canvas.draw_rect(Rect2(left, top * U, width, height * U), SHELL)
@@ -1984,112 +2279,127 @@ func _draw_band(bleed: Rect2, amount: float, top := BAND_TOP, height := BAND_HEI
 	_canvas.draw_rect(Rect2(left, (top + height - 3.0) * U, width, 3.0 * U), BEZEL)
 
 
-func _draw_covers() -> void:
-	if _in_grid():
-		_draw_grid()
+## The games list's words, over the shelf: the list's own buttons in the top left
+## corner, and the chosen game's title and two lines under the shelf's floor.
+func _draw_list() -> void:
+	if _games.is_empty():
+		_draw_no_games()
 		return
-	var front := -1
-	for i in _games.size():
-		if absf(i - _scroll) < 0.5:
-			front = i
-		else:
-			_draw_cover(i, false)
-	if front >= 0:
-		_draw_cover(front, true)
-
-	# Selection brackets. They breathe one square in and out rather than fade.
-	var reach := COVER_BIG / 2.0 + (7.0 if _blink else 5.0)
-	for sx: float in [-1.0, 1.0]:
-		for sy: float in [-1.0, 1.0]:
-			var corner := Vector2(320.0 + sx * reach, COVER_Y + sy * reach)
-			_box(minf(corner.x, corner.x - sx * 12.0), minf(corner.y, corner.y - sy * 3.0),
-				12.0, 3.0, BEZEL)
-			_box(minf(corner.x, corner.x - sx * 3.0), minf(corner.y, corner.y - sy * 12.0),
-				3.0, 12.0, BEZEL)
-
-
-## The covers as a grid in the band, a row at a time, the chosen one framed. Rows that
-## scroll in or out are cut at the band's edges.
-func _draw_grid() -> void:
-	var step := GRID_TILE + GRID_GAP
-	var left := 320.0 - (GRID_COLUMNS * step - GRID_GAP) / 2.0
-	var band := Rect2(0.0, (BAND_TOP + 3.0) * U, GRID.x * U, (BAND_HEIGHT - 6.0) * U)
-	for i in _games.size():
-		var row := i / GRID_COLUMNS
-		var y := GRID_TOP + (row - _grid_scroll) * step
-		if y + GRID_TILE < BAND_TOP or y > BAND_TOP + BAND_HEIGHT:
-			continue
-		var rect := Rect2(Vector2(left + (i % GRID_COLUMNS) * step, y) * U, Vector2(GRID_TILE, GRID_TILE) * U)
-		var shown := rect.intersection(band)
-		if not shown.has_area():
-			continue
-		var game := _games[i]
-		var shade := 1.0 if i == _selected else 0.6
-		if not _needs(game).is_empty():
-			shade *= 0.4
-		if i == _selected:
-			_canvas.draw_rect(rect.grow(2.0 * U).intersection(band), BONE)
-		if game.cover != null:
-			# Only the part inside the band: a texture's own corner of it.
-			var part := Rect2((shown.position - rect.position) / rect.size * game.cover.get_size(),
-				shown.size / rect.size * game.cover.get_size())
-			_canvas.draw_texture_rect_region(game.cover, shown, part, Color(shade, shade, shade))
-		else:
-			_canvas.draw_rect(shown, BEZEL.darkened(1.0 - shade))
-			if i == _selected and shown == rect:
-				_text(_big, BIG, str(game.title).left(1).to_upper(), rect.get_center().x / U,
-					rect.get_center().y / U + 12.0, SHELL, 0)
-	# More rows above or below: an arrow on the band's edge.
-	if _grid_top > 0:
-		_frame_arrow(320.0, BAND_TOP, UP)
-	if _grid_top + GRID_ROWS < ceili(_games.size() / float(GRID_COLUMNS)):
-		_frame_arrow(320.0, BAND_TOP + BAND_HEIGHT - 3.0, DOWN)
-
-
-func _draw_cover(index: int, front: bool) -> void:
-	var offset := index - _scroll
-	var away := absf(offset)
-	if away > 4.0:
-		return
-	var near := minf(away, 1.0)
-	var side := roundf(lerpf(COVER_BIG, COVER_SMALL, near) * U)
-	var centre := Vector2(
-		320.0 + signf(offset) * (near * 126.0 + maxf(away - 1.0, 0.0) * 96.0), COVER_Y) * U
-	var rect := Rect2((centre - Vector2(side, side) / 2.0).round(), Vector2(side, side))
-	if front:
-		var frame := rect.grow(2.0 * U)
-		_canvas.draw_rect(Rect2(frame.position + Vector2(4, 4) * U, frame.size), Color(0, 0, 0, 0.35))
-		_canvas.draw_rect(frame, BONE)
-
-	var game := _games[index]
-	var shade := lerpf(1.0, 0.5, near)
-	if not _needs(game).is_empty():  # nothing it is played with is here
-		shade *= 0.4
-	if game.cover != null:
-		_canvas.draw_texture_rect(game.cover, rect, false, Color(shade, shade, shade))
+	if _searching:
+		_draw_search()
 	else:
-		# No cover art: a plain tile with the game's initial.
-		_canvas.draw_rect(rect, BEZEL.darkened(1.0 - shade))
-		if front and away < 0.02:
-			_text(_big, BIG, str(game.title).left(1).to_upper(), 320.0, COVER_Y + 12.0, SHELL, 0)
+		_draw_tools()
+	if _shown.is_empty():
+		var words := _none_words()
+		_text(_big, BIG, words[0], 320.0, TITLE_BASELINE, BONE, 0)
+		_text(_small, SMALL, words[1], 320.0, TEXT_BASELINE, MIST, 0)
+	else:
+		_draw_details()
 
 
 func _draw_details() -> void:
 	var game := _games[_selected]
 	var title: String = game.title
-	if _width(_big, BIG, title) > 600.0:
-		title = _ellipsis(_big, BIG, title, 600.0)
-	_text(_big, BIG, title, 320.0, TITLE_BASELINE, BONE, 0)
+	# A favourite has its star before its title.
+	var star := 15.0 if _library.is_favourite(game.id) else 0.0
+	if _width(_big, BIG, title) > 580.0 - star:
+		title = _ellipsis(_big, BIG, title, 580.0 - star)
+	var width := _text(_big, BIG, title, 320.0 + star / 2.0, TITLE_BASELINE, BONE, 0)
+	if star > 0.0:
+		_draw_star(roundf(320.0 + star / 2.0 - width / 2.0) - star, TITLE_BASELINE - 13.0, BEZEL)
 
-	var broken: bool = not game.problem.is_empty()
-	var lines := _wrap(game.problem if broken else game.description, TEXT_WIDTH, 2)
-	for i in lines.size():
-		_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * TEXT_LINE,
-			BEZEL if broken else BONE, 0)
-	if not broken:
-		var need := _needs(game)
-		_draw_info(game.input if game.input is Array else [],
-			game.info if need.is_empty() else need, MIST if need.is_empty() else BEZEL)
+	if not game.problem.is_empty():
+		var lines := _wrap(game.problem, TEXT_WIDTH, 2)
+		for i in lines.size():
+			_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * 18.0, BEZEL, 0)
+		return
+	var words: String = game.description
+	if _width(_small, SMALL, words) > TEXT_WIDTH:
+		words = _ellipsis(_small, SMALL, words, TEXT_WIDTH)
+	_text(_small, SMALL, words, 320.0, TEXT_BASELINE, BONE, 0)
+	var need := _needs(game)
+	_draw_info(game.input if game.input is Array else [],
+		game.info if need.is_empty() else need, MIST if need.is_empty() else BEZEL)
+
+
+## The favourite's star, nine squares across, its top left corner at x, y.
+func _draw_star(x: float, y: float, colour: Color) -> void:
+	if _star_art == null:
+		_star_art = _art(Cartridges.STAR_ROWS, {"#": Color.WHITE}, 1)
+	_canvas.draw_texture(_star_art, Vector2(x, y) * U, colour)
+
+
+## The list's own buttons, one under another: favourite, the console's apps only, and
+## search. Each says what it is set to.
+func _draw_tools() -> void:
+	var y := TOOLS_BASELINE + (TOOLS_LINE + 5.0 if not _notice.is_empty() else 0.0)
+	var x := 24.0
+	if not _shown.is_empty():
+		var on: bool = _library.is_favourite(_games[_selected].id)
+		x = _cap(24.0, _button("fav"), y) + 5.0
+		_draw_star(x, y - 10.0, BEZEL if on else MIST)
+		_text(_small, SMALL, "Favourite", x + 13.0, y, BONE)
+		y += TOOLS_LINE
+	x = _cap(24.0, _button("apps"), y) + 5.0
+	if _library.apps_only:
+		_set_word(x, y, "Apps only")
+	elif _button("apps") != "Apps":  # a phone's own key says it already
+		_text(_small, SMALL, "Apps", x, y, BONE)
+	y += TOOLS_LINE
+	x = _cap(24.0, _button("search"), y) + 5.0
+	if _library.query.strip_edges().is_empty():
+		_text(_small, SMALL, "Search", x, y, BONE)
+	else:
+		var typed: String = _library.query
+		if _width(_small, SMALL, typed) > 150.0:
+			typed = _ellipsis(_small, SMALL, typed, 150.0)
+		_set_word(x, y, typed)
+
+
+## A word on the accent: what a button of the list is set to.
+func _set_word(x: float, baseline: float, word: String) -> void:
+	_box(x, baseline - 13.0, _width(_small, SMALL, word) + 8.0, 16.0, BEZEL)
+	_text(_small, SMALL, word, x + 4.0, baseline, SHELL)
+
+
+## A search being typed: what is typed so far, and what the keys do.
+func _draw_search() -> void:
+	var y := TOOLS_BASELINE + (TOOLS_LINE + 5.0 if not _notice.is_empty() else 0.0)
+	var x := 24.0 + _text(_small, SMALL, "Search", 24.0, y, BONE) + 6.0
+	var typed: String = _library.query
+	while _width(_small, SMALL, typed) > 140.0:  # the end of a long one, where the typing is
+		typed = typed.substr(1)
+	var width := maxf(_width(_small, SMALL, typed) + 14.0, 64.0)
+	_box(x, y - 13.0, width, 16.0, BONE)
+	_text(_small, SMALL, typed, x + 4.0, y, SHELL)
+	if _blink:
+		_box(x + 5.0 + _width(_small, SMALL, typed), y - 11.0, 5.0, 12.0, BEZEL)
+	y += TOOLS_LINE
+	match _using:
+		PAD:
+			var next := _hint(24.0, [_button("accept")], "Type", y)
+			_hint(next, [_button("apps")], "Erase", y)
+			_hint(24.0, [_button("menu")], "Done", y + TOOLS_LINE)
+		KEYS:
+			_hint(24.0, ["Enter"], "Done", y)
+			_hint(24.0, ["Esc"], "Stop", y + TOOLS_LINE)
+		_:
+			_text(_small, SMALL, "Type on the phone.", 24.0, y, MIST)
+
+
+## The letters a gamepad types a search with, across the foot of the screen, the one it
+## is on shown in reverse.
+func _draw_letters() -> void:
+	const CELL := 16.0
+	var left := roundf(320.0 - LETTERS.length() * CELL / 2.0)
+	for i in LETTERS.length():
+		var letter := LETTERS[i] if LETTERS[i] != " " else "_"
+		var middle := left + (i + 0.5) * CELL
+		var colour := BONE
+		if i == _letter:
+			_box(left + i * CELL, FOOT_BASELINE - 13.0, CELL, 16.0, BONE)
+			colour = SHELL
+		_text(_small, SMALL, letter, middle, FOOT_BASELINE, colour, 0)
 
 
 ## The game's line under its words, with a picture before it for each way it is played,
@@ -2176,7 +2486,7 @@ func _draw_no_games() -> void:
 	var help := "Give each game its own folder in %s, with a game.json file inside." % _games_dir
 	var lines := _wrap(help, TEXT_WIDTH, 2)
 	for i in lines.size():
-		_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * TEXT_LINE, BONE, 0)
+		_text(_small, SMALL, lines[i], 320.0, TEXT_BASELINE + i * 18.0, BONE, 0)
 
 
 func _draw_footer() -> void:
@@ -2187,12 +2497,23 @@ func _draw_footer() -> void:
 		x = _hint(x, [accept], "Select")
 		_hint(x, [_button("back")], "Back")
 		return
-	if not _games.is_empty() and _games[_selected].problem.is_empty():
+	if _searching and _using == PAD:
+		_draw_letters()
+		return
+	var some := not _shown.is_empty()
+	if some and _games[_selected].problem.is_empty() and not _searching:
 		x = _hint(x, [accept], "Play")
-	if _games.size() > 1:
-		x = _hint(x, [LEFT, RIGHT, UP, DOWN] if _in_grid() else [LEFT, RIGHT], "Choose")
-		_text(_small, SMALL, "%d of %d" % [_selected + 1, _games.size()],
+	if _shown.size() > 1:
+		x = _hint(x, [LEFT, RIGHT], "Choose")
+	if some:
+		_text(_small, SMALL, "%d of %d" % [_shown.find(_selected) + 1, _shown.size()],
 			616.0, FOOT_BASELINE, MIST, 1)
+	if _searching:
+		return
+	if some:
+		x = _hint(x, [UP, DOWN], "Cartridge: %s" % Cartridges.NAMES[_library.design_of(_games[_selected].id)])
+	if _library.narrowed():
+		x = _hint(x, [_button("clear")], "All games")
 	_hint(x, [_button("menu")], "Menu")
 
 
@@ -2581,7 +2902,6 @@ func _close_bluetooth() -> void:
 	if _bluetooth.paired.is_empty():
 		OS.create_process("sudo", ["-n", "/usr/local/sbin/console-bluetooth", "off"])
 	_bluetooth = null
-	_backdrop.visible = true
 
 
 # ----------------------------------------------------------------- the Sound screen
@@ -2637,7 +2957,6 @@ func _sound_press(what: String) -> void:
 				_sound.play("menu", -6.0)
 		"back", "menu":
 			_sound_open = false
-			_backdrop.visible = true
 
 
 func _draw_sound(bleed: Rect2) -> void:
@@ -2691,7 +3010,13 @@ func _set_colours(colours: Dictionary) -> void:
 	_coded = ""  # the code is made again
 	if not _resting:
 		RenderingServer.set_default_clear_color(FIELD)
-	_show_backdrop()
+	_shelf.set_colours(colours)
+	for game in _games:  # a label made for a game with no cover is in the theme's colours
+		if not game.has("cover_path") and not game in _covers_left:
+			game.cover = _blank_cover(game)
+			_shelf.set_cover(game.id, game.cover)
+			if _card_shelf != null:
+				_card_shelf.set_cover(game.id, game.cover)
 	_remote.set_theme(Colours.hex(colours))
 
 
@@ -2709,9 +3034,28 @@ func _veil() -> Color:
 func _open_theme() -> void:
 	_warm_letters()
 	_theme = Colours.new(Colours.read())
-	_backdrop.visible = false
 	_card.visible = true
+	# The copy's shelf: a second one that stands still, in a view of its own the size
+	# of the copy, drawn again only when the colours on show change (_draw_card).
+	_card_view = SubViewport.new()
+	_card_view.own_world_3d = true
+	_card_view.transparent_bg = true
+	_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_card.add_child(_card_view)
+	_card_shelf = Shelf.new()
+	_card_shelf.still = true
+	_card_view.add_child(_card_shelf)
+	_card_made = ""
+	_fill(_card_shelf)
 	_place_card()
+
+
+func _close_theme() -> void:
+	_theme = null
+	_card.visible = false
+	_card_view.queue_free()
+	_card_view = null
+	_card_shelf = null
 
 
 ## Puts the copy of the games list where THEME_CARD is, inside the TV's margin as the
@@ -2721,6 +3065,9 @@ func _place_card() -> void:
 	var origin := ((_canvas.size - GRID * U * scale) / 2.0).floor()
 	_card.position = (origin + THEME_CARD.position * U * scale).round()
 	_card.size = (THEME_CARD.size * U * scale).round()
+	if _card_view != null:
+		_card_view.size = Vector2i(_card.size)
+		_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _draw_theme(bleed: Rect2) -> void:
@@ -2800,7 +3147,8 @@ func _draw_theme_grid() -> void:
 
 
 ## The games list in the theme on show, a third of its size: the menu's own drawing,
-## into the card (_canvas is the card meanwhile) in the theme's colours.
+## into the card (_canvas is the card meanwhile) in the theme's colours, over a shelf of
+## its own in them.
 func _draw_card() -> void:
 	if _theme == null:
 		return
@@ -2812,19 +3160,15 @@ func _draw_card() -> void:
 	var whole := Rect2(Vector2.ZERO, GRID * U)
 	_card.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE * _card.size.x / whole.size.x)
 	_card.draw_rect(whole, FIELD)
-	if not _games.is_empty() and _games[_selected].get("shades") != null:
-		var game := _games[_selected]
-		var made := "%s %s %s" % [game.id, FIELD_DARK.to_html(), FIELD_LIGHT.to_html()]
+	if _card_shelf != null:
+		var made := str(colours)
 		if made != _card_made:
 			_card_made = made
-			_card_backdrop = _tinted(game.shades, FIELD_DARK, FIELD_LIGHT)
-		_card.draw_texture_rect(_card_backdrop, whole, false)
-	_draw_band(whole, 1.0)
-	if _games.is_empty():
-		_draw_no_games()
-	else:
-		_draw_covers()
-		_draw_details()
+			_card_shelf.set_colours(colours)
+			_card_shelf.settle()
+			_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_card.draw_texture_rect(_card_view.get_texture(), whole, false)
+	_draw_list()
 	if not _notice.is_empty():
 		_draw_notice(whole)
 	else:
@@ -2840,7 +3184,6 @@ func _open_licences() -> void:
 	_warm_letters()
 	_licences = _wrap_plain(FileAccess.get_file_as_string("res://licences/LICENCES.md"))
 	_licence_top = 0
-	_backdrop.visible = false
 	print("[menu] licences: %d lines" % _licences.size())
 
 
@@ -3048,7 +3391,7 @@ func _draw_camera(bleed: Rect2) -> void:
 func _nothing_open() -> bool:
 	return _guide == null and _wifi == null and _about == null and _update == null and not _screen_open \
 		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
-		and _intro < 0.0 and _leaving < 0.0
+		and not _searching and _intro < 0.0 and _leaving < 0.0
 
 
 ## The USB disks plugged in now (sda, sdb...), from the kernel's list.
@@ -3072,11 +3415,7 @@ func _reload_games() -> void:
 	for i in _games.size():
 		if _games[i].id == chosen:
 			_selected = i
-	_scroll = _selected
-	_follow_in_grid()
-	if not _games.is_empty():
-		_load_cover(_games[_selected])
-	_show_backdrop()
+	_stock_shelf()
 
 
 # ------------------------------------------------------------------ the Update screen
@@ -3456,7 +3795,7 @@ func _cap(x: float, what: Variant, baseline := FOOT_BASELINE) -> float:
 	return x + 12.0
 
 
-func _hint(x: float, caps: Array, label: String) -> float:
+func _hint(x: float, caps: Array, label: String, baseline := FOOT_BASELINE) -> float:
 	for cap: Variant in caps:
-		x = _cap(x, cap) + 2.0
-	return x + 3.0 + _text(_small, SMALL, label, x + 3.0, FOOT_BASELINE, BONE) + 16.0
+		x = _cap(x, cap, baseline) + 2.0
+	return x + 3.0 + _text(_small, SMALL, label, x + 3.0, baseline, BONE) + 16.0

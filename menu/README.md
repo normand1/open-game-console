@@ -10,7 +10,8 @@ a controller comes before the menu.
 | ![boot logo](docs/boot-logo.png) | ![intro](docs/intro.png) | ![menu](docs/menu.png) |
 
 The menu is from a Mac (`pi/dev/shots.gd`), with the two entries this repo carries:
-the camera test and Get Games. The boot logo is drawn from its
+the camera test and Get Games. Each game is on a cartridge, in a row drawn in 3D
+([The games list](#the-games-list)). The boot logo is drawn from its
 theme's files by the same arithmetic as the theme (Plymouth only runs on the Pi), and
 the end of the opening run is from the Mac recording below.
 
@@ -35,7 +36,8 @@ WebKit on a Mac, at an iPhone's size.
 A new console shows three pages before its menu:
 
 1. **Your phone is the controller.** A QR code of the console's address. Scanning it
-   opens a remote in the phone's browser: arrows, OK, Back and Menu. The page says so
+   opens a remote in the phone's browser: arrows, OK, Back and Menu, and three keys
+   for the games list (Fav, Apps and Find). The page says so
    once a phone is in, and waits for a network cable when the console has no address.
 2. **Got a game controller?** Plug one into a USB port and press a button on it. The
    page names the controller it found, then says that it works.
@@ -354,13 +356,14 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 
 | Field | |
 |---|---|
-| `title` | Shown under the cover. The game played last is listed first, then the games never played in title order, then Get Games. `session.py` notes each start in `~/.config/console/played.json`. |
-| `description` | Two lines at most; longer text is cut with an ellipsis. Optional. |
+| `title` | Shown under the row of cartridges, and what a search looks in. Favourites are listed first, then the rest: in each, the game played last, then the games never played in title order. Get Games is last of the rest. `session.py` notes each start in `~/.config/console/played.json`. |
+| `description` | One line; longer text is cut with an ellipsis. Optional. |
 | `info` | One short line under that, for players or controls. Optional. |
 | `input` | How the game is played: a list of any of the four values below. Optional, but see under them. |
 | `command` | Run by `sh` inside the game's folder. `$GODOT` is the Godot binary. |
 | `keys` | For a game that reads only a keyboard: which key each button presses, on a phone's gamepad or on a controller plugged in (whose left stick steers as its D-pad), such as `{"a": "z", "b": "x", "dup": "up", "start": "esc"}`. Buttons are the gamepad page's (`a b x y lb rb select start dup ddown dleft dright`), keys are `vpad.py`'s names (letters, digits, `up down left right enter space esc tab shift ctrl alt backspace`). Optional. |
-| `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used. |
+| `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used, as the label of the game's cartridge. A game with no cover has its initial for a label. |
+| `app` | `true` for something that comes with the console and is not a game: the camera test, Get Games. The Apps button lists only these. Optional. |
 
 | `input` | The game is played with |
 |---|---|
@@ -386,7 +389,7 @@ a gamepad, a keyboard, a hand. A picture is lit when the console has that way of
 playing now, and dark when it has not. Phones and pads always count, since any phone
 can be a gamepad. A keyboard counts when one with letter keys is plugged in, and the
 hand when a camera is (any video device but the Pi's own codecs). When a game has none
-of its ways, its cover is dimmed and its line says what to plug in ("Needs a
+of its ways, its cartridge is shown dark and its line says what to plug in ("Needs a
 keyboard"). It can still be started. The menu looks again every two seconds, so
 plugging one in clears it with the menu open. `CONSOLE_HAS=keyboard,hands` (or `""`)
 says what is there instead, for pictures on a computer.
@@ -405,8 +408,13 @@ can stay on the Pi alone: Wizard Siege's is 230 MB
 
 | | Phone | Gamepad | Keyboard |
 |---|---|---|---|
-| Choose a game | the arrows | D-pad or left stick | ← →, and ↑ ↓ in the grid |
+| Choose a game | ← → | D-pad or left stick, left and right | ← → |
+| Put it on another cartridge | ↑ ↓ | D-pad or left stick, up and down | ↑ ↓ |
 | Play | OK | A | Enter |
+| Mark it a favourite, or not | Fav | Y | F |
+| List only the console's apps | Apps | X | Tab |
+| Search by name | Find | Select | / |
+| List every game again | Back | B | Backspace |
 | System menu (see below) | Menu | Start | Esc |
 | Choose a row in it | ↑ ↓ | D-pad or left stick | ↑ ↓ |
 | Play a game with no page for phones | the console's gamepad | the controller | the keyboard |
@@ -417,13 +425,67 @@ game, so it works in games that have no quit button. So is Home on the console's
 gamepad page. A game that serves its own page for phones has only what that page
 gives.
 
-With more than ten games, the row of covers becomes a grid: nine across and two rows on
-the screen, scrolling a row at a time, with an arrow on the band where more rows are.
-Up and down move a row. The chosen game's title, words and line show under it as
-before. Covers are loaded after the menu has drawn, the chosen game's first, each
-shrunk to the size it is drawn at. With thirty games on wizardbox the menu drew its
-first frame 2.5 s after starting, as with five, and had every cover by 4.2 s (2.8 s
-with five), with 162 driver buffers.
+### The games list
+
+![the five cartridges, a search being typed, and a game starting](docs/shelf.png)
+
+Each game is on a cartridge with its cover for a label, and the cartridges stand in one
+row on a floor, drawn in 3D. The chosen game's is at the front and the biggest thing on
+the screen: it sways to show itself, and turns once round every six seconds. The others
+run back along the floor to either side. Left and right slide the row one place, and
+every cartridge turns once round as it goes. With seven games or more the row is a
+ring: left of the first game is the last. Under the floor are the chosen game's title,
+one line of its description, and its line of how it is played.
+
+- **Cartridges.** Up and down put the chosen game on another kind: Slab, Loaf, Pocket,
+  Card or Disc. It turns once and comes round as the new kind, and is on it from then
+  on. Until someone chooses, a game is on the kind its id gives it, so a new console
+  shows all five. None copies a real cartridge.
+- **Starting a game.** The other cartridges clear the way. The chosen one tumbles up,
+  drops into the opening of a deck made for its kind, in the theme's colours, and is
+  pressed home. It takes a second. The phones are told the game is starting as it
+  begins.
+- **Favourites.** F, Y on a gamepad or Fav on a phone marks the chosen game with a
+  star, or takes the star off. Favourites are listed first.
+- **Apps.** Tab, X or Apps lists only what came with the console: the entries whose
+  `game.json` says `"app": true`, and Get Games. The same button lists every game
+  again, and so does Back.
+- **Search.** `/`, Select or Find. A keyboard types the name. A gamepad chooses
+  letters from a row along the foot of the screen: A types the letter, X takes one
+  off, up and down move through the games found, Start is done. A phone types in a
+  box on its own page, and the TV's list follows each letter. A game is listed when
+  its title has every word typed, in any order and whatever the case. Enter or Done
+  keeps the games found listed, until Back. Esc or Cancel lists every game again, with
+  the game that was chosen before the search.
+
+What a player set is kept in `~/.config/console/shelf.json` (`pi/launcher/library.gd`):
+the favourites, and each game's cartridge, by the game's id. A factory reset takes it
+with the rest of that folder. The Apps button and a search are not kept: a menu opens
+on every game. `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"`
+tests the order, the filters, the search and the file (37 checks).
+
+A cartridge whose game cannot be played with what is plugged in is shown dark. Covers
+are loaded after the menu has drawn, the chosen game's first, on another thread, so the
+row does not stutter while they come. Each is kept at about the size the chosen
+cartridge's label covers of a 1080p screen (448 pixels a side up to sixteen games, 352
+up to forty, 256 past that).
+
+The row is the one thing the menu draws in 3D (`pi/launcher/shelf.gd`), and it draws
+every frame while the games list shows: the menu used to draw only when something
+changed. Measured on wizardbox's own display at 1080p, with 22 games and the screen's
+own timing (2026-11-24):
+
+| | |
+|---|---|
+| Frames a second | 54 to 59: at rest, through twenty steps along the row, a favourite, a change of cartridge, the Apps button and a search |
+| The menu's first frame | 3.5 to 3.6 s after it starts (3.2 to 3.3 s before the shelf), with every cover by 4.8 to 5.2 s |
+| The graphics driver's buffers | 203 to 224 on the list, 272 with the Theme screen open |
+| The menu's memory | 248 MB, 269 MB when it has played the opening run |
+| Processor | the menu 24% of one core while the list shows |
+
+[Known limits](#known-limits) has what each part of a frame costs, and why it is not a
+steady 60. With the system menu or a question over the list, nothing moves and the menu
+draws only on a change, as before.
 
 After five minutes with nothing pressed on a phone, a pad or a keyboard, the menu
 rests: the screen goes black but for a small dim logo that moves a step every three
@@ -495,7 +557,10 @@ the theme Custom, starting from the one on show. There is one Custom.
 
 Each change shows at once, on the TV and on every phone's remote. A copy of the games
 list, a third of its size, shows the theme beside the rows: the menu's own drawing, into
-a control cut to its frame. A theme too hard to read shows only in that copy. The words
+a control cut to its frame, over a second shelf of cartridges that stands still, in a
+view of its own. The floor, the squares behind the row, a favourite's star and the deck
+a game drops into take the theme's colours; the cartridges keep their own plastic. A
+theme too hard to read shows only in that copy. The words
 need a contrast of 3 to 1 (WCAG's ratio) with the band and with the background, the
 band's colour 2.5 to 1 with the accent (a notice is written so), and the accent 1.8 to 1
 with the background. Short of that, the menu stays in the last theme that read, says
@@ -519,12 +584,13 @@ menu with white, not black, so its hints still read.
 `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_theme.gd"` tests `theme.gd`
 (56 checks) and prints each theme's contrasts; `dev/test_pad_host.py` checks the
 gamepad page's colours. The remote was driven over its WebSocket on the Mac: two
-phones were both sent a change made from one. On wizardbox's own display, stepped
-through all twelve themes with `press.py`: the driver's buffers 144 on the games list,
-149 with the Theme screen open, 148 after the twelve; the menu at 6% of a core with the
-screen open (5% on the games list); a cover's backdrop recoloured in 1 ms, which a
-change does twice (the menu's and the copy's). Not yet seen on a real phone, nor the
-gamepad page or Get Games in a theme on the Pi.
+phones were both sent a change made from one. On wizardbox's own display, before the
+games list had its shelf, stepped through all twelve themes with `press.py`: the
+driver's buffers 149 with the Theme screen open and 148 after the twelve, the menu at
+6% of a core with the screen open. With the shelf (2026-11-24) the screen was opened
+and one theme stepped to: 272 buffers with it open, the copy drawn in the theme on
+show. Not yet seen on a real phone, nor the gamepad page or Get Games in a theme on the
+Pi.
 
 **Factory reset** puts the console back as a new card would be, for one that is sold on
 or handed back. It asks twice: OK to go on, then OK held for three seconds while a bar
@@ -733,7 +799,16 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   colours (and any of the ten it wants to give itself); a new theme is an entry there,
   and `pi/dev/test_theme.gd` says whether it reads well enough to ship.
   [Theme](#controls) above has what each colour is for.
-- **Menu layout.** The constants at the top of `pi/launcher/launcher.gd`.
+- **Menu layout.** The constants at the top of `pi/launcher/launcher.gd`, and for the
+  row of cartridges those at the top of `pi/launcher/shelf.gd`: where the row and its
+  floor are, how far apart and how far back the cartridges stand, how the chosen one
+  turns, and the timing of a game's start.
+- **Cartridges.** Each design is a function in `pi/launcher/cartridges.gd` that builds
+  it from boxes and outlines pushed out into slabs (`sculpt.gd`): its plastic, the face
+  its cover goes on, its size, and the opening of the deck it drops into. A new design
+  is an id in `DESIGNS`, a name, and such a function. Keep the front of the plastic
+  simple under the label, and nothing see-through: [Known limits](#known-limits) has
+  why.
 - **Opening run.** The order of the worlds, where each one's far point is and what
   the player does there are in `SCENES` at the top of `pi/launcher/opening.gd`; the
   timings and how strong the depth is are under it. The pictures come from the
@@ -786,6 +861,12 @@ pi/launcher/opening.gd  the opening run; its pictures are in pi/launcher/opening
 pi/launcher/guide.gd    the controller guide's pages and words (launcher.gd draws them)
 pi/launcher/remote.gd   phones as the menu's remote; remote/index.html is their page
 pi/launcher/wifi.gd     the Wi-Fi screen's state and words (launcher.gd draws them)
+pi/launcher/shelf.gd    the games list's row of cartridges, in 3D: where each stands, how
+                        the row moves, and a game's start
+pi/launcher/cartridges.gd  the five designs a game can be shown on, the deck each drops
+                        into, and a favourite's star; sculpt.gd builds their shapes
+pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the list's
+                        order, the Apps button and the search; dev/test_library.gd tests it
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme
                         screen's state and words; dev/test_theme.gd tests it
 pi/launcher/savers.gd   the five screen savers the resting menu can show; dev/test_savers.gd
@@ -833,6 +914,15 @@ instead of in `~/.config/console`, and `CONSOLE_ADDRESS=none` shows the guide as
 with no network (any other value is the address phones are given). With the menu
 running, its remote is at `http://localhost:8080`, where the arrow keys, Enter,
 Backspace and Esc press its buttons.
+
+`pi/dev/shots.gd` presses the games list's own keys too (`key:fav`, `key:apps`,
+`key:search`, then `type:` for a name) and a gamepad's buttons (`pad:y`, `pad:select`,
+`pad:dright`, `pad:a`), which is how the row of letters a gamepad searches with was
+seen. It waits for a frame before each picture, and a window covered by another draws
+none: keep the menu's window in view. `CONSOLE_SHELF_TRACE=1` has the menu print the
+frames it drew a second, every five seconds while the games list shows, and
+`CONSOLE_SHELF_TRACE=free` does it without waiting for the screen, to see how long a
+frame takes.
 
 `--about` opens the About screen at the start. `CONSOLE_ABOUT_FAKE=/some/file.json`
 puts the values in that file over the real ones (`{"power_low_now": true}` shows the
@@ -939,9 +1029,47 @@ up. `cage` has no option to start in 1080p.
 - The gamepad page has been worked by Chrome and WebKit on a Mac, with made-up
   touches. No finger has touched it on a real phone.
 - With the menu's sounds on (the default), the menu's sound thread mixes silence
-  between blips: about 6% of a core on wizardbox. With them off, a menu after the
-  first costs under a thousandth of a core; the first, which plays the opening, still
-  has its sound thread.
+  between blips: about 6% of a core on wizardbox. That is beside what the games list
+  costs now that its row of cartridges moves: 24% of a core while it shows. With
+  another screen open, the system menu over the list, or the menu resting, it draws
+  only on a change, as it did everywhere before.
+- The games list draws 54 to 59 frames a second on wizardbox at 1080p, not a steady 60
+  ([The games list](#the-games-list)). Timed without waiting for the screen, a frame
+  takes 17 to 18.5 ms. Where it goes, each measured on wizardbox's own display
+  (2026-11-24):
+  - **A frame with nothing drawn: 11 to 12.7 ms.** Godot draws into a picture of its
+    own and copies it to its window, and the compositor (`cage`) copies the window to
+    the screen. The display's planes showed only `cage`'s own buffers
+    (`/sys/kernel/debug/dri/1/state` and `framebuffer`), so no window is handed
+    straight to the screen. Every game on the console pays these two copies. One try
+    at the second (`WLR_EGL_NO_MODIFIERS=1` for `cage`) changed nothing. It has not
+    been looked into further, and is the most there is to gain.
+  - **The words: about 1 ms.**
+  - **The shelf: about 4.7 ms**, nearly all of it the cartridges. On this Pi a pixel
+    costs about the same whatever is drawn in it (about 3 ms for a million, 4 with a
+    picture), so what counts is how many are drawn. The labels are drawn before the
+    plastic under them (`render_priority` in `shelf.gd`), which saved 1.4 ms; the
+    other way round cost 1.5 more. The squares behind the row cost nothing that could
+    be measured, the floor about 1 ms. The old menu's backdrop, a full-screen 2D
+    picture, cost 15 ms each time the menu drew: it has gone, and the background is
+    the colour the screen is cleared to.
+  - **Godot's depth pre-pass is off** in `project.godot`. On, it drew everything
+    twice: a stand-in scene took 26.7 ms a frame with it and 18.6 without.
+  - **The cartridges' edges are stepped.** Smoothing them (MSAA) took that scene from
+    31 ms a frame to 77 at 2x and 95 at 4x. Drawing the 3D at half size and scaling it
+    up was slower than drawing it whole (36 ms against 31).
+
+  The screen at 720p (Menu, then Screen) has not been timed.
+- The shelf has been worked on wizardbox's own display with a virtual keyboard
+  (`press.py`): the row, a favourite, a change of cartridge, the Apps button, a search
+  typed on keys, the Theme screen's copy, and Get Games started from it and left. A
+  gamepad's search, with its row of letters, only on a Mac with scripted presses
+  (`shots.gd`). The phone's three keys and its search box in Chrome and WebKit on a
+  Mac, against a menu on the Mac. No finger has pressed them on a phone, and nobody
+  has heard the two sounds a game's start makes (`leap` as the cartridge goes up,
+  `land` as it is pressed home).
+- A search finds titles only, and has no letters but A to Z, the digits and a space
+  for a gamepad.
 - The gamepad has no sticks, triggers or shoulder buttons. The virtual controller
   has them, and the page does not draw them.
 - A game that reads only a keyboard ignores the gamepad, unless its `game.json` has
@@ -961,11 +1089,13 @@ up. `cage` has no option to start in 1080p.
   2026-11-20 with a probe since removed). Its pictures always loaded in time, and the
   driver held about 180 buffers. The graphics chip is the limit. Here each full-screen
   quad drawn with Godot's 2D shader costs about 9 ms at 1080p, a plain rectangle too:
-  - the menu's backdrop, drawn behind the run though the run hides it: about 10 ms;
+  - the menu's backdrop, drawn behind the run though the run hid it: about 10 ms. It
+    went on 2026-11-24, with the games list's shelf, and the run has not been timed
+    since: hiding it measured about 24 frames a second;
   - drawing the world view onto the screen: about 10 ms;
   - each 960 x 540 layer: about 4 ms, with up to ten layers a frame in a dive.
 
-  Hiding the backdrop while the intro plays measured about 24 frames a second. The
+  The
   world view could go further at 640 x 360 (`SHRINK` 3), or blitted straight to the
   screen with `RenderingServer.viewport_attach_to_screen`, which cost nothing measurable.
   None of this is done: the run is fine as it is for now.

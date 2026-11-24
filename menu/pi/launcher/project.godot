@@ -23,3 +23,8 @@ window/stretch/aspect="expand"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+; Godot's 3D draws everything twice on this Pi's driver unless told not to: once for
+; depth alone, then for colour. Off, the games list's shelf costs about 2 ms a frame
+; over the 2D alone; on, about 9 (menu/README.md, Known limits).
+driver/depth_prepass/enable=false
+textures/default_filters/use_nearest_mipmap_filter=true

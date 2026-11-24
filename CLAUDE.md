@@ -7,8 +7,9 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 ## Where things are
 
 - `menu/`: the console's own software. [menu/README.md](menu/README.md) covers adding a
-  game (a folder in `~/games` with a `game.json`), the menu's controls, the controller
-  guide a new console starts with, the phone remote, the gamepad it serves phones for
+  game (a folder in `~/games` with a `game.json`), the menu's controls, the games
+  list's row of cartridges in 3D (favourites, a search, the console's own apps), the
+  controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
   the resting menu can show, deploying, and
@@ -286,6 +287,19 @@ frames a second to 54.
   1080p, each full-screen quad Godot draws costs this Pi about 9 ms, even a plain
   rectangle, and drawing a SubViewport onto the screen about 10 ms. The opening run's
   numbers are in [menu/README.md](menu/README.md#known-limits). Not measured on Vulkan.
+- For 3D on that renderer, turn Godot's depth pre-pass off
+  (`rendering/driver/depth_prepass/enable=false`): on, everything is drawn twice. Nine
+  boxes took 19.9 ms a frame with it and 13.2 without. Leave MSAA off (2x took a 31 ms
+  frame to 77), and draw the 3D at the screen's own size: at half size, scaled up, it
+  was slower.
+- Count the pixels, not the detail. There a pixel costs about the same whatever is
+  drawn in it: about 3 ms for a million in 3D with no lighting, more in 2D (a
+  full-screen 2D backdrop cost the menu 15 ms a frame). A frame with nothing drawn
+  already takes 11 to 13 ms: Godot copies its picture to its window, and the
+  compositor copies the window to the screen. Draw what is in front first, so what
+  it hides is skipped: a material's `render_priority` sets the order, lowest first.
+  The menu's row of cartridges is the pattern (`menu/pi/launcher/shelf.gd`), and it
+  draws 54 to 59 frames a second.
 
 ### Budget the frame by what is on show
 
@@ -397,13 +411,14 @@ sudo dmesg | grep -i "out of memory"                   # what killed it, if anyt
   `kiosk.service` stops the menu, and restarting the menu stops a game. Look before
   taking it (`systemctl is-active console kiosk`, `pgrep -af godot`), and when a test
   goes black, at who did what: `sudo journalctl --since "-5 min" | grep COMMAND=`.
-- The menu lists the game played last first, then the games never played in title
-  order, then Get Games, and opens on the first. The order changes with every game
-  played, so a script must not count presses: `~/console/dev/order.py --presses ID`
+- The menu lists favourites first, then the game played last, then the games never
+  played in title order, then Get Games, and opens on the first. The order changes
+  with every game played and every favourite marked, so a script must not count
+  presses: `~/console/dev/order.py --presses ID`
   prints the presses from the first entry, from the order the menu wrote as it
   opened. Delete `$XDG_RUNTIME_DIR/console-menu-order` before restarting the menu and
   add `--wait` to wait for the new one, then press Backspace to skip the opening run
-  (it does nothing on the games list). `motion-tracking/dev/ontv.sh` is the pattern.
+  (on the games list it only undoes a search or the Apps button). `motion-tracking/dev/ontv.sh` is the pattern.
 - A console that has never closed the controller guide opens on it, and the first
   scripted presses turn its pages. wizardbox has closed it. On a new card, run
   `mkdir -p ~/.config/console && touch ~/.config/console/guide-seen` first.

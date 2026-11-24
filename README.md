@@ -13,8 +13,9 @@ sound.
 
 ## What it does
 
-- **Boots into a menu.** A boot logo, an opening run, then the games. No login prompt
-  and no desktop.
+- **Boots into a menu.** A boot logo, an opening run, then the games: each on a
+  cartridge in a row drawn in 3D, with favourites and a search by name. No login
+  prompt and no desktop.
 - **Phones are the controllers.** The TV shows a QR code. A phone that scans it gets a
   web page: a remote for the menu, and a gamepad for a game that reads a controller.
   A game can serve a page of its own instead. USB and Bluetooth controllers and a
