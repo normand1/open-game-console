@@ -23,7 +23,8 @@ const Cartridges := preload("res://cartridges.gd")
 ## the player pick one with a keyboard, a gamepad, or a phone (remote.gd). It then quits,
 ## leaving the choice in the file named by --next=PATH for session.py to carry out. A
 ## player can mark favourites, choose the cartridge a game is shown on, list only the
-## console's own apps, and search by name (library.gd keeps what is kept). With --intro it first plays the
+## console's own apps, and search by name (library.gd keeps what is kept). The list
+## always shows the code that makes a phone a controller (_draw_phone_code). With --intro it first plays the
 ## opening run (opening.gd), which ends on the console's logo, and then the logo
 ## animation.
 ##
@@ -87,6 +88,14 @@ const GUIDE_STEP_GAP := 12.0  # between one step and the next
 const GUIDE_NOTE_GAP := 16.0  # between the steps and the smaller words
 const GUIDE_STATUS_BASELINE := 300.0
 const CODE_QUIET := 2  # the light border round the code, in its squares
+## The games list's own code for phones, in its top right corner: three grid squares to
+## each square of the usual code. The words for it end this far to its left.
+const LIST_CODE := Rect2(517, 11, 99, 99)
+const LIST_CODE_GAP := 8.0
+## The room for those words, between the widest cartridge when it is the chosen one
+## (Card, which reaches 404) and the code. A line that needs more is given a ground of
+## its own, to read over the cartridge.
+const LIST_CODE_WORDS := 101.0
 
 # A game controller, 29 x 17: B the body, M its shadow and cable, K the d-pad and the
 # two small buttons, C and T the four big ones.
@@ -354,8 +363,11 @@ var _code_wrong := {}  # token -> wrong codes in a row
 var _code_locked := {}  # token -> when, in seconds, it may try again
 var _power_check: RefCounted  # about.gd asked once as the menu opens, for its notice
 var _lock_art: Array[ImageTexture] = []  # the padlock, in bone and in charcoal
-var _code: ImageTexture  # the QR code of _coded
-var _coded := ""
+var _codes := {}  # the QR codes drawn now, by where ("guide", "list"): {"of", "art"} (_code_for)
+var _code_grids := {}  # the squares of the last few texts made into codes
+var _code_job := -1  # a text's squares being worked out on another thread, or -1
+var _code_job_text := ""
+var _code_job_made: Array = []  # what that thread makes of it: one item, the squares
 ## The setup hotspot (TASK-11): with no network for this long, the console joins a saved
 ## network in reach or raises its own (wifi.py setup). CONSOLE_HOTSPOT_AFTER changes it.
 const HOTSPOT_AFTER := 20.0
@@ -1945,6 +1957,7 @@ func _drop_opening() -> void:
 
 func _process(delta: float) -> void:
 	_remote.poll(delta)
+	_take_code()
 	_run_shelf(delta)
 	_watch_network(delta)
 	if _wifi != null and _wifi.poll(delta):
@@ -2203,10 +2216,9 @@ func _draw_screen() -> void:
 	# to its cartridge.
 	if band >= 1.0 and _list_showing() and not _shelf.launching():
 		_draw_list()
+		_draw_phone_code()
 		if not _notice.is_empty():
 			_draw_notice(bleed)
-		else:
-			_draw_phone_line()
 		if _menu_open:
 			_draw_menu(bleed)
 		if _keep_left < 0.0 and _phone_code.is_empty():
@@ -2517,21 +2529,52 @@ func _draw_footer() -> void:
 	_hint(x, [_button("menu")], "Menu")
 
 
-## Top right, for whoever has nothing to press: where a phone finds the menu, or that
-## one has.
-func _draw_phone_line() -> void:
+## Top right of the games list, always: the code that makes a phone a controller (the
+## guide's own, _code_text), with what to do with it beside it, the address to type
+## where there is no camera, and how many phones are in. A phone already in leaves the
+## code up, for the next player's. While the console's own Wi-Fi is up with no phone on
+## it, the code joins that first; with no network, or the port taken, an empty frame
+## says so. A notice across the top moves it all down, as it does the list's buttons.
+##
+## The words end beside the code, over the row, in at most four lines: a fifth would
+## be over the cartridges to the right. Each is kept shorter than LIST_CODE_WORDS, but
+## for a long address.
+func _draw_phone_code() -> void:
+	var down := TOOLS_LINE + 5.0 if not _notice.is_empty() else 0.0
+	var square := Rect2(LIST_CODE.position + Vector2(0.0, down), LIST_CODE.size)
+	var what: String = _remote.code_kind()
+	if what != "code" and what != "join":
+		_canvas.draw_rect(Rect2(square.position * U, square.size * U), FIELD)  # the frame's own ground, over the row
+	_draw_scan(what, square, "list")
+	var hotspot: Dictionary = _remote.hotspot
 	var phones: int = _remote.phones()
-	var words := ""
-	if phones == 1:
-		words = "Phone connected"
-	elif phones > 1:
-		words = "%d phones connected" % phones
-	elif not _remote.hotspot.is_empty():
-		words = "Console's Wi-Fi: %s  Password: %s" % [_remote.hotspot.ssid, _remote.hotspot.password]
-	elif not _remote.address().is_empty():
-		words = "Phone remote: " + _remote.address().trim_prefix("http://")
-	if not words.is_empty():
-		_text(_small, SMALL, words, 616.0, 24.0, MIST, 1)
+	var lines: Array = []  # the words, each with its colour
+	match what:
+		"code":
+			var address: String = _remote.address().trim_prefix("http://")
+			if not hotspot.is_empty():
+				address = "%s:%d" % [hotspot.address, _remote.PORT]
+			lines = [["Scan to play", BONE], ["with a phone", BONE], [address, MIST]]
+			if phones > 0:
+				lines.append(["%d connected" % phones, MIST])
+		"join":  # its own Wi-Fi: a phone's camera offers to join it
+			lines = [["Scan to join", BONE], [hotspot.ssid, BONE],
+				["Password:", MIST], [hotspot.password, MIST]]
+		"no network":
+			lines = [["Phones need", BONE], ["a network", BONE], ["Menu, Wi-Fi", MIST]]
+		_:
+			lines = [["Phones cannot", BONE], ["connect yet", BONE], ["Port %d" % _remote.PORT, MIST]]
+	var right := square.position.x - LIST_CODE_GAP
+	for i in lines.size():
+		var baseline := TOOLS_BASELINE + down + i * TOOLS_LINE
+		var wide := _width(_small, SMALL, lines[i][0])
+		if wide > LIST_CODE_WORDS:
+			_box(roundf(right - wide) - 3.0, baseline - 13.0, wide + 6.0, 17.0, FIELD)
+		var width := _text(_small, SMALL, lines[i][0], right, baseline, lines[i][1], 1)
+		if what == "code" and i == 3:  # a phone before the count, as on a game's own line
+			var picture := _input_picture("phones")
+			_canvas.draw_texture(picture,
+				Vector2(roundf(right - width) - 4.0 - picture.get_width() / U, baseline - 11.0) * U, MIST)
 
 
 func _draw_notice(bleed: Rect2) -> void:
@@ -2671,27 +2714,8 @@ func _draw_status(status: Array) -> void:
 func _draw_guide_picture(what: String) -> void:
 	var square := GUIDE_PICTURE
 	match what:
-		"code", "join":
-			var text := _code_text(what)
-			if text != _coded:
-				_coded = text
-				_make_code(text)
-			if _code == null:
-				return
-			var side := _code.get_width() / U
-			var at := (square.get_center() - Vector2(side, side) / 2.0).round()
-			_box(at.x + 4.0, at.y + 4.0, side, side, Color(0, 0, 0, 0.35))
-			_canvas.draw_texture(_code, at * U)
-		"no network", "port in use":
-			# An empty frame of dashes where the code will be.
-			var dash := Color(BONE, 0.3)
-			for k in range(0, int(square.size.x), 12):
-				_box(square.position.x + k, square.position.y, 6.0, 3.0, dash)
-				_box(square.position.x + k, square.end.y - 3.0, 6.0, 3.0, dash)
-				_box(square.position.x, square.position.y + k, 3.0, 6.0, dash)
-				_box(square.end.x - 3.0, square.position.y + k, 3.0, 6.0, dash)
-			_text(_small, SMALL, what[0].to_upper() + what.substr(1), square.get_center().x,
-				square.get_center().y + 5.0, MIST, 0)
+		"code", "join", "no network", "port in use":
+			_draw_scan(what, square, "guide")
 		"pad":
 			if _pad_art == null:
 				_pad_art = _art(PAD_ROWS, {"B": BONE, "M": MIST.darkened(0.25), "K": SHELL, "C": BEZEL, "T": PANEL}, 6)
@@ -2706,7 +2730,36 @@ func _draw_guide_picture(what: String) -> void:
 				_canvas.draw_texture(_icon_art, (square.get_center() - _icon_art.get_size() / U / 2.0).round() * U)
 
 
-## What the guide's code says: the remote's address ("code"), on the console's own Wi-Fi
+## A code for a phone to scan, in the middle of `square` and as big as fits it: the
+## remote's address ("code") or the console's own Wi-Fi ("join"). With neither to show
+## ("no network", "port in use"), an empty frame of dashes where the code will be, with
+## why inside it. `where` names the place it is drawn, which keeps its code (_code_for).
+func _draw_scan(what: String, square: Rect2, where: String) -> void:
+	if what == "code" or what == "join":
+		var art := _code_for(where, _code_text(what), square.size.x)
+		if art == null:
+			return
+		var side := art.get_width() / U
+		var at := (square.get_center() - Vector2(side, side) / 2.0).round()
+		# Its shadow, down and to the right: only the two strips that show past the code.
+		_box(at.x + side, at.y + 4.0, 4.0, side, Color(0, 0, 0, 0.35))
+		_box(at.x + 4.0, at.y + side, side - 4.0, 4.0, Color(0, 0, 0, 0.35))
+		_canvas.draw_texture(art, at * U)
+		return
+	var dash := Color(BONE, 0.3)
+	for k in range(0, int(square.size.x), 12):
+		var length := minf(6.0, square.size.x - k)
+		_box(square.position.x + k, square.position.y, length, 3.0, dash)
+		_box(square.position.x + k, square.end.y - 3.0, length, 3.0, dash)
+		_box(square.position.x, square.position.y + k, 3.0, length, dash)
+		_box(square.end.x - 3.0, square.position.y + k, 3.0, length, dash)
+	var words := _wrap(what[0].to_upper() + what.substr(1), square.size.x - 16.0, 2)
+	var baseline := square.get_center().y + 5.0 - (words.size() - 1) * TEXT_LINE / 2.0
+	for i in words.size():
+		_text(_small, SMALL, words[i], square.get_center().x, baseline + i * TEXT_LINE, MIST, 0)
+
+
+## What the TV's code says: the remote's address ("code"), on the console's own Wi-Fi
 ## while it is up, with the secret that trusts the phone that scans it; or what joins
 ## that Wi-Fi ("join"), which a phone's camera offers to do.
 func _code_text(what: String) -> String:
@@ -2810,29 +2863,65 @@ func _hotspot_client() -> bool:
 	return false
 
 
-## The address as a QR code, as big as fits the picture's square with each of its
-## squares a whole number of grid squares. In the theme's band and text colours, the
-## darker as the squares, as a phone's camera wants; in the case's charcoal and bone
-## when those two are too alike for every camera to read.
-func _make_code(text: String) -> void:
-	_code = null
-	var grid := QrCode.modules(text)
-	if grid.is_empty():
-		return
+## The QR code of `text` for the place named `where`, to fit a square `room` grid
+## squares across. A place keeps its code until it asks for another text, or the
+## colours it is drawn in change. In the theme's band and text colours, the darker as
+## the squares, as a phone's camera wants; in the case's charcoal and bone when those
+## two are too alike for every camera to read. Null if the text is too long for a code.
+##
+## A new text's squares are worked out on another thread (_take_code), as that takes
+## this Pi long enough for the row to stutter. Until they are, the place shows the code
+## it had: none the first time, and the last one after a phone has paired.
+func _code_for(where: String, text: String, room: float) -> ImageTexture:
 	var light := BONE if _lighter(BONE, SHELL) else SHELL
 	var dark := SHELL if light == BONE else BONE
 	if Colours.contrast(light, dark) < 7.0:
 		light = CASE_BONE
 		dark = Color("222326")
+	var of := "%s %s %s %d" % [text, light.to_html(), dark.to_html(), int(room)]
+	var kept: Dictionary = _codes.get(where, {})
+	if kept.get("of", "") != of:
+		if not _code_grids.has(text):
+			if _code_job < 0:
+				_code_job_text = text
+				_code_job_made = []
+				var made := _code_job_made
+				_code_job = WorkerThreadPool.add_task(func() -> void: made.append(QrCode.modules(text)))
+			return kept.get("art")
+		kept = {"of": of, "art": _make_code(_code_grids[text], room, light, dark)}
+		_codes[where] = kept
+	return kept.art
+
+
+## Each frame: takes the squares the other thread has worked out, and draws again so
+## the code made of them shows.
+func _take_code() -> void:
+	if _code_job < 0 or not WorkerThreadPool.is_task_completed(_code_job):
+		return
+	WorkerThreadPool.wait_for_task_completion(_code_job)
+	_code_job = -1
+	if _code_grids.size() >= 4:  # each phone that pairs brings a new text
+		_code_grids.clear()
+	_code_grids[_code_job_text] = _code_job_made[0] if not _code_job_made.is_empty() else []
+	_canvas.queue_redraw()
+	if _card != null:
+		_card.queue_redraw()
+
+
+## A QR code of those squares as big as fits `room` grid squares, with each of its
+## squares a whole number of grid squares.
+func _make_code(grid: Array, room: float, light: Color, dark: Color) -> ImageTexture:
+	if grid.is_empty():
+		return null
 	var across := grid.size() + CODE_QUIET * 2
-	var scale := int(floorf(GUIDE_PICTURE.size.x / across) * U)
+	var scale := maxi(int(floorf(room / across)), 1) * int(U)
 	var image := Image.create(across * scale, across * scale, false, Image.FORMAT_RGBA8)
 	image.fill(light)
 	for y in grid.size():
 		for x in grid.size():
 			if grid[y][x] == 1:
 				image.fill_rect(Rect2i((x + CODE_QUIET) * scale, (y + CODE_QUIET) * scale, scale, scale), dark)
-	_code = ImageTexture.create_from_image(image)
+	return ImageTexture.create_from_image(image)
 
 
 ## Pixel art from rows of letters, each pixel `grow` grid squares across.
@@ -3007,7 +3096,6 @@ func _set_colours(colours: Dictionary) -> void:
 	_use_colours(colours)
 	_pad_art = null
 	_lock_art.clear()
-	_coded = ""  # the code is made again
 	if not _resting:
 		RenderingServer.set_default_clear_color(FIELD)
 	_shelf.set_colours(colours)
@@ -3169,10 +3257,9 @@ func _draw_card() -> void:
 			_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 		_card.draw_texture_rect(_card_view.get_texture(), whole, false)
 	_draw_list()
+	_draw_phone_code()
 	if not _notice.is_empty():
 		_draw_notice(whole)
-	else:
-		_draw_phone_line()
 	_draw_footer()
 	_use_colours(kept_colours)
 	_canvas = kept_canvas

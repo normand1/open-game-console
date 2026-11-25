@@ -134,6 +134,17 @@ func pair_address(base := "") -> String:
 	return "" if at.is_empty() else "%s/?pair=%s" % [at, pairing]
 
 
+## What the TV's code for phones is now: "code" (the page's address, to scan), "join"
+## (the console's own Wi-Fi, which a phone must be on before the address answers), or
+## why there is none to show: "no network" or "port in use".
+func code_kind() -> String:
+	if not listening():
+		return "port in use"
+	if not hotspot.is_empty():
+		return "code" if hotspot_client else "join"
+	return "no network" if _address.is_empty() else "code"
+
+
 func _new_pairing() -> void:
 	# CONSOLE_PAIRING=HEX makes the first secret that, for tests, as CONSOLE_PHONE_CODE
 	# does the typed code; after a phone pairs it is a new one as ever.

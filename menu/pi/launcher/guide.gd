@@ -100,11 +100,7 @@ func title() -> String:
 func picture() -> String:
 	match page:
 		PHONE:
-			if not _remote.listening():
-				return "port in use"
-			if not _remote.hotspot.is_empty():
-				return "code" if _remote.hotspot_client else "join"
-			return "no network" if _remote.address().is_empty() else "code"
+			return _remote.code_kind()
 		PAD:
 			return "pad"
 	return "console"

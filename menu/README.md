@@ -51,8 +51,9 @@ file and restart. An image made from a Pi that has been set up must not carry th
 
 The remote stays on after the guide, so the menu needs nothing plugged in:
 
-- The menu serves it on port 8080 for as long as the menu is showing. The top right
-  of the menu has the address to type, or says a phone is connected.
+- The menu serves it on port 8080 for as long as the menu is showing. The games list
+  always has the code to scan in its top right corner, with the address to type and
+  how many phones are connected ([The games list](#the-games-list)).
 - With the cable in and a Wi-Fi network joined, phones are given the cable's address,
   the better way in where the Wi-Fi is poor. With the cable out, the Wi-Fi address
   takes its place within four seconds, and the cable's comes back when it is plugged
@@ -458,6 +459,24 @@ one line of its description, and its line of how it is played.
   keeps the games found listed, until Back. Esc or Cancel lists every game again, with
   the game that was chosen before the search.
 
+- **The code for phones.** The top right corner always has the QR code that makes a
+  phone a controller: the guide's own, with the secret that trusts the phone that
+  scans it ("Phones must show they can see the TV", below), so a guest needs no trip
+  through the system menu. Beside it are "Scan to play with a phone", the address
+  to type where there is no camera, and how many phones are connected. A phone
+  already in leaves the code up, for the next player's. While the console's own Wi-Fi
+  is up with no phone on it, the code joins that Wi-Fi first, with its name and
+  password beside it; with no network, or port 8080 taken, an empty frame says so.
+  The code is 297 pixels a side at 1080p, nine to each of its squares (the guide's
+  are fifteen), and the cartridges to the right pass behind it. A notice across the
+  top moves it down. It is not drawn while a game starts or the menu rests
+  (`_draw_phone_code()` in `launcher.gd`). A code's squares are worked out on another
+  thread, as the covers are: it takes 17 ms on a Mac, and was not timed on the Pi.
+  Seen on wizardbox's own display (2026-11-24): a capture of the screen read back as
+  the console's address and a secret, and a stand-in phone through a tunnel showed as
+  "1 connected". No real phone has scanned it yet, so how far from the TV it reads is
+  not known.
+
 What a player set is kept in `~/.config/console/shelf.json` (`pi/launcher/library.gd`):
 the favourites, and each game's cartridge, by the game's id. A factory reset takes it
 with the rest of that folder. The Apps button and a search are not kept: a menu opens
@@ -482,6 +501,12 @@ own timing (2026-11-24):
 | The graphics driver's buffers | 203 to 224 on the list, 272 with the Theme screen open |
 | The menu's memory | 248 MB, 269 MB when it has played the opening run |
 | Processor | the menu 24% of one core while the list shows |
+
+The code for phones came later that day, and was measured against the menu without it,
+each left alone for a minute on the same 22 games: 51 to 52 frames a second at rest with
+the code, 53 without (19.4 and 18.9 ms a frame). Both are under the table's numbers,
+which were read while the console was being worked over SSH: see the processor's speed
+in [Known limits](#known-limits).
 
 [Known limits](#known-limits) has what each part of a frame costs, and why it is not a
 steady 60. With the system menu or a question over the list, nothing moves and the menu
@@ -576,9 +601,9 @@ and a phone on it is sent a change as it is made. The console's gamepad page
 (`pad_host.py`) and Get Games, its TV screen and its page, read them as they start.
 `CONSOLE_THEME=forest` is over the file, for pictures and tests. The intro keeps the
 case's colours, as it is drawn over the case's icon, and floods into the theme's
-background. A QR code stays dark on light: the guide's is drawn in the darker and the
-lighter of the band and the text, or in charcoal and bone if those two are too alike
-for every phone's camera. Over a light theme the menu dims what is behind the system
+background. A QR code stays dark on light: the guide's and the games list's are drawn
+in the darker and the lighter of the band and the text, or in charcoal and bone if
+those two are too alike for every phone's camera. Over a light theme the menu dims what is behind the system
 menu with white, not black, so its hints still read.
 
 `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_theme.gd"` tests `theme.gd`
@@ -606,8 +631,8 @@ nothing, and `python3 pi/dev/test_reset.py` runs a whole reset against a made-up
 (4 tests). The phone's remote tells the menu when a button is let go, for the hold.
 
 **Phones must show they can see the TV** before they change the console. Scanning
-the code on the TV shows it: the guide's code (and Get Games' "On a phone" code) holds
-a secret beside the address (`/?pair=...`), and a phone whose page opens from it is
+the code on the TV shows it: the guide's code and the games list's (and Get Games' "On
+a phone" code) hold a secret beside the address (`/?pair=...`), and a phone whose page opens from it is
 trusted from then on, with nothing to type, when it first says hello (`remote.gd`,
 `pairing`). The secret changes after each phone pairs, and at each start, so a picture
 of the TV pairs no one else; it is never sent to phones, and the page takes it out of
@@ -1045,6 +1070,17 @@ up. `cage` has no option to start in 1080p.
     at the second (`WLR_EGL_NO_MODIFIERS=1` for `cage`) changed nothing. It has not
     been looked into further, and is the most there is to gain.
   - **The words: about 1 ms.**
+  - **The code for phones: about 0.6 ms.** Timed without waiting for the screen, a
+    frame at rest took 19.2 ms with it and 18.6 without. It is 88,000 pixels of
+    picture, which is the cost: a code of six pixels to a square would be 39,000.
+  - **The processor idles at 900 MHz while the list shows.** The menu takes about a
+    quarter of one core, too little for Raspberry Pi OS's `ondemand` governor to raise
+    the speed, so a frame takes longer at rest than while anything else is busy:
+    samples taken as an SSH command ran were 15.4 to 17.4 ms. Held at 1500 MHz for 20
+    seconds (`performance` in `/sys/devices/system/cpu/cpufreq/policy0/scaling_governor`,
+    then put back), the list with the code drew 65 frames a second by the menu's own
+    count. Nothing sets it yet: what it costs in heat and power, and whether to ask
+    for it only while the list shows, has not been looked into.
   - **The shelf: about 4.7 ms**, nearly all of it the cartridges. On this Pi a pixel
     costs about the same whatever is drawn in it (about 3 ms for a million, 4 with a
     picture), so what counts is how many are drawn. The labels are drawn before the
