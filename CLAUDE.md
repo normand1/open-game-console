@@ -35,6 +35,12 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 - Punch Quarry: `~/punch-quarry`, a repo of its own. The first game played with the
   hands: smash the blocks that close in round your picture. Its README has how it is
   made and measured. It uses motion-tracking's tracker.
+- Elbow Room: `~/elbow-room`, a repo of its own. A party game for two players at once,
+  side by side in front of the camera, in a run of mini-games. It is the pattern for
+  following two players (`pi/app/players.gd`), for a menu worked by hands
+  (`choices.gd`), and for rules that run with no screen (`--sim`). No person has
+  played it yet: its README has what was measured and what is unchecked, and its
+  `PLAN.md` where it stands.
 - `case/`: the printed cases, for a Bambu Lab P2S. Each is drawn by one build123d
   script (`uv run` it to remake the files), and its README has the print plates, how
   each part lies on the bed, the hardware, assembly, wiring and the parameters.
@@ -139,9 +145,9 @@ Everything committed here is published on GitHub (`normand1/open-game-console`),
 stays in its history. Keep each commit fit for a stranger to read:
 
 - **The console only.** A game lives in a repo of its own, the owner's games too:
-  Wizard Siege in `~/wizard_game`, Punch Quarry in `~/punch-quarry`. The camera test in
-  `motion-tracking/` is the one app kept here. A doc may name a game as its example,
-  and links only to files in this repo.
+  Wizard Siege in `~/wizard_game`, Punch Quarry in `~/punch-quarry`, Elbow Room in
+  `~/elbow-room`. The camera test in `motion-tracking/` is the one app kept here. A doc
+  may name a game as its example, and links only to files in this repo.
 - **Your own games' menu entries** go in `menu/games/`, which git ignores and
   `menu/deploy.sh` copies to the Pi all the same.
 - **Task notes** stay in `backlog/`, which git ignores. A doc says "TASK-15" and
