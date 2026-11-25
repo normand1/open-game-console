@@ -14,6 +14,7 @@ and two without the camera: the Midnight Grimoire, a spell book, in
 |---|---|
 | `arcade_wedge_case_plate.3mf` | All four parts on one plate, already in print orientation |
 | `stl/base.stl`, `shell.stl`, `bezel.stl`, `front_panel.stl` | The same parts individually (use these to print one colour at a time) |
+| `fan_mount_test.3mf`, `stl/fan_mount_test.stl` | The fan mount alone, cut out of the shell's top: a short print to try the fan in first (see "Fan") |
 | `step/arcade_wedge_case_assembly.step` | Assembled CAD model incl. a reference Pi and camera, for Fusion / FreeCAD / Onshape |
 | `arcade_wedge_case.py` | Parametric source. `uv run arcade_wedge_case.py` regenerates everything |
 | `preview/` | Renders: assembled, rear, exploded, print plate, fan mount, camera mount |
@@ -28,7 +29,9 @@ and two without the camera: the Midnight Grimoire, a spell book, in
 | front_panel | teal | **face down** (camera mount pointing up) | 98 × 63 × 20.5 |
 
 0.4 mm nozzle, 0.2 mm layers, 3+ walls, 15–20 % infill. PETG is the safer choice
-next to a Pi 4; PLA works if the case is not in the sun. About 150 g of filament in total.
+next to a Pi 4; PLA works if the case is not in the sun. Sliced for the P2S with the
+0.20 mm Standard profile and PLA, the whole plate is 4 h and 142 g, and the shell
+alone 2 h 19 min and 80 g.
 
 The STLs are already rotated — don't let the slicer "auto-orient" them. If the 3MF
 asks whether it is a multi-part object, answer no.
@@ -60,8 +63,9 @@ A bare button with solder lugs needs two female jumper wires soldered on. It mus
    the hole (see "Camera mount" below). Plug the ribbon into the camera.
 4. Lay the panel into the bezel a few mm low, then slide it **up** so its two top
    tabs go into the pockets in the bezel.
-5. With the shell upside-down, push the fan onto the square collar inside the top,
-   label side facing you, until both clips click over it (see "Fan" below).
+5. With the shell upside-down, lower the fan between the four guides inside the top,
+   label side facing you and its lead leaving to the left or the right, and press on
+   its front and back edges until both arms click over it (see "Fan" below).
 6. Push the power button through the hole in the back of the shell from the outside
    and tighten its nut on the inside.
 7. Plug the ribbon into the Pi's CAMERA connector, the button's plug onto header
@@ -96,15 +100,70 @@ I2C clock line, so this button cannot share the header with an I2C device on pin
 ![fan mount](preview/fan_mount.png)
 
 The fan snaps onto a collar under the top vents, directly above the Pi's processor.
-No screws: two spring clips (front and back) hold it and two lips (left and right)
-keep it centred. Push it in square, with the label side facing away from the top
-(toward the Pi): it then pulls air in through the vents and blows it down onto the
+No screws: two spring arms (front and back) hold it. Four guides, two beside each arm,
+and two lips (left and right) keep it centred. With the label side facing away from
+the top (toward the Pi), it pulls air in through the vents and blows it down onto the
 board. Flip it to exhaust instead.
 
-To remove it, pull one clip back with a fingernail and tilt the fan out. Bend the
-clips only as far as needed; they are printed upright, which is their weak direction.
-If a clip ever breaks, the collar also has four screw holes 24 mm apart, so a fan with
-corner holes can be fixed with four M3 × 12 screws instead.
+To fit it: turn the fan so its lead leaves to the left or the right (the guides stand
+at the front and back), lower it flat between the guides, and press on its front and
+back edges until both arms click. Don't hook one edge under an arm and lever the
+other in: a tilted fan can reach an arm before a guide, and then only the rib behind
+the arm limits how far it bends.
+
+To remove it: pull both arms back until they meet the ribs behind them, one with each
+thumb, and take the fan out. One at a time also works: free one edge, let it come out
+2 mm, then free the other.
+
+If an arm ever breaks, the collar also has four screw holes 24 mm apart, so a fan with
+corner holes can be fixed with four M3 × 12 screws instead. They go through the fan
+from the Pi's side and bite 4 to 5 mm into the collar.
+
+### Why the arms look the way they do
+
+The first clips both snapped off as the fan went in. Any arm printed upright bends
+across its layers, the weak way, and a thicker arm bent the same distance is strained
+more, not less. So these are drawn to bend less sharply:
+
+| | First clips | Arms now |
+|---|---|---|
+| Length, root to hook | 14 mm | 22 mm |
+| Thickness | 1.2 mm | 2.0 mm at the root, 1.0 mm at the catch |
+| Root | sharp corner | 2 mm radius |
+| Bend as the fan passes | 0.85 to 1.05 mm | 0.61 to 0.81 mm |
+| Strain where it is greatest | 0.85 to 1.05 % | 0.26 to 0.35 % |
+| Bent too far | nothing stops it | a rib stops it 0.3 mm further on, at 0.48 % |
+| Fan off centre | lands on a clip | meets a guide first |
+
+The strain is a beam-bending sum. It compares the two shapes; it does not promise
+that the new one survives.
+
+The collar is 14 mm tall instead of 6, which is where the arms get their length. The
+fan sits 8 mm lower than before, and the mount is still 27 mm from the nearest part
+of the Pi.
+
+### Try it before printing the shell
+
+**These arms have not been printed.** `fan_mount_test.3mf` is the fan mount alone, on
+a piece of the shell's top: 47 min and 16 g, against 2 h 19 min and 80 g for the
+shell. Print it as it is, in the filament the shell will be, and fit the fan. If an
+arm cracks there, the shell's will too: hold the fan with the four screws instead.
+
+What has been checked without printing:
+
+- `print_check.py` marks nothing on the shell or the test piece. Each arm stands alone
+  for 24.6 mm and gives 0.34 mm for each newton pushed on its tip; the shell's grille
+  bars give 0.47 and printed.
+- No new overhangs. The mount crosses the vent slots on 3.5 mm bridges, as before.
+- In CAD, a fan 7, 7.5 or 8 mm thick touches nothing but the arms, seated or on its
+  way in. A fan arriving flat and up to 2.4 mm off centre meets a guide before an
+  arm; one tilted 12 degrees can meet an arm first. The camera, the button and the
+  panel are 10 mm or more from the mount.
+- Bambu Studio slices the shell, the test piece and the whole plate with no warning.
+
+Not checked: whether the arms survive, how firm the click is, and how tight a 7 mm
+fan sits. The catch is steep, so a fan with rounded edges may hang a few tenths of a
+millimetre below the collar's rim.
 
 Wiring, using the same pin layout as the power button (pin 1 at the right-hand end):
 
@@ -134,26 +193,36 @@ To fit it: hold the board square, connector edge toward the bottom of the panel
 and right edges of the board until both arms click.
 
 To remove it: push one arm outward with a fingernail and lift that side of the board.
-A rib behind each arm stops it after 0.7 mm, so it cannot be bent far enough to break;
-don't lever against the rib.
+A rib behind each arm stops it after 0.7 mm; don't lever against the rib.
 
-Why the arms look the way they do: the fan clips were 1.2 mm thick with a sharp
-corner at the root, had to bend 0.85 mm, and one snapped. These arms are 1.6 mm thick
+Why the arms look the way they do: the first fan clips were 1.2 mm thick with a sharp
+corner at the root, had to bend 0.85 mm, and snapped. These arms are 1.6 mm thick
 and 14 mm wide, have a rounded root, and only bend 0.4 mm. A thicker arm bent the
 same distance is under more strain, not less, so the smaller bend matters as much as
 the thickness. They are still printed upright, which is the weak direction for any
 printed part: PETG is tougher than PLA here.
+
+These were drawn before the fan's arms were redrawn, and have not been changed. By the
+same sum as the table under "Fan", they are strained 0.47 to 0.65 % as the board goes
+in and 0.83 % against the rib: less than the clips that snapped, more than the fan's
+arms now.
 
 If an arm ever breaks, the standoffs still have their screw holes: four M2 × 6 screws
 hold the camera exactly as before.
 
 ## Check before printing the shell
 
-The fan clips are made for a fan **30 × 30 mm square and 7 to 8 mm thick**. CanaKit
+The fan mount is made for a fan **30 × 30 mm square and 7 to 8 mm thick**. CanaKit
 publishes the 30 × 30 mm size but not the thickness; 7 mm is the figure usually quoted
-for this fan. Measure yours. Anywhere from 7 to 8 mm needs no change. If it is thinner
-or thicker, set `FAN_T_MIN` and `FAN_T_MAX` in the script to 0.5 mm either side of
-your measurement and re-run it.
+for this fan. Measure yours.
+
+- **Size:** the guides are 30.4 mm apart. A wider fan needs a larger `FAN_FIT`.
+- **Thickness:** anywhere from 7 to 8 mm needs no change. If you know it, set
+  `FAN_T_MIN` to your measurement and `FAN_T_MAX` to 0.5 mm more, and re-run the
+  script: the narrower the range, the less the arms bend (0.43 to 0.63 mm for 7.0 to
+  7.5). Do the same for a fan thinner than 7 mm or thicker than 8.
+
+Then print the test piece first: see "Try it before printing the shell" above.
 
 ## Check before printing the front panel
 
@@ -185,9 +254,13 @@ Only `front_panel` changes when you re-run the script with new camera values.
 | `FIT` | 0.25 | clearance between printed parts; raise it if your printer runs tight |
 | `SWITCH_HOLE_D` | 12.4 | power button hole in the back wall (16.4 for a 16 mm button, 0 for no hole) |
 | `SWITCH_X`, `SWITCH_Z` | 32 / 55 | position of the button on the back wall |
-| `FAN_T_MIN`, `FAN_T_MAX` | 7.0 / 8.0 | range of fan thickness the clips hold |
+| `FAN_T_MIN`, `FAN_T_MAX` | 7.0 / 8.0 | range of fan thickness the arms hold (narrower = less bend) |
 | `FAN_HOLE_PITCH` | 24.0 | spacing of the optional fan screw holes (0 removes the whole fan mount) |
-| `FAN_GAP` | 6.0 | height of the fan collar = air gap between the vents and the fan |
+| `FAN_GAP` | 14.0 | height of the fan collar, and most of the arms' length: a shorter collar strains them more |
+| `FAN_ARM_T`, `FAN_ARM_TIP_T` | 2.0 / 1.0 | arm thickness at the root / at the catch |
+| `FAN_CATCH_ANGLE` | 70 | steepness of the catch (steeper = less bend, a softer hold) |
+| `FAN_STOP_GAP` | 0.3 | how far past its working bend the rib behind each arm lets it go |
+| `FAN_FIT` | 0.2 | clearance each side of the fan, between the guides |
 | `M3_PILOT`, `PI_SCREW_PILOT`, `CAM_SCREW_PILOT` | 2.8 / 2.15 / 1.7 | self-tapping hole sizes |
 
 ## Where the dimensions come from

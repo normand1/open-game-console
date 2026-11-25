@@ -39,9 +39,10 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   script (`uv run` it to remake the files), and its README has the print plates, how
   each part lies on the bed, the hardware, assembly, wiring and the parameters.
   - Arcade Wedge (with the camera), in the folder itself:
-    [case/README.md](case/README.md). The one that has been printed. One of its fan
-    clips snapped: [Camera mount](case/README.md#camera-mount) has why, and the shape
-    used since.
+    [case/README.md](case/README.md). The one that has been printed. Both of its fan
+    clips snapped as the fan went in: [Fan](case/README.md#fan) has why, and the arms
+    drawn since, which are not printed yet:
+    [Try it before printing the shell](case/README.md#try-it-before-printing-the-shell).
   - 16-Bit Mini (with or without the camera):
     [case/16bit_mini/README.md](case/16bit_mini/README.md). Not printed:
     [What has been checked](case/16bit_mini/README.md#what-has-been-checked).

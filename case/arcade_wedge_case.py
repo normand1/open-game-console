@@ -15,6 +15,9 @@ Four printed parts (all print without supports):
     bezel        red    - front trim ring, printed back-face-down
     front_panel  teal   - camera panel, printed face-down
 
+It also writes fan_mount_test: the fan mount alone, cut out of the shell's top, to try
+the fan in before printing the whole shell.
+
 Coordinate frame of the assembled case (mm):
     X  left -> right as you look at the front      (case is centred, +/-55)
     Y  front (-50) -> back (+50)
@@ -109,14 +112,29 @@ VENT_PITCH, VENT_W, VENT_L, VENT_Y = 8.0, 3.5, 36.0, 14.0
 # snaps onto a collar under the top vents and blows down onto the SoC
 FAN_SIZE = 30.0          # square frame
 FAN_T = 7.0              # frame thickness of the reference model
-FAN_T_MIN, FAN_T_MAX = 7.0, 8.0   # range of fan thickness the clips hold firmly
+FAN_T_MIN, FAN_T_MAX = 7.0, 8.0   # range of fan thickness the arms hold
 FAN_HOLE_PITCH = 24.0    # optional screw holes (standard 30 mm fan spacing; 0 = no fan mount)
-FAN_GAP = 6.0            # collar height = air gap between the vents and the fan
+FAN_GAP = 14.0           # collar height = air gap between the vents and the fan.  The arms
+                         # are rooted in the top, so this is also most of their length:
+                         # a longer arm is strained less by the same bend
 FAN_PILOT_EXTRA = 0.9    # pilot holes continue this far into the top (leaves 1.5 mm skin)
 FAN_FIT = 0.2            # side clearance around the fan frame
-CLIP_T, CLIP_W = 1.2, 12.5        # spring clip thickness / width
-CLIP_ANGLE = 60.0        # catch face, deg from the fan face (steep = prints clean,
-                         # and lets one clip hold any thickness in the range above)
+# The two spring arms (front and back).  The first ones were 1.2 mm thick and 14 mm long
+# with a sharp root, bent 0.85 to 1.05 mm, and both snapped as the fan went in.
+FAN_ARM_W = 12.5         # width: the solid strip of the top between two vent slots
+FAN_ARM_T = 2.0          # thickness at the root ...
+FAN_ARM_TIP_T = 1.0      # ... tapering to this at the catch, so the bend is shared along the arm
+FAN_ARM_FILLET = 2.0     # radius where each arm meets the top
+FAN_CATCH_ANGLE = 70.0   # catch face, deg from the fan face (steeper = less bend to get
+                         # the fan past it, and one arm holds the whole thickness range)
+FAN_CATCH_OVER = 0.4     # the catch runs on this far past the thickest fan
+FAN_STOP_GAP = 0.3       # a rigid rib behind each arm stops it this far past its working bend
+FAN_GUIDE_X0, FAN_GUIDE_W = 10.0, 3.5   # rigid guides either side of each arm: where they
+                                        # start (from the fan's middle) and how wide they are
+FAN_GUIDE_PAST = 3.0     # the guides reach this far past the arms' tips: their lead-in and
+                         # 0.5 mm of straight face, so the fan is centred and square before
+                         # it touches an arm
+FAN_LIP_T, FAN_LIP_H = 1.6, 4.0   # left / right lips: thickness, and how far they reach down the fan
 FAN_X, FAN_Y = 0.0, VENT_Y   # fan centre; FAN_X must be a multiple of VENT_PITCH so
                              # the four screw holes land between the vent slots
 
@@ -331,35 +349,69 @@ def fan_hole_points():
     return [(FAN_X + sx * h, FAN_Y + sy * h) for sx in (-1, 1) for sy in (-1, 1)]
 
 
+def fillet_arc(cx, f, a0, a1, n=8):
+    """Points of a root fillet of radius f, as (u, h) with h measured from the root."""
+    return [(cx + f * cos(radians(a0 + (a1 - a0) * i / n)),
+             f + f * sin(radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def fan_arm_profile():
+    """Cross-section of one fan spring arm as (u, h) points: u = distance from the fan's
+    middle, h = distance below the inner face of the top.  Also the sizes that follow."""
+    half, f = FAN_SIZE / 2, FAN_ARM_FILLET
+    ui = half + FAN_FIT                              # inner face
+    uo0, uo1 = ui + FAN_ARM_T, ui + FAN_ARM_TIP_T    # outer face at the root / at the catch
+    tc = tan(radians(FAN_CATCH_ANGLE))
+    # the catch presses a FAN_T_MIN fan lightly against the rim; a thicker fan rests
+    # further down the same face and holds the arm a little open
+    h_a = FAN_GAP + FAN_T_MIN - (ui - (half - 0.1)) * tc
+    h_b = FAN_GAP + FAN_T_MAX + FAN_CATCH_OVER       # hook tip
+    du = (h_b - h_a) / tc                            # how far the hook reaches in = the bend
+    h_flat = h_b + 0.3
+    lead = du + 0.5                                  # lead-in: 30 deg off the way the fan is pushed,
+    h_end = h_flat + lead * tan(radians(60.0))       # out to 0.5 mm past the inner face
+    pts = [(ui - f, -0.01)] + fillet_arc(ui - f, f, -90, 0)
+    pts += [(ui, h_a), (ui - du, h_b), (ui - du, h_flat), (ui + 0.5, h_end), (uo1, h_end), (uo1, h_a)]
+    pts += fillet_arc(uo0 + f, f, 180, 270) + [(uo0 + f, -0.01)]
+    return pts, {"ui": ui, "uo0": uo0, "uo1": uo1, "du": du, "h_a": h_a, "h_b": h_b,
+                 "h_flat": h_flat, "h_end": h_end}
+
+
 def fan_collar():
     """Snap-in fan mount under the top vents.
 
     A square collar seals the gap between the vents and the fan (so the fan pulls
     outside air, not case air).  The fan is pushed against the collar's rim and held
-    by two spring clips (front and back); two lips (left and right) locate it.
+    by two spring arms (front and back); two lips (left and right) locate it.
     Everything grows straight out of the top, so it prints without supports with
-    the shell upside-down."""
+    the shell upside-down.
+
+    The arms are printed upright, so they bend across the layers, the weak way.  What
+    keeps them whole is a small strain, not a thick arm: they are long (rooted in the
+    top, FAN_GAP above the fan), tapered, round at the root, and bend only as far as
+    the steep catch needs.  A rib behind each one stops it there, and two guides beside
+    it centre the fan before it reaches the arm's tip."""
     zc = H - TOP_T                                   # inner face of the top
     zs = zc - FAN_GAP                                # rim the fan sits against
     half = FAN_SIZE / 2
     o = half + 0.5                                   # collar outer half-size
-    ui = half + FAN_FIT                              # inner face of clips and lips
-    uo = ui + CLIP_T                                 # outer face of clips and lips
+    ui = half + FAN_FIT                              # inner face of arms, guides and lips
+    uo = ui + FAN_LIP_T                              # outer face of the lips
     x_slot = 2 * VENT_PITCH - VENT_W / 2             # near edge of the vent slot beside the fan
-    y_wall = ui - 0.8                                # collar face behind each clip (0.8 gap)
+    y_wall = ui - 0.8                                # collar face behind each arm (0.8 gap)
 
     bore = Circle(half - 1.0) & Rectangle(2 * (x_slot - 1.25), 2 * (y_wall - 1.2))
     ring = RectangleRounded(2 * o, 2 * o, 2.0) + Rectangle(2 * uo, 12.0) - bore
-    for s in (-1, 1):                                # room for the clips to flex
-        ring -= Pos(0, s * (y_wall + 5.0)) * Rectangle(CLIP_W + 1.6, 10.0)
+    for s in (-1, 1):                                # room for the arms to flex
+        ring -= Pos(0, s * (y_wall + 5.0)) * Rectangle(FAN_ARM_W + 1.6, 10.0)
     collar = Pos(FAN_X, FAN_Y, zs) * extrude(ring, FAN_GAP + 0.01)
 
     # left / right lips that locate the fan sideways (chamfered lead-in)
-    lip_h = 3.0
+    ch = 1.2
     for s in (-1, 1):
         prof = Polygon((FAN_X + s * ui, zs + 0.01), (FAN_X + s * uo, zs + 0.01),
-                       (FAN_X + s * uo, zs - lip_h), (FAN_X + s * (ui + 0.8), zs - lip_h),
-                       (FAN_X + s * ui, zs - lip_h + 0.8), align=None)
+                       (FAN_X + s * uo, zs - FAN_LIP_H), (FAN_X + s * (ui + ch), zs - FAN_LIP_H),
+                       (FAN_X + s * ui, zs - FAN_LIP_H + ch), align=None)
         collar += extrude(Plane.XZ.offset(-FAN_Y) * prof, amount=6.0, both=True)
 
     # the left / right walls sit beside a vent slot: start them on solid material and
@@ -369,19 +421,25 @@ def fan_collar():
                       (FAN_X + s * (uo + 1.0), zc + 0.02 - (uo + 1.0 - x_slot)), align=None)
         collar -= extrude(Plane.XZ.offset(-FAN_Y) * tri, amount=o + 1, both=True)
 
-    # front / back spring clips, rooted in the top so their whole length can flex.
-    # The steep catch face presses a FAN_T_MIN fan lightly against the rim and
-    # simply sits a little further out for anything up to FAN_T_MAX.
-    t60 = tan(radians(CLIP_ANGLE))
-    z_a = FAN_T_MIN - (ui - (half - 0.1)) * t60      # where the catch face starts
-    z_b = FAN_T_MAX + 0.3                            # where it ends (hook tip)
-    du = (z_b - z_a) / t60                           # how far the hook reaches in
-    lead = du + 0.4                                  # 45 deg lead-in for pushing the fan in
-    pts = [(ui, -FAN_GAP - 0.01), (ui, z_a), (ui - du, z_b), (ui - du, z_b + 0.4),
-           (ui - du + lead, z_b + 0.4 + lead), (uo, z_b + 0.4 + lead), (uo, -FAN_GAP - 0.01)]
+    def side(pts, s, x, w):
+        """A (u, h) outline on the front (s = -1) or back (s = +1) of the fan, w wide at x."""
+        prof = Polygon(*[(FAN_Y + s * u, zc - h) for u, h in pts], align=None)
+        return extrude(Plane.YZ.offset(FAN_X + x) * prof, amount=w / 2, both=True)
+
+    pts, d = fan_arm_profile()
+    f = FAN_ARM_FILLET
+    # the stop: its face follows the arm's back, a working bend and FAN_STOP_GAP away
+    g = d["du"] + FAN_STOP_GAP
+    stop = [(d["uo0"] + g, -0.01), (d["uo0"] + g, f), (d["uo1"] + g, d["h_a"]),
+            (d["uo1"] + g, d["h_flat"]), (d["uo1"] + g + 4.0, d["h_flat"]), (d["uo0"] + g + 9.0, -0.01)]
+    # a guide: straight down the fan's edge to past the arm's tip, then a 45 deg lead-in
+    h_g, c = d["h_end"] + FAN_GUIDE_PAST, FAN_GUIDE_PAST - 0.5
+    guide = [(ui, -0.01), (ui, h_g - c), (ui + c, h_g), (ui + c + 1.5, h_g), (ui + 8.5, -0.01)]
     for s in (-1, 1):
-        prof = Polygon(*[(FAN_Y + s * u, zs - z) for u, z in pts], align=None)
-        collar += extrude(Plane.YZ.offset(FAN_X) * prof, amount=CLIP_W / 2, both=True)
+        collar += side(pts, s, 0.0, FAN_ARM_W)
+        collar += side(stop, s, 0.0, 4.0)
+        for sx in (-1, 1):
+            collar += side(guide, s, sx * (FAN_GUIDE_X0 + FAN_GUIDE_W / 2), FAN_GUIDE_W)
     return collar
 
 
@@ -453,6 +511,13 @@ def make_shell(F):
             shell -= Pos(x, y, H - TOP_T - FAN_GAP - 0.01) * Cylinder(
                 M3_PILOT / 2, FAN_GAP + FAN_PILOT_EXTRA + 0.01, align=(C, C, MIN))
     return shell
+
+
+def make_fan_test(shell):
+    """The patch of the shell's top that carries the fan mount, as a part of its own:
+    a short print to try the fan in before printing the whole shell."""
+    return shell & box_between(FAN_X - 21.0, FAN_X + 21.0, FAN_Y - 30.0, FAN_Y + 30.0,
+                               H - TOP_T - 40.0, H + 1.0)
 
 
 # ============================================================================
@@ -693,6 +758,19 @@ def main():
         bb = shape.bounding_box()
         print(f"{name:12s} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:5.1f} mm  "
               f"zmin={bb.min.Z:+.3f}  vol={shape.volume / 1000:6.1f} cm3  valid={shape.is_valid}")
+
+    # the fan mount alone, the same way up as the shell
+    if FAN_HOLE_PITCH > 0:
+        test = Pos(-FAN_X, FAN_Y, H) * Rot(180, 0, 0) * make_fan_test(parts["shell"])
+        export_stl(test, str(out / "stl" / "fan_mount_test.stl"), tolerance=0.01, angular_tolerance=0.1)
+        bb = test.bounding_box()
+        print(f"{'fan_mount_test':12s} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:5.1f} mm  "
+              f"zmin={bb.min.Z:+.3f}  vol={test.volume / 1000:6.1f} cm3  valid={test.is_valid}")
+        test.label = "fan_mount_test"
+        test.color = Color(*COLORS["shell"])
+        mesher = Mesher()
+        mesher.add_shape(test, linear_deflection=0.01, angular_deflection=0.1, part_number="fan_mount_test")
+        mesher.write(str(out / "fan_mount_test.3mf"))
 
     # one 3MF with all four parts laid out on a plate
     layout = {"base": (-60, 55), "shell": (60, 55), "bezel": (-60, -55), "front_panel": (60, -50)}

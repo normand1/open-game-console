@@ -127,6 +127,13 @@ one stops it at about 0.9 mm. They are still printed upright, the weak direction
 bend them only as far as needed. If one ever breaks, the collar has four screw holes
 24 mm apart: four M3 × 12 screws hold a fan with corner holes.
 
+Both of the Arcade Wedge's clips have since snapped, and its arms were redrawn by
+working out the strain in them
+([Why the arms look the way they do](../README.md#why-the-arms-look-the-way-they-do)).
+By the same sum these arms are strained 0.63 to 0.86 % as the fan goes in: the clips
+that snapped were at 0.85 to 1.05 %, and the Arcade Wedge's arms now are at 0.26 to
+0.35 %. These have not been redrawn, so have the screws ready.
+
 ## Check before printing the top
 
 The arms hold a fan **30 × 30 mm square and 7.0 to 7.6 mm thick**. CanaKit publishes
