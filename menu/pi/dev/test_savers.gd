@@ -12,8 +12,9 @@ extends SceneTree
 
 const Savers := preload("res://savers.gd")
 const STEP := 1.0 / 30.0  # the menu draws a saver thirty times a second
-## The fewest games (walls hit, riders gone by) each should finish in half an hour.
-const AT_LEAST := {"bounce": 200, "warp": 30, "snake": 3, "bricks": 8, "maze": 15}
+## The fewest games (walls hit, riders gone by, raiders shot down) each should finish in
+## half an hour.
+const AT_LEAST := {"bounce": 200, "warp": 30, "snake": 3, "bricks": 8, "maze": 15, "dogfight": 60}
 const GIVE_UP := 180.0
 
 var _canvas: Control
@@ -68,7 +69,7 @@ func _run() -> void:
 				await process_frame
 		if name == "shuffle":
 			print("shuffle: showed %s" % ", ".join(shown.keys()))
-			# One to begin with and another each time it changes: four of the five in
+			# One to begin with and another each time it changes: four of the six in
 			# half an hour, as it chooses by chance.
 			failed = failed or shown.size() < mini(4, 1 + int(minutes * 60.0 / Savers.SHUFFLE_EVERY))
 			continue
@@ -80,6 +81,8 @@ func _run() -> void:
 			line += ", each %.1f s on average (%.1f to %.1f)" % [total / lasted.size(), lasted.min(), lasted.max()]
 		if name == "snake":
 			line += ", longest %d squares" % longest
+		if name == "dogfight":
+			line = line.replace(" in ", " raiders down in ") + ", %d by the fighter" % _saver._scene._kills
 		if name == "bounce":  # less the one cheered above
 			line = line.replace(" in ", " walls in ") + ", %d corners" % (_saver._scene._corners - 1)
 		var enough: int = roundi(AT_LEAST[name] * minutes / 30.0)

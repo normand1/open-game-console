@@ -553,7 +553,7 @@ back. Both are kept in `~/.config/console/screen.json`, and a size that was bein
 when the power went is put back at the next start. `CONSOLE_MODE` is over the file.
 Games are told the margin in `CONSOLE_SAFE_AREA` (CLAUDE.md says how to use it). The
 third row is what the menu shows while it rests ([Screen savers](#screen-savers)): Dim
-logo, Bounce, Warp, Snake, Bricks, Maze, or All five, shuffled. OK on that row shows
+logo, Bounce, Warp, Snake, Bricks, Maze, Dogfight, or All six, shuffled. OK on that row shows
 it now, until the next press. It is kept in `screen.json` too, as `"saver"`.
 
 ![the Theme screen, in Midnight Grimoire](docs/theme.png)
@@ -709,7 +709,7 @@ the list scroll.
 
 ![the screen saver's row on the Screen screen, and Bounce, Warp, Snake, Bricks and Maze on wizardbox](docs/savers.png)
 
-While it rests the menu shows the small dim logo, or one of five screen savers, chosen
+While it rests the menu shows the small dim logo, or one of six screen savers, chosen
 on the Screen screen's third row. Each plays itself:
 
 - **Bounce**: the console's logo crosses the screen and comes back off each wall in a
@@ -724,14 +724,33 @@ on the Screen screen's third row. Each plays itself:
   comes down in a little over a minute.
 - **Maze**: a maze is dug out of the dark, and a wizard searches it for a gem, leaving
   a dot where he has been. Then the walls go and another is dug.
-- **All five, shuffled** plays one of the five, another each time and every three
+- **Dogfight**: from the cockpit of a fighter that guards an armada of carriers and
+  frigates, a chase after the raiders that make runs at them. The fighter picks a
+  raider, banks after it and fires once it is in the sights; a raider shot down
+  tumbles apart in pieces and another jumps in. The big ships' guns fire at the
+  raiders too, and now and then one comes at the fighter head on and lights its
+  shield. The dashboard has a radar, a target screen with the target turning in
+  green, the kills, the shield and the throttle. A raider goes down about every eight
+  seconds.
+- **All six, shuffled** plays one of the six, another each time and every three
   minutes.
+
+![Dogfight: a raider in the sights against the planet, a frigate passing](docs/dogfight.png)
 
 They are `pi/launcher/savers.gd`, one class each, which `launcher.gd` steps and draws
 while it rests. Each is mostly black and never still, a new wall or maze stands a
 little to one side of the last, and none draws anything that covers the screen (each
 such draw costs this Pi about 9 ms). They play on the menu's grid, inside the margin,
 and in the printed case's colours whatever the theme.
+
+Dogfight's cockpit is the one thing a saver keeps in place: it is dark, covers about a
+fifth of the screen, and sways a little with each turn, and its lamps and screens never
+stop changing. Its ships are boxes, shaded flat in five steps and drawn far to near as
+`draw_primitive` quads, so it loads no pictures at all. The planet is a ball of quads
+coloured once, as it is too far off to change. It is the costliest saver: on
+wizardbox, drawn at 1080p on a screen in memory, it held 60 frames a second (1,201 in
+20 s) with Godot taking 62% of a core, where Warp took 21% the same way. Its script is
+about 4.5 ms of each frame. It has not yet been watched on the TV.
 
 On wizardbox each draws 60 frames a second (595 to 601 in ten seconds), and the
 driver holds 124 to 128 buffers, as it does for the menu. The menu's process takes
@@ -894,7 +913,7 @@ pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the l
                         order, the Apps button and the search; dev/test_library.gd tests it
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme
                         screen's state and words; dev/test_theme.gd tests it
-pi/launcher/savers.gd   the five screen savers the resting menu can show; dev/test_savers.gd
+pi/launcher/savers.gd   the six screen savers the resting menu can show; dev/test_savers.gd
                         plays each through half an hour in a few seconds
 pi/wifi.py              scans and joins through nmcli, for wifi.gd; dev/test_wifi.py tests it
 pi/wifi-country.sh      sets the Wi-Fi country, as root (setup-pi.sh installs it)
@@ -961,7 +980,7 @@ against a stand-in for `nmcli` that answers as the Pi's did (14 tests, 10 s).
 
 A screen saver shows on a Mac as on the Pi: OK on its row of the Screen screen, or the
 menu started with `CONSOLE_IDLE=5` once one is chosen. `godot --headless --path
-pi/launcher -s "$PWD/pi/dev/test_savers.gd"` plays each of the five through half an
+pi/launcher -s "$PWD/pi/dev/test_savers.gd"` plays each of the six through half an
 hour of its own time with no window, in about a minute, and says how many games each
 finished and how long they took. It ends with 1 if one has stuck.
 `CONSOLE_SAVER_TRACE=1` has the menu print the frames a saver drew, every ten seconds.

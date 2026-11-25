@@ -249,10 +249,10 @@ const SCREEN_MODES := ["1920x1080", "1280x720"]
 const SCREEN_NAMES := {"1920x1080": "1080p", "1280x720": "720p"}
 const KEEP_FOR := 15.0  # seconds to keep a new size before it is taken back
 ## What the menu shows while it rests, as the Screen row offers them: the dim logo, one
-## of savers.gd's five, or a different one of the five each time and every few minutes.
-const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "shuffle"]
+## of savers.gd's six, or a different one of the six each time and every few minutes.
+const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "dogfight", "shuffle"]
 const SAVER_NAMES := {"logo": "Dim logo", "bounce": "Bounce", "warp": "Warp", "snake": "Snake",
-	"bricks": "Bricks", "maze": "Maze", "shuffle": "All five, shuffled"}
+	"bricks": "Bricks", "maze": "Maze", "dogfight": "Dogfight", "shuffle": "All six, shuffled"}
 const SAVER_SLEEP := 16666  # microseconds between frames while one plays: 60 a second
 const RESET_HOLD := 3.0  # seconds OK is held to erase the console
 ## Where sound can go (session.py's names), and what the Sound screen calls each.
