@@ -1,6 +1,6 @@
 extends RefCounted
 ## The screen savers: what the menu shows while it rests, in place of the dim logo
-## (launcher.gd's _rest(); the Screen screen chooses one). Six small scenes that play
+## (launcher.gd's _rest(); the Screen screen chooses one). Seven small scenes that play
 ## themselves:
 ##
 ##   bounce   the console's logo off the walls, a new colour each time, a cheer for a corner
@@ -9,19 +9,23 @@ extends RefCounted
 ##   bricks   a bat and ball that knock down a wall of bricks
 ##   maze     a maze dug out of the dark, and a wizard who searches it for a gem
 ##   dogfight from a fighter's cockpit, a chase after raiders round an armada of big ships
+##   town     a painted village whose people go about their days, with a fair now and then
 ##
-## Each is mostly black and never still, so nothing stays lit in one place on the TV, and
-## each is drawn with small rectangles and small textures only: on this Pi a draw that
-## covers the screen costs about 9 ms. They play on launcher.gd's 640 x 360 grid, inside
-## the margin a TV cuts off. The launcher makes one, then calls step() and draw() each
-## frame. CONSOLE_SAVER_TRACE=1 prints the frames drawn every ten seconds.
+## The first six are mostly black and never still, so nothing stays lit in one place on
+## the TV, and each is drawn with small rectangles and small textures only: on this Pi a
+## draw that covers the screen costs about 9 ms. The town is the exception: a painting
+## covers the screen, lit through a day and a night and drifting up and down (town.gd).
+## They play on launcher.gd's 640 x 360 grid, inside the margin a TV cuts off. The
+## launcher makes one, then calls step() and draw() each frame. CONSOLE_SAVER_TRACE=1
+## prints the frames drawn every ten seconds.
 
 const U := 3.0  # screen pixels to a grid square, as in launcher.gd
 const GRID := Vector2(640, 360)
 
-const NAMES := ["bounce", "warp", "snake", "bricks", "maze", "dogfight"]
+const NAMES := ["bounce", "warp", "snake", "bricks", "maze", "dogfight", "town"]
 ## With any other choice ("shuffle"), a different one of NAMES takes over this often.
 const SHUFFLE_EVERY := 180.0
+const TOWN := preload("res://town.gd")
 
 # The case's colours (launcher.gd), and a few more for the games.
 const SHELL := Color("222326")
@@ -75,6 +79,8 @@ func _begin() -> void:
 			_scene = Bricks.new()
 		"dogfight":
 			_scene = Dogfight.new()
+		"town":
+			_scene = Town.new()
 		_:
 			_scene = Maze.new()
 	_scene.font = _font
@@ -83,9 +89,15 @@ func _begin() -> void:
 
 
 ## How many games the scene has finished (walls hit, for bounce; riders, for warp;
-## raiders shot down, for dogfight).
+## raiders shot down, for dogfight; errands run, for the town).
 func rounds() -> int:
 	return _scene.rounds
+
+
+## Frames a second the one playing now wants: 60, or 30 for the town, which covers the
+## screen with a painting and would draw an uneven 36 or so on the Pi.
+func frame_rate() -> int:
+	return _scene.frame_rate
 
 
 func step(delta: float) -> void:
@@ -108,11 +120,12 @@ func draw(canvas: CanvasItem, bleed: Rect2) -> void:
 	_scene.draw(canvas, Rect2(bleed.position / U, bleed.size / U))
 
 
-## What the six have in common: the helpers they draw with, in grid squares.
+## What the seven have in common: the helpers they draw with, in grid squares.
 class Scene:
 	var font: Font
 	var font_size := 0
 	var rounds := 0
+	var frame_rate := 60
 
 	func begin() -> void:
 		pass
@@ -2033,6 +2046,26 @@ class Dogfight extends Scene:
 		canvas.draw_rect(Rect2(area.position.x - 3, area.end.y, area.size.x + 6, 3), EDGE)
 		canvas.draw_rect(Rect2(area.position - Vector2(3, 0), Vector2(3, area.size.y)), EDGE)
 		canvas.draw_rect(Rect2(area.end.x, area.position.y, 3, area.size.y), EDGE)
+
+
+# ----------------------------------------------------------------------------- town
+
+## Willowbend, a painted village, with its people living their days over it: town.gd,
+## with its pictures in town/ (art/town/make.py makes them).
+class Town extends Scene:
+	var _town: RefCounted
+
+	func begin() -> void:
+		frame_rate = 30
+		_town = TOWN.new()
+		_town.begin()
+
+	func step(delta: float) -> void:
+		_town.step(delta)
+		rounds = _town.rounds
+
+	func draw(canvas: CanvasItem, bleed: Rect2) -> void:
+		_town.draw(canvas, Rect2(bleed.position * U, bleed.size * U))
 
 
 ## A piece of a ship in the dogfight: a box with its ends square to one axis, each end

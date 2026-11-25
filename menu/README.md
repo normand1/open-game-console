@@ -553,7 +553,7 @@ back. Both are kept in `~/.config/console/screen.json`, and a size that was bein
 when the power went is put back at the next start. `CONSOLE_MODE` is over the file.
 Games are told the margin in `CONSOLE_SAFE_AREA` (CLAUDE.md says how to use it). The
 third row is what the menu shows while it rests ([Screen savers](#screen-savers)): Dim
-logo, Bounce, Warp, Snake, Bricks, Maze, Dogfight, or All six, shuffled. OK on that row shows
+logo, Bounce, Warp, Snake, Bricks, Maze, Dogfight, Town, or All seven, shuffled. OK on that row shows
 it now, until the next press. It is kept in `screen.json` too, as `"saver"`.
 
 ![the Theme screen, in Midnight Grimoire](docs/theme.png)
@@ -709,7 +709,7 @@ the list scroll.
 
 ![the screen saver's row on the Screen screen, and Bounce, Warp, Snake, Bricks and Maze on wizardbox](docs/savers.png)
 
-While it rests the menu shows the small dim logo, or one of six screen savers, chosen
+While it rests the menu shows the small dim logo, or one of seven screen savers, chosen
 on the Screen screen's third row. Each plays itself:
 
 - **Bounce**: the console's logo crosses the screen and comes back off each wall in a
@@ -732,16 +732,45 @@ on the Screen screen's third row. Each plays itself:
   shield. The dashboard has a radar, a target screen with the target turning in
   green, the kills, the shield and the throttle. A raider goes down about every eight
   seconds.
-- **All six, shuffled** plays one of the six, another each time and every three
+- **Town**: a painted village, Willowbend, with its people going about their days
+  over it, drawn as a 16-bit role-playing game draws a town's people. The miller
+  carries flour to the bakery, the old fisherman sits on the dock and now and then
+  holds up a fish (or a boot), children play tag and fish off the bridge, the guard
+  walks his round, the elder feeds the birds at the well, water is drawn, letters are
+  brought to doors, and people stop each other to talk, in bubbles. Each day the
+  meadow holds something: a farmers' market, a travelling merchant's wagon, a fair
+  (a big top, a roundabout, a Ferris wheel, a game, a high striker, a fortune teller,
+  and fireworks at night), or kites and a picnic. A day lasts eleven minutes: at dusk
+  the windows light up and most go in, and at night a few stay out.
+- **All seven, shuffled** plays one of the seven, another each time and every three
   minutes.
 
 ![Dogfight: a raider in the sights against the planet, a frigate passing](docs/dogfight.png)
 
+![Town: a fair day, and the same fair at night with fireworks](docs/town.png)
+
 They are `pi/launcher/savers.gd`, one class each, which `launcher.gd` steps and draws
-while it rests. Each is mostly black and never still, a new wall or maze stands a
-little to one side of the last, and none draws anything that covers the screen (each
-such draw costs this Pi about 9 ms). They play on the menu's grid, inside the margin,
-and in the printed case's colours whatever the theme.
+while it rests. The first six are mostly black and never still, a new wall or maze
+stands a little to one side of the last, and none draws anything that covers the
+screen (each such draw costs this Pi about 9 ms). They play on the menu's grid, inside
+the margin, and in the printed case's colours whatever the theme.
+
+Town is the exception: a painting covers the screen
+(`gen-images/villages/willowbend.png`), in its own colours, with nothing kept from the
+margin but the painting's edges. It is not one to leave on a TV that keeps ghosts:
+only the light through the day and the view drifting up and down over the painting
+change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
+([Change how it looks](#change-how-it-looks)). Its people are put together from parts
+(a head, hair, a hat, a body, what they hold), so 21 townsfolk and 12 visitors share
+one set of poses; each finds its way over a grid of the ground they may stand on, and
+the parts of the painting that stand in front of them (the well, the bakery, two trees,
+the bridge, the grocer's counter) are cut out of it and drawn again over anyone behind
+them. On wizardbox's TV, started from the menu as a game with `pi/dev/saver_bench.gd`,
+it drew 36 frames a second when asked for 60 (uneven against the TV's 60), with Godot
+taking 42% of a core, so it asks for 30, and holds them (300 or 301 in ten seconds)
+with its main thread at about a third of a core. Its script is 7 to 8 ms of each frame
+there (1 ms on the Mac), the driver held 116 buffers (137 MB), and the bench 227 MB.
+It has not been watched in the menu itself, nor by a person for hours.
 
 Dogfight's cockpit is the one thing a saver keeps in place: it is dark, covers about a
 fifth of the screen, and sways a little with each turn, and its lamps and screens never
@@ -757,8 +786,9 @@ driver holds 124 to 128 buffers, as it does for the menu. The menu's process tak
 16% of one core for Bounce, 19% for Bricks, 22% for Maze, 24% for Snake and 28% for
 Warp, against 2% for the dim logo and 4% for the lit Screen screen, and the Pi ran a
 degree or two warmer (54 °C). At 30 frames a second they took half that (8 to 14%):
-`SAVER_SLEEP` in `launcher.gd` is the time between frames. The dim logo is the
-default: it is what a console that should do least while it waits is left on.
+each scene's `frame_rate` in `savers.gd` sets the time between frames (60 a second,
+or 30 for Town). The dim logo is the default: it is what a console that should do
+least while it waits is left on.
 
 ## Updates
 
@@ -874,6 +904,17 @@ and the card (not measured). A game started while an upgrade runs is not stopped
 
   Without `pi/launcher/opening/` the menu plays only the logo intro, and the same
   happens if a picture fails to load.
+- **Town.** `python3 art/town/make.py` (Pillow) makes the Town saver's pictures, into
+  `pi/launcher/town/`: the painting as a WebP, the parts of it that stand in front of
+  people, one sheet of every frame of every person, animal, bubble and prop (1,757 of
+  them), and `town.json`, with where each frame is and the map. The people are rows of
+  letters in `art/town/folk.py` (heads, hair, hats, bodies in each pose) and the cast
+  in `make.py`; what they hold, the bubbles and the animals are in `things.py`, the
+  stalls, tents and rides are drawn from shapes in `props.py`, and where people may
+  walk, the doors, seats, windows and chimneys are outlines on the painting in
+  `town_map.py`. `--check=DIR` also writes every frame, large, and the walking grid
+  over the painting. What they do through the day, and when each event comes, is
+  `town.gd`.
 - **Sounds.** Footsteps on each world's ground, each world's own sound, a rush of air
   for each dive, the landing, the box rising and its start-up chime, then the name's
   blips, the button and the panel flooding. All are made from waves and noise by
@@ -913,8 +954,11 @@ pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the l
                         order, the Apps button and the search; dev/test_library.gd tests it
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme
                         screen's state and words; dev/test_theme.gd tests it
-pi/launcher/savers.gd   the six screen savers the resting menu can show; dev/test_savers.gd
-                        plays each through half an hour in a few seconds
+pi/launcher/savers.gd   the seven screen savers the resting menu can show; dev/test_savers.gd
+                        plays each through half an hour in a few seconds, and
+                        dev/saver_bench.gd draws one and counts its frames
+pi/launcher/town.gd     the Town saver: the village's day, its people and its events;
+                        its pictures are in pi/launcher/town/, made by art/town/
 pi/wifi.py              scans and joins through nmcli, for wifi.gd; dev/test_wifi.py tests it
 pi/wifi-country.sh      sets the Wi-Fi country, as root (setup-pi.sh installs it)
 pi/ssh.sh               turns the SSH server on or off, as root (setup-pi.sh installs it)
@@ -929,6 +973,7 @@ pi/launcher/update.gd   the Update screen's state and words
 pi/timezone.sh          sets the time zone, as root (setup-pi.sh installs it)
 pi/launcher/pad_server.gd, qr_code.gd   the page's server and the code, from Wizard Siege
 art/opening/            cuts the paintings into those pictures (cut.py, depth.py, make.py)
+art/town/               makes the Town saver's people, props, map and pictures (make.py)
 art/make_sounds.py      makes the intro's sounds, into pi/launcher/sounds/
 pi/launcher/intro_sound.gd  plays them in time with the intro
 pi/dev/press.py         press keys or gamepad buttons on the Pi over SSH (--unknown-pad: one no layout knows)
@@ -980,10 +1025,17 @@ against a stand-in for `nmcli` that answers as the Pi's did (14 tests, 10 s).
 
 A screen saver shows on a Mac as on the Pi: OK on its row of the Screen screen, or the
 menu started with `CONSOLE_IDLE=5` once one is chosen. `godot --headless --path
-pi/launcher -s "$PWD/pi/dev/test_savers.gd"` plays each of the six through half an
+pi/launcher -s "$PWD/pi/dev/test_savers.gd"` plays each of the seven through half an
 hour of its own time with no window, in about a minute, and says how many games each
-finished and how long they took. It ends with 1 if one has stuck.
+finished and how long they took (for Town: its errands, its days, the fish caught,
+and the townsperson who did least). It ends with 1 if one has stuck.
 `CONSOLE_SAVER_TRACE=1` has the menu print the frames a saver drew, every ten seconds.
+`CONSOLE_TOWN=fair@520` starts Town on that day's event (`market`, `merchant`, `fair`,
+`kites` or `none`) that many seconds into its 660-second day: 520 is the fair's
+fireworks, 440 dusk. `pi/dev/saver_bench.gd` draws one saver as the resting menu does
+and prints the frames drawn and its script's time every ten seconds; it opens no port
+and writes no file, so it can run beside the menu (its comment has the command for a
+screen in memory on the Pi, whose numbers are only comparable with each other).
 
 The gamepad's server runs on a Mac too. `python3 pi/dev/test_pad_host.py` tests it with
 a stand-in for the virtual controllers, and `session.py`'s way of stopping a game with

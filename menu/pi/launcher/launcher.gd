@@ -249,11 +249,11 @@ const SCREEN_MODES := ["1920x1080", "1280x720"]
 const SCREEN_NAMES := {"1920x1080": "1080p", "1280x720": "720p"}
 const KEEP_FOR := 15.0  # seconds to keep a new size before it is taken back
 ## What the menu shows while it rests, as the Screen row offers them: the dim logo, one
-## of savers.gd's six, or a different one of the six each time and every few minutes.
-const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "dogfight", "shuffle"]
+## of savers.gd's seven, or a different one of the seven each time and every few minutes.
+const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "dogfight", "town", "shuffle"]
 const SAVER_NAMES := {"logo": "Dim logo", "bounce": "Bounce", "warp": "Warp", "snake": "Snake",
-	"bricks": "Bricks", "maze": "Maze", "dogfight": "Dogfight", "shuffle": "All six, shuffled"}
-const SAVER_SLEEP := 16666  # microseconds between frames while one plays: 60 a second
+	"bricks": "Bricks", "maze": "Maze", "dogfight": "Dogfight", "town": "Town",
+	"shuffle": "All seven, shuffled"}
 const RESET_HOLD := 3.0  # seconds OK is held to erase the console
 ## Where sound can go (session.py's names), and what the Sound screen calls each.
 const SOUND_OUTPUTS := ["auto", "hdmi1", "hdmi2", "headphones"]
@@ -1456,7 +1456,7 @@ func _rest(asked := false) -> void:
 		OS.low_processor_usage_mode_sleep_usec = 100000
 	else:
 		_saver = Savers.new(_screen.saver, _small, SMALL)
-		OS.low_processor_usage_mode_sleep_usec = SAVER_SLEEP
+		OS.low_processor_usage_mode_sleep_usec = _saver_sleep()
 	RenderingServer.set_default_clear_color(Color.BLACK)
 	if asked:
 		print("[menu] showing the screen saver: %s" % _screen.saver)
@@ -1464,6 +1464,11 @@ func _rest(asked := false) -> void:
 		print("[menu] resting after %d s with nothing pressed (%s)" % [int(_rest_after), _screen.saver])
 	_tell_phones()
 	_canvas.queue_redraw()
+
+
+## Microseconds between frames while a saver plays: 60 a second, or 30 for the town.
+func _saver_sleep() -> int:
+	return int(1000000.0 / _saver.frame_rate())
 
 
 func _wake() -> void:
@@ -2054,6 +2059,7 @@ func _process(delta: float) -> void:
 	if _resting:
 		if _saver != null:
 			_saver.step(delta)
+			OS.low_processor_usage_mode_sleep_usec = _saver_sleep()  # "shuffle" changes savers
 			_canvas.queue_redraw()
 			return
 		_rest_moved += delta

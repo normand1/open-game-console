@@ -6,15 +6,17 @@ extends SceneTree
 ##   godot --headless --path pi/launcher -s "$PWD/pi/dev/test_savers.gd"
 ##
 ## It ends with 1 if a saver finished fewer games than AT_LEAST, which is what a saver
-## that has stuck does. A script error shows as "SCRIPT ERROR" in what it prints, and one
-## that stops this script (savers.gd not compiling) ends it with 1 after GIVE_UP seconds.
+## that has stuck does, or if somebody in the town hardly did anything. A script error
+## shows as "SCRIPT ERROR" in what it prints, and one that stops this script (savers.gd
+## not compiling) ends it with 1 after GIVE_UP seconds.
 ## --minutes=N plays each for N minutes instead.
 
 const Savers := preload("res://savers.gd")
 const STEP := 1.0 / 30.0  # the menu draws a saver thirty times a second
-## The fewest games (walls hit, riders gone by, raiders shot down) each should finish in
-## half an hour.
-const AT_LEAST := {"bounce": 200, "warp": 30, "snake": 3, "bricks": 8, "maze": 15, "dogfight": 60}
+## The fewest games (walls hit, riders gone by, raiders shot down, errands run) each
+## should finish in half an hour.
+const AT_LEAST := {"bounce": 200, "warp": 30, "snake": 3, "bricks": 8, "maze": 15, "dogfight": 60,
+	"town": 300}
 const GIVE_UP := 180.0
 
 var _canvas: Control
@@ -69,7 +71,7 @@ func _run() -> void:
 				await process_frame
 		if name == "shuffle":
 			print("shuffle: showed %s" % ", ".join(shown.keys()))
-			# One to begin with and another each time it changes: four of the six in
+			# One to begin with and another each time it changes: four of the seven in
 			# half an hour, as it chooses by chance.
 			failed = failed or shown.size() < mini(4, 1 + int(minutes * 60.0 / Savers.SHUFFLE_EVERY))
 			continue
@@ -83,6 +85,18 @@ func _run() -> void:
 			line += ", longest %d squares" % longest
 		if name == "dogfight":
 			line = line.replace(" in ", " raiders down in ") + ", %d by the fighter" % _saver._scene._kills
+		if name == "town":
+			var town: RefCounted = _saver._scene._town
+			var fewest := ""
+			for who: String in town.LOCALS:
+				if fewest == "" or town.errands.get(who, 0) < town.errands.get(fewest, 0):
+					fewest = who
+			line = line.replace(" in ", " errands in ") + ", %d days (%s), %d catches, fewest %d (%s)" % [
+				town.days.size(), ", ".join(town.days.map(func(e: String) -> String: return e if e != "" else "quiet")),
+				town.catches, town.errands.get(fewest, 0), fewest]
+			if town.errands.get(fewest, 0) < 3:
+				line += "  STUCK: someone in the town hardly did anything"
+				failed = true
 		if name == "bounce":  # less the one cheered above
 			line = line.replace(" in ", " walls in ") + ", %d corners" % (_saver._scene._corners - 1)
 		var enough: int = roundi(AT_LEAST[name] * minutes / 30.0)
