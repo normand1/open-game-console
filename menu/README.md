@@ -760,17 +760,27 @@ Town is the exception: a painting covers the screen
 margin but the painting's edges. It is not one to leave on a TV that keeps ghosts:
 only the light through the day and the view drifting up and down over the painting
 change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
-([Change how it looks](#change-how-it-looks)). Its people are put together from parts
-(a head, hair, a hat, a body, what they hold), so 21 townsfolk and 12 visitors share
-one set of poses; each finds its way over a grid of the ground they may stand on, and
+([Change how it looks](#change-how-it-looks)). Its people are cut from four painted
+sprite sheets of villagers walking (`gen-images/villages/willowbend-sprites/`): an old
+angler, a woman with a basket, a girl from the well and a lad from the bridge, each
+facing four ways. The first three are Tobin, Rosa and Lena as painted; everyone else
+is the lad or the girl in their own colours and hats, so 21 townsfolk and 12 visitors
+share the sheets' look. The sheets only walk, so every other pose (fishing, lifting,
+sweeping, sitting) is a standing frame with its arms or legs taken off and new ones
+drawn in that person's colours. The dog is the fifth sheet. Each finds its way over a
+grid of the ground they may stand on, and
 the parts of the painting that stand in front of them (the well, the bakery, two trees,
 the bridge, the grocer's counter) are cut out of it and drawn again over anyone behind
 them. On wizardbox's TV, started from the menu as a game with `pi/dev/saver_bench.gd`,
 it drew 36 frames a second when asked for 60 (uneven against the TV's 60), with Godot
 taking 42% of a core, so it asks for 30, and holds them (300 or 301 in ten seconds)
-with its main thread at about a third of a core. Its script is 7 to 8 ms of each frame
-there (1 ms on the Mac), the driver held 116 buffers (137 MB), and the bench 227 MB.
-It has not been watched in the menu itself, nor by a person for hours.
+with its main thread at about a third of a core. That was with the first, flatter
+people. The painted ones are the same number of sprites from a sheet of 1024 by 1672
+instead of 937 (about 7 MB of graphics memory, not 4), and cost the same: measured
+again the same way, it held 30 (300 or 301 in ten seconds), its script took 6 to 8 ms
+of each frame (1 ms on the Mac), its main thread 30% of a core, the driver 112 buffers
+(137 MB), and the bench 223 MB. The menu itself, resting on Town, took a quarter of a
+core and held 213 buffers (149 MB) with its own. No person has watched it for hours.
 
 Dogfight's cockpit is the one thing a saver keeps in place: it is dark, covers about a
 fifth of the screen, and sways a little with each turn, and its lamps and screens never
@@ -906,10 +916,17 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   happens if a picture fails to load.
 - **Town.** `python3 art/town/make.py` (Pillow) makes the Town saver's pictures, into
   `pi/launcher/town/`: the painting as a WebP, the parts of it that stand in front of
-  people, one sheet of every frame of every person, animal, bubble and prop (1,757 of
-  them), and `town.json`, with where each frame is and the map. The people are rows of
-  letters in `art/town/folk.py` (heads, hair, hats, bodies in each pose) and the cast
-  in `make.py`; what they hold, the bubbles and the animals are in `things.py`, the
+  people, one sheet of every frame of every person, animal, bubble and prop (1,628 of
+  them), and `town.json`, with where each frame is and the map. The people come from
+  the sprite sheets in `gen-images/villages/willowbend-sprites/`, by `art/town/folk.py`:
+  `art/town/labels/` holds each sheet again with every pixel marked by what it is
+  (hair, face, hat, top, sleeve, hand, boot; the colours are in `folk.py`'s `LETTERS`),
+  so a part can take a new colour (in OKLab, keeping its shading) or move to another
+  person, and a pixel editor can correct a label. `folk.py` also draws the hats no
+  sheet wears and the arms and legs of every pose; the cast is in `make.py`, and a
+  person drawn from a sheet is drawn at half the size of the old pixels (`town.gd`
+  reads that from each frame). What they hold, the bubbles and the animals are in
+  `things.py`, the
   stalls, tents and rides are drawn from shapes in `props.py`, and where people may
   walk, the doors, seats, windows and chimneys are outlines on the painting in
   `town_map.py`. `--check=DIR` also writes every frame, large, and the walking grid

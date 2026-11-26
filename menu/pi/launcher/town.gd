@@ -12,7 +12,8 @@ extends RefCounted
 ##
 ## Everything is placed in the painting's own pixels (1536 x 1024), which the screen
 ## shows across its width: 1.25 of them a layout pixel at 1080p, with 160 rows out of
-## sight that the view drifts over. A sprite's pixel is PX layout pixels. The parts of
+## sight that the view drifts over. A sprite's pixel is PX layout pixels, or half that for
+## the people and the dog, who are cut from painted sheets (_k()). The parts of
 ## the painting that stand in front of people (the well, the bakery, two trees, the
 ## bridge's arch, the stall's counter) are cut out of it and drawn again over anyone
 ## behind them.
@@ -596,7 +597,7 @@ func _walk(a: Actor, delta: float, speed: float) -> bool:
 
 
 func _face_by(a: Actor, move: Vector2) -> void:
-	if a.kind != "person":
+	if a.kind != "person" and a.kind != "dog":
 		if absf(move.x) > 0.01:
 			a.flip = move.x < 0.0
 		return
@@ -1814,7 +1815,7 @@ func _launch(by: Actor) -> void:
 	var from := LAUNCH + Vector2(randf_range(-60, 60), 0)
 	if by != null:
 		var tip: Array = _tips.get("wizard/wand/s/1", [10, -26])
-		from = by.at + Vector2(-float(tip[0]) if by.flip else float(tip[0]), float(tip[1])) * SP
+		from = by.at + Vector2(-float(tip[0]) if by.flip else float(tip[0]), float(tip[1])) * SP * _k("wizard/wand/s/1")
 		_sparkle(from, 6)
 	# It bursts somewhere in the top half of what the screen shows: how long it flies
 	# comes from where that is (it slows as it climbs).
@@ -2159,8 +2160,9 @@ func _sprite(canvas: CanvasItem, name: String, at: Vector2, flip := false, lift 
 	var f: Array = _frames.get(name, [])
 	if f.is_empty():
 		return
-	var size := Vector2(f[2], f[3]) * PX
-	var corner := Vector2(f[4], f[5]) * PX
+	var px := PX * (float(f[6]) if f.size() > 6 else 1.0)
+	var size := Vector2(f[2], f[3]) * px
+	var corner := Vector2(f[4], f[5]) * px
 	if flip:
 		corner.x = -corner.x - size.x
 	var pos := (_screen(at - Vector2(0, lift)) + corner).round()
@@ -2168,6 +2170,13 @@ func _sprite(canvas: CanvasItem, name: String, at: Vector2, flip := false, lift 
 	if flip:
 		dest.size.x = -size.x
 	canvas.draw_texture_rect_region(_sheet, dest, Rect2(f[0], f[1], f[2], f[3]), _tint if tint == null else tint)
+
+
+## How big a frame's pixels are against the old ones: 0.5 for the people and the dog,
+## who are cut from painted sheets twice as fine (art/town/folk.py).
+func _k(name: String) -> float:
+	var f: Array = _frames.get(name, [])
+	return float(f[6]) if f.size() > 6 else 1.0
 
 
 func _frame_name(a: Actor) -> String:
@@ -2219,9 +2228,15 @@ func _beast_frame(a: Actor) -> String:
 		"hen":
 			if a.clip == "peck":
 				return "hen/" + ("peck" if a.frame == 0 else "stand")
+	if a.kind == "dog" and (a.clip == "walk" or a.clip == "stand"):
+		if a.clip == "walk":
+			var beat := int(a.walked / 5.0) % 4
+			if beat % 2 == 1:
+				return "dog/walk/%s/%d" % [a.way, beat / 2]
+		return "dog/stand/" + a.way
 	if a.clip == "walk":
 		return "%s/%s" % [a.who, "walk" if int(a.walked / 6.0) % 2 == 0 else "stand"]
-	if _frames.has(a.who + "/" + a.clip):
+	if _frames.has(a.who + "/" + a.clip):  # sitting, lying, grazing: side on
 		return a.who + "/" + a.clip
 	return a.who + "/stand"
 
@@ -2237,7 +2252,7 @@ func _draw_actor(canvas: CanvasItem, a: Actor) -> void:
 	_sprite(canvas, name, a.at, a.flip, lift)
 	if a.line and _tips.has(name):
 		var tip: Array = _tips[name]
-		var from := _screen(a.at) + Vector2(-float(tip[0]) if a.flip else float(tip[0]), float(tip[1])) * PX
+		var from := _screen(a.at) + Vector2(-float(tip[0]) if a.flip else float(tip[0]), float(tip[1])) * PX * _k(name)
 		var bob := a.line_to + Vector2(0, 2.0 if a.bite and int(_time * 6.0) % 2 == 0 else 0.0)
 		canvas.draw_line(from, _screen(bob), Color(_tint.r, _tint.g, _tint.b, 0.6), 2.0)
 		var at := _screen(bob).round()
@@ -2247,13 +2262,16 @@ func _draw_actor(canvas: CanvasItem, a: Actor) -> void:
 		_draw_juggling(canvas, a)
 	if a.lamp and _night > 0.2:
 		var light := _screen(a.at + Vector2(-14 if a.flip else 14, -30))
+		if _tips.has(name):  # the lantern itself, where it hangs in this frame
+			var tip: Array = _tips[name]
+			light = _screen(a.at) + Vector2(-float(tip[0]) if a.flip else float(tip[0]), float(tip[1])) * PX * _k(name)
 		var size := 90.0 * _scale
 		canvas.draw_texture_rect(_glow, Rect2(light - Vector2(size, size) / 2.0, Vector2(size, size)), false,
 			Color(1, 1, 1, _night))
 
 
 func _draw_juggling(canvas: CanvasItem, a: Actor) -> void:
-	var hands := _screen(a.at + Vector2(0, -40))
+	var hands := _screen(a.at + Vector2(0, -34))
 	var colours := [Color("ff5a5a"), Color("ffd24a"), Color("5ab0ff")]
 	for i in 3:
 		var t := fmod(_time * 1.3 + i / 3.0, 1.0)
@@ -2419,8 +2437,9 @@ func _draw_bits(canvas: CanvasItem) -> void:
 
 
 func _draw_bubble(canvas: CanvasItem, a: Actor) -> void:
-	var f: Array = _frames.get(_frame_name(a), [])
-	var top := float(f[5]) if not f.is_empty() else -30.0
+	var name := _frame_name(a)
+	var f: Array = _frames.get(name, [])
+	var top := float(f[5]) * _k(name) if not f.is_empty() else -30.0
 	var at := a.at + Vector2(6.0, (top - 1.0) * SP - a.hop)
 	var pop := clampf(a.bubble_age * 8.0, 0.0, 1.0)
 	_sprite(canvas, "bubble/" + a.bubble, at, false, (1.0 - pop) * -4.0, Color(1, 1, 1, pop).lerp(Color(_tint, pop), 0.3))

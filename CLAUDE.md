@@ -26,8 +26,9 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   hand and gun, and
   [Depth Anything V2](https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf)
   for the layers by distance. `gen-images/villages/` holds four painted villages:
-  Willowbend is the Town screen saver's (`menu/art/town/make.py` draws its people and
-  map; [Screen savers](menu/README.md#screen-savers) has how it plays and what it costs).
+  Willowbend is the Town screen saver's, and `willowbend-sprites/` the painted villagers
+  its people are cut from (`menu/art/town/folk.py`; [Screen savers](menu/README.md#screen-savers)
+  has how it plays and what it costs).
 - `motion-tracking/`: a test of the camera, and the hand tracker a game would use.
   It puts a box on each hand the camera sees. Its second mode stretches strings
   between two pinches, to flick and play: `pi/app/strings.gd` is the pattern for
