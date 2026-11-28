@@ -2487,12 +2487,15 @@ static func has_camera() -> bool:
 	if not DirAccess.dir_exists_absolute(FOLDER):
 		return true
 	for device in DirAccess.get_directories_at(FOLDER):
-		var name := FileAccess.get_file_as_string(FOLDER.path_join(device).path_join("name")).strip_edges()
-		if name.is_empty():
-			# A file of the kernel's reports no size: read it a line at a time.
-			var file := FileAccess.open(FOLDER.path_join(device).path_join("name"), FileAccess.READ)
-			if file != null:
-				name = file.get_line().strip_edges()
+		# Read a line, not the whole file. The kernel says each of these files is a
+		# page long (16 KB on a Pi 5, 4 KB on a Pi 4) whatever is in it. Godot's
+		# get_file_as_string() makes room for that much, is given the name alone, and
+		# hands back the name followed by whatever was in memory after it, with an
+		# error in the log each time that is not text: two every two seconds on a Pi 5.
+		var name := ""
+		var file := FileAccess.open(FOLDER.path_join(device).path_join("name"), FileAccess.READ)
+		if file != null:
+			name = file.get_line().strip_edges()
 		if not name.is_empty() and not name.begins_with("bcm2835-") and not name.begins_with("rpi-") \
 				and not name.begins_with("pispbe"):
 			return true
