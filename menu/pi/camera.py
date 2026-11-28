@@ -173,6 +173,19 @@ def open_usb(device: str) -> tuple[subprocess.Popen, int, int, int]:
     return process, width, height, width * height * 2
 
 
+def ribbon_row(width: int) -> int:
+    """How many bytes rpicam-vid writes for each row of brightness.
+
+    A Pi 5 pads every row: its image processor (PiSP) makes a row of colour a multiple
+    of 64 bytes long, and a row of brightness twice that. That is 384 bytes for 320
+    pixels, measured on a Pi 5 with rpicam-apps 1.13. Read as if it had no padding,
+    the picture comes out sheared and different every time.
+    """
+    if any((SYS / "bus" / "platform" / "devices").glob("*.pisp_be")):
+        return 2 * (-(-(width // 2) // 64) * 64)
+    return width
+
+
 def open_ribbon() -> tuple[subprocess.Popen, int, int, int]:
     """rpicam-vid sending YUV 4:2:0: each picture's brightness first, then its colour."""
     width, height = SIZE
@@ -180,7 +193,7 @@ def open_ribbon() -> tuple[subprocess.Popen, int, int, int]:
         [RPICAM_VID, "--nopreview", "--timeout", "0", "--codec", "yuv420", "--width", str(width),
          "--height", str(height), "--framerate", str(RATE), "--output", "-"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return process, width, height, width * height * 3 // 2
+    return process, width, height, ribbon_row(width) * height * 3 // 2
 
 
 def preview(choice: str, out: str) -> None:
@@ -209,6 +222,7 @@ def preview(choice: str, out: str) -> None:
         return
     if camera["kind"] == "ribbon":
         process, width, height, frame = open_ribbon()
+        row = ribbon_row(width)
     else:
         process, width, height, frame = open_usb(camera["device"])
     number = 0
@@ -217,7 +231,10 @@ def preview(choice: str, out: str) -> None:
             data = read_exactly(process.stdout, frame)
             if data is None:
                 raise Failed("camera", f"{camera['name']} stopped sending pictures")
-            grey = data[0::2] if camera["kind"] != "ribbon" else data[:width * height]
+            if camera["kind"] != "ribbon":
+                grey = data[0::2]
+            else:  # each row's pixels, without what a Pi 5 puts after them
+                grey = b"".join(data[y * row:y * row + width] for y in range(height))
             number += 1
             write_picture(out, width, height, number, mirrored(grey, width, height))
     finally:

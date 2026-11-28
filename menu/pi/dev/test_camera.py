@@ -39,6 +39,16 @@ elif "--stream-mmap" in args:
         sys.stdout.buffer.write(row * 240)
         sys.stdout.buffer.flush()
 """
+# Sends three YUV 4:2:0 pictures, 320 x 240, in rows of ROW bytes, and ends. Each row's
+# brightness runs 0, 1, 2... across; what follows a row's 320 pixels is 255, as padding.
+FAKE_RPICAM_VID = """#!/usr/bin/env python3
+import sys
+ROW = %d
+bright = bytes(x %% 256 for x in range(320)) + bytes([255]) * (ROW - 320)
+for _ in range(3):
+    sys.stdout.buffer.write(bright * 240 + bytes([128]) * (ROW // 2 * 120 * 2))
+    sys.stdout.buffer.flush()
+"""
 
 
 def script(path: Path, text: str) -> str:
@@ -120,6 +130,26 @@ class CameraTest(unittest.TestCase):
         self.assertEqual(len(grey), 320 * 240)
         self.assertEqual(list(grey[:3]), [319 % 256, 318 % 256, 317 % 256])  # mirrored
         self.assertFalse(Path(str(out) + ".part").exists())
+
+    def ribbon_preview(self, row: int) -> bytes:
+        out = self.dir / "ribbon.raw"
+        done = subprocess.run([sys.executable, str(CAMERA), "preview", "ribbon", f"--out={out}"],
+                              env=dict(self.env, RPICAM_VID=script(self.dir / "rpicam-vid", FAKE_RPICAM_VID % row)),
+                              capture_output=True, text=True, timeout=60)
+        self.assertIn("stopped sending pictures", done.stderr)
+        return out.read_bytes()
+
+    def test_a_preview_from_the_ribbon_camera(self) -> None:
+        head, grey = self.ribbon_preview(row=320).split(b"\n", 1)
+        self.assertEqual(head, b"320 240 3")
+        self.assertEqual(grey, bytes(x % 256 for x in range(319, -1, -1)) * 240)
+
+    def test_a_pi_5_s_padding_is_left_out_of_the_ribbon_camera_s_preview(self) -> None:
+        # A Pi 5 has this image processor, and its rpicam-vid writes rows of 384 for 320.
+        (Path(self.env["CAMERA_SYS"]) / "bus" / "platform" / "devices" / "1000880000.pisp_be").mkdir(parents=True)
+        head, grey = self.ribbon_preview(row=384).split(b"\n", 1)
+        self.assertEqual(head, b"320 240 3")
+        self.assertEqual(grey, bytes(x % 256 for x in range(319, -1, -1)) * 240)
 
     def test_a_preview_of_a_camera_not_plugged_in(self) -> None:
         done = subprocess.run([sys.executable, str(CAMERA), "preview", "/dev/v4l/by-id/usb-gone-video-index0",

@@ -688,8 +688,12 @@ in the list, marked so; a game then takes the first one found and says so in its
 when its menu has gone, so a menu quitting for a game never leaves it holding the
 camera. On wizardbox with the BRIO: the menu at 8% of a core while the picture shows,
 the helper under 1%, the driver's buffers at 138 to 145. `CONSOLE_CAMERA_FAKE` stands
-in for the cameras (`dev/test_camera.py`). Seen with one camera only: a second webcam,
-and a ribbon camera that answers, only with stand-ins.
+in for the cameras (`dev/test_camera.py`). Seen on the screen with one camera only: a
+second webcam only with stand-ins. A ribbon camera's picture has come through the
+helper by itself, on a Pi 5 (an OV5647, 28 Nov 2026), and has not been looked at on
+the Camera screen. A Pi 5 pads each row `rpicam-vid` writes (384 bytes for 320
+pixels), and the helper leaves the padding out: read without that, the picture is
+sheared and changes every time.
 
 **About** shows what someone can read out when a console is not working right: the
 version, the console's name, the cable and Wi-Fi addresses, the room left on the card,
