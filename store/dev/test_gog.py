@@ -407,8 +407,8 @@ class GogTest(unittest.TestCase):
         self.assertEqual(sky["author"], "Maker Ltd")
         self.assertEqual(sky["description"], "About Steel Sky.")
         self.assertEqual(sky["cover"], "gog-101")
-        self.assertIn("a touchpad", sky["controls"])            # ScummVM's games: a mouse
-        self.assertIn("D-pad arrows", client.row("dos-quest")["controls"])  # a shooter: the gamepad's keys
+        self.assertIn("Touchpad: drag to point", sky["controls"])            # ScummVM's games: a mouse
+        self.assertIn("A Ctrl, B Alt", client.row("dos-quest")["controls"])  # a shooter: the gamepad's keys
         big = client.row("big-windows-game")
         self.assertEqual(big["state"], "no")
         self.assertIn("only Windows and Mac", big["why"])
@@ -438,7 +438,7 @@ class GogTest(unittest.TestCase):
         entry = self.entry("steel-sky")
         self.assertEqual(entry["input"], ["mouse", "pad"])  # the console's touchpad first, and its gamepad
         self.assertNotIn("keys", entry)
-        self.assertIn("a touchpad", entry["info"])
+        self.assertIn("Touchpad: drag to point", entry["info"])
         self.assertEqual(entry["store"]["route"], "scummvm")
         self.assertEqual(entry["store"]["os"], "linux")
         self.assertEqual(entry["cover"], "cover.jpg")  # GOG's box, from its vertical cover
@@ -483,7 +483,7 @@ class GogTest(unittest.TestCase):
     def test_a_dos_strategy_game_gets_the_touchpad_and_no_gamepad_keys(self) -> None:
         self.world.gog.games[102]["tags"] = ["strategy", "turnbased", "fantasy"]
         client = self.signed_in()
-        self.assertIn("a touchpad", client.row("dos-quest")["controls"])
+        self.assertIn("Touchpad: drag to point", client.row("dos-quest")["controls"])
         client.press("/api/install", "dos-quest")
         client.wait("dos-quest", "installed")
         entry = self.entry("dos-quest")

@@ -55,6 +55,11 @@ NEXT = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-next.json"
 # GAMES_DIR}. Get Games writes it for Play (store/pi/backend/main.py). Taken once, and
 # cleared before every game, so it never outlives the game that wrote it.
 PLAY_NEXT = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-play-next.json"
+# A game that ends by itself this soon (seconds) is taken not to have started, and the
+# menu says so, whatever its exit code: DOSBox ends with 0 when the game it was to run
+# cannot start (Tomb Raider from the Internet Archive, 2026-11-29, went straight back
+# to the menu with no word).
+QUICK_END = 5.0
 # What a game.json's "input" may hold, as the menu checks it (launcher.gd's INPUTS).
 INPUTS = ("phones", "pad", "mouse", "keyboard", "hands")
 # The menu leaves this once it has drawn (launcher.gd). After an update, a menu that has
@@ -833,8 +838,7 @@ def main() -> None:
             PLAY_NEXT.unlink(missing_ok=True)
             started = time.monotonic()
             code, stopped = run_game(choice)
-            if code != 0 and not stopped and time.monotonic() - started < 5:
-                notice = f"{choice['title']} stopped as soon as it started. See ~/console/console.log."
+            quick = not stopped and time.monotonic() - started < QUICK_END
             if stopped:
                 # Stopped from Home, a game's wish for what comes next goes with it.
                 PLAY_NEXT.unlink(missing_ok=True)
@@ -844,6 +848,8 @@ def main() -> None:
                     log(f"{choice['title']} named {then['title']} to start next")
                 elif wrong:
                     notice = wrong
+                elif quick:
+                    notice = f"{choice['title']} stopped as soon as it started. See ~/console/console.log."
         elif action == "update":
             # The menu has fetched a release and swapped ~/console for it (update.py).
             # What belongs to root comes next, then the console restarts into it.

@@ -2543,9 +2543,14 @@ func _draw_letters() -> void:
 ## lit for the ways the console has now.
 func _draw_info(ways: Array, line: String, colour: Color) -> void:
 	const GAP := 4.0
-	var width := _width(_small, SMALL, line) if not line.is_empty() else 0.0
+	var pictures := 0.0
 	for way: String in ways:
-		width += _input_picture(way).get_width() / U + GAP
+		pictures += _input_picture(way).get_width() / U + GAP
+	# A line too long for the card ends in an ellipsis, not off both its sides: Get
+	# Games' DOS games said twice the card's width (2026-11-29).
+	if not line.is_empty() and pictures + 2.0 + _width(_small, SMALL, line) > TEXT_WIDTH:
+		line = _ellipsis(_small, SMALL, line, TEXT_WIDTH - pictures - 2.0)
+	var width := pictures + (_width(_small, SMALL, line) if not line.is_empty() else 0.0)
 	if line.is_empty():
 		width -= GAP
 	else:

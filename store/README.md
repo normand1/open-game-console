@@ -385,31 +385,133 @@ sh ~/games/get-games/setup-archive.sh --off
   batch file to start (`TrafficD/IAFIX.BAT`). In the 40 most played on 2026-11-26 every
   game but one, a page of links, was so, most of them a few MB. The zip is downloaded
   from `/download/ID/FILE`, checked against its size and MD5 in the record, and
-  unpacked into `~/store/archive/games/<id>`, taking nothing outside it. A game the
-  Archive runs otherwise is refused, saying so, and so is a start command with
-  anything but a path and its words: DOSBox runs it.
+  unpacked into `~/store/archive/games/<id>/emulator/c`, taking nothing outside it.
+  That is where the Archive's own emulator keeps a game's drive, and DOSBox runs in
+  `~/store/archive/games/<id>`, so a start file that names the path finds it: Tomb
+  Raider's `run.bat` mounts its CD from `emulator/c/TOMBENG`. A game the Archive runs
+  otherwise is refused, saying so, and so is a start command with anything but a path
+  and its words: DOSBox runs it.
 - **Starting it.** The menu entry, `~/games/archive-<id>`, starts the console's DOSBox
-  with a settings file of its own: the TV's whole screen, `mount c` on the game's
-  folder, into the start command's folder, and the command (a batch file through
-  `call`). DOSBox finds DOS's file names in any case. DOSBox's joystick is off
-  (`joysticktype=none`): phones and controllers press keys, and a pad DOSBox made a
-  DOS joystick of read as held down. Traffic Department 2192's menu ran through its
-  choices by itself with wizardbox's SNES pad plugged in, whose axes rested centred;
-  with it off, the game's own setup said "Keyboard Only" and its screens held still.
+  with a settings file of its own (`settings()` in `archive.py`), beside `emulator/`:
+  - the TV's whole screen, `mount c` on `emulator/c`, the screen cleared of DOSBox's
+    own words (`cls`), into the start command's folder, and the command (a batch file
+    through `call`). DOSBox finds DOS's file names in any case;
+  - **cycles by the game's year** (its record's `year`, or its `date`): `max` from
+    1990 on, and DOSBox's `auto` before (3000 for a game in real mode, `max` once it
+    goes into protected mode). Real-mode games of the 1990s were choppy at 3000, and
+    many older games run by the speed of the PC they were made for (below);
+  - **what the game's own `dosbox.conf` says of its PC and sound**, where its zip has
+    one at the top: its cycles (unless just `auto`, the template's), CPU, machine,
+    memory, mixer, Sound Blaster, Gravis Ultrasound, PC speaker and DOS memory. Its
+    screen, joystick, MIDI, serial ports, network and commands are left out. Digger's
+    sets 400 cycles, and DOOM's turns on a Gravis Ultrasound. A Gravis Ultrasound
+    turned on with no folder named is pointed at the game's own `ULTRASND` folder
+    (with `MIDI` in it), where one is: DOOM's is `C:\DOOM\ULTRASND`, and its Gravis
+    choice played no music until DOSBox was told;
+  - no joystick (`joysticktype=none`): phones and controllers press keys, and a pad
+    DOSBox made a DOS joystick of read as held down. Traffic Department 2192's menu ran
+    through its choices by itself with wizardbox's SNES pad plugged in, whose axes
+    rested centred; with it off, the game's own setup said "Keyboard Only" and its
+    screens held still.
+  A game installed before 2026-11-29 keeps the layout and settings it was installed
+  with (its zip at the folder's top, `cycles=auto`) until it is removed and installed
+  again.
 - **Phones.** The Archive does not say whether a game is played with a mouse, so the
   entry gives phones the gamepad first, its buttons pressing the keys DOS games most
   use (as GOG's), with the console's touchpad a key away (`"input": ["pad", "mouse",
   "keyboard"]`). The phone's Keyboard types what a game asks for, such as a number to
-  choose from its own menu.
+  choose from its own menu. The menu's line under the card says so in one line (the
+  first one was twice the card's width). A game whose own keys the gamepad lacks can
+  have a custom gamepad (`menu/pi/gamepads/`): Tetris (1986) has one, with its 7, 9, 8
+  and Space.
 - **Removing** takes the menu entry and the game's folder, and with it the game's saves.
 
-Checked: `dev/test_archive.py` (11 tests against a stand-in Archive). The page's search
+Checked: `dev/test_archive.py` (18 tests against a stand-in Archive). The page's search
 and an install, in WebKit. On wizardbox, 2026-11-26: the real Archive's most played and
 a search for "traffic department" listed, and Traffic Department 2192 (the item
 `msdos_Traffic_Department_2192_1994`) downloaded with its MD5 matching, installed
 through the source's code, and started from the menu on the TV, at its own episode
-menu. Not yet: a game played from a phone, a search from a real phone, and how many
-of the collection start this way.
+menu. Not yet: a game played from a phone, and a search from a real phone. How twenty
+more ran is below.
+
+### Twenty of the most played, on the TV (2026-11-29)
+
+Twenty games from Most played were installed through the source's own code (all
+twenty downloaded with their MD5s matching) and run on wizardbox's TV at 1080p, each
+started by the console's session as a menu entry is, with the console's settings as
+they are (`cycles=auto`). That was a **Pi 5** (wizardbox's card has been in one since
+28 Nov 2026); a Pi 4 has not run them. Keys were pressed with `press.py`'s virtual
+keyboard, which is what the phone's gamepad presses, and the mouse with `vpad.Mouse`,
+which is what its touchpad moves. No phone and no person played them.
+
+How it was measured: **changes a second** are the screen's page flips (the kernel's
+`drm_vblank_event_delivered` trace events), with the game alone on the screen. DOSBox
+draws a frame only when the DOS screen changed, so this is how often the game changed
+the screen, up to 60. Prince of Persia standing still read 12, its own animation's
+rate. **Sound** is a recording made by DOSBox itself (Ctrl+F6) while playing.
+
+| Game | Reaches play | Changes a second in play | Sound | What stops it, or what it needs |
+|---|---|---|---|---|
+| Prince of Persia (1990) | yes | 12 | yes | |
+| Jazz Jackrabbit (1994) | yes | 58, no gap over 50 ms | yes | |
+| Pac-Man (1983) | yes | 52 | yes | Space starts it |
+| Duke Nukem 3D | yes | 42 | yes | |
+| Mortal Kombat (1993) | yes | 49, with some gaps over 50 ms | yes | a digit at a DOS menu, then F1, which is on the touchpad's keyboard and not the gamepad |
+| DOOM (1993) | yes | 30 (DOOM's own limit is 35) | yes | a digit at a DOS menu, for its sound card |
+| Disney's Aladdin (1994) | yes | 19, with gaps up to 1.2 s | yes | choppy (below). It asks for a word from its manual, and takes Enter |
+| Wolfenstein 3D (1992) | yes | 14, with gaps up to 0.6 s | yes | choppy (below) |
+| Prehistorik 2 (1993) | yes | 3 to 5 | yes | a digit to start. Whether it is slow or a still scene was not settled: look by eye |
+| Scorched Earth (1991) | yes | 31 in its menus | none in its menus | menus by letter (S starts) |
+| The Oregon Trail (1990) | yes | | none in its menus | typed: digits and names, on the phone's keyboard |
+| Maniac Mansion (1987) | yes | 21 | yes | its pointer moves only with a mouse: the touchpad moved it and chose a kid |
+| The Incredible Machine (1992) | first puzzle | | | a mouse game |
+| Tetris (1986) | yes | | yes | moved with 7, 9 and 8, which the gamepad has not |
+| Digger (1983) | yes, much too fast | | yes | at 3000 cycles the monsters killed the digger within 4 s. The Archive's own `dosbox.conf` for it says 400, which plays at a fair pace |
+| Dune II (1992) | its intro | | | Esc did not end the intro, and its menu was not reached |
+| Golden Axe (1990) | no | | yes | after a digit (4, VGA), a word from its manual |
+| Stunts (1990) | no | | yes | a word from its manual. A wrong one, and the car will not race |
+| Bust-A-Move (1997) | no | 59 in its menu | none | a fan-made clone. It chooses and fires with keypad 5, which neither the gamepad nor the phone's keyboard has |
+| Tomb Raider (1996) | no: back to the menu at once | | | its `run.bat` mounts its CD from `emulator/c/TOMBENG`, a path in the Archive's own emulator. With `emulator/c` linked to the game's folder, for a test: its launcher, intro and first level, at 37, with sound and no CD music |
+
+What it shows:
+
+- **Real-mode games of the 1990s are choppy.** `cycles=auto` gives a game in real mode
+  3000 cycles, a slow 286. Set by hand for a test: Wolfenstein 3D drew 26 changes a
+  second at 20000 cycles (45% of a core) or at `max`, Aladdin 39 at `max`. Games in
+  protected mode get `max` already: DOOM, Duke Nukem 3D, Jazz Jackrabbit, Mortal Kombat
+  and Tomb Raider took 72 to 92% of a core. *Fixed: cycles by year (above).*
+- **The Archive's own settings are left out.** 4 of the 22 installed zips carry a
+  `dosbox.conf` at the top (Digger, DOOM, Mortal Kombat, Traffic Department 2192): its
+  cycles, memory and sound cards (DOOM's turns on a Gravis Ultrasound, which its first
+  choice uses). The console's settings file does not read it, so Digger runs at 3000.
+  *Fixed: read (above).*
+- **Many start at a DOS prompt that wants a digit**, which the gamepad has not: DOOM,
+  Mortal Kombat, Golden Axe, Prehistorik 2. The phone's keyboard types it, and the
+  card's line now says so.
+- **2 of 20 stop at copy protection** that asks for a word from a manual the Archive
+  does not offer: Golden Axe and Stunts. Aladdin asks too, and lets Enter through.
+  Not fixable here.
+- **A game that closes at once says nothing.** Tomb Raider's DOSBox ended with exit
+  code 0, and the menu came back with no notice. *Fixed: the drive at `emulator/c`
+  (above), and the menu now says "stopped as soon as it started" for any game that
+  ends by itself within 5 s, whatever its exit code (`QUICK_END` in `session.py`).*
+- Holding Home on a gamepad ended a game (Prehistorik 2) and the menu came back, as for
+  any game.
+
+After those fixes, the same evening, on the same TV with the 22 installed games moved
+to the new layout by the store's own code (their saves kept): Wolfenstein 3D drew 26
+changes a second (was 14), Aladdin 38 (was 19), and Prince of Persia kept its own pace
+(13, was 12); Digger ran at its own 400 cycles; DOOM's Gravis choice loaded its MIDI
+driver and played with sound throughout; Tomb Raider started from the menu at its own
+launcher; Tetris answered 7, 9, 8 and Space; a game that ended at once brought the menu
+back with the notice; and the card's line fitted (a GOG game's, still the old long one,
+ends in "…": `launcher.gd` now cuts a line too long for the card). Not fixed: Bust-A-Move
+fires with neither keypad 5 (with Num Lock on or off), Enter nor Space, though keypad
+keys reach DOSBox (DOOM's prompt took keypad 2); its Fire key is not known. Mortal
+Kombat sets its keys in its own setup (F10), so it has no custom gamepad. Prehistorik
+2's pace and Tomb Raider's missing CD music are as they were. Not checked at `max`:
+whether a game of 1990 to 1992 that times itself by the processor now runs too fast
+(The Incredible Machine and Scorched Earth were not played far enough to tell).
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.

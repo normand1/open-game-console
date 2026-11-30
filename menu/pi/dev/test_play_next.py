@@ -83,11 +83,12 @@ class PlayNextTest(unittest.TestCase):
 
     # ------------------------------------------------------------ the session's loop
 
-    def run_session(self, menus: list, games: dict) -> tuple[list, list]:
+    def run_session(self, menus: list, games: dict, quick_end: float = 0.0) -> tuple[list, list]:
         """main() with the menu and the games played by stand-ins. `menus`: what each
         menu chooses, in turn. `games`: what each game, by id, does: (exit code,
-        stopped, a game to name next). Returns the games started and each menu's
-        (selected, notice)."""
+        stopped, a game to name next). The stand-ins end at once, so a game counts as
+        ending too soon only when `quick_end` is above 0. Returns the games started and
+        each menu's (selected, notice)."""
         started, opened = [], []
         menus = list(menus)
 
@@ -105,7 +106,8 @@ class PlayNextTest(unittest.TestCase):
         for name, value in (("run_menu", run_menu), ("run_game", run_game),
                             ("set_display_mode", lambda _mode: None), ("note_played", lambda _id: None),
                             ("watch_screens", lambda: None),
-                            ("read_screen", lambda: {"mode": "1920x1080", "margin": 0})):
+                            ("read_screen", lambda: {"mode": "1920x1080", "margin": 0}),
+                            ("QUICK_END", quick_end)):
             was = getattr(session, name)
             self.addCleanup(lambda name=name, was=was: setattr(session, name, was))
             setattr(session, name, value)
@@ -145,6 +147,24 @@ class PlayNextTest(unittest.TestCase):
         self.name_next("itch-cave-game")  # left by a store that was cut off, say
         started, _ = self.run_session([STORE, {"action": "exit"}], {"get-games": (0, False, None)})
         self.assertEqual([g["id"] for g in started], ["get-games"])
+
+
+    def test_a_game_that_ends_as_soon_as_it_starts_is_said_so_whatever_its_code(self) -> None:
+        for code in (0, 1):
+            started, opened = self.run_session(
+                [{**STORE, "id": "dosbox-game", "title": "Tomb Raider"}, {"action": "exit"}],
+                {"dosbox-game": (code, False, None)}, quick_end=60.0)
+            self.assertIn("Tomb Raider stopped as soon as it started", opened[1][1])
+
+    def test_ending_soon_is_no_fault_when_left_from_home_or_naming_the_next(self) -> None:
+        self.entry("itch-cave-game", {"title": "Cave Game", "command": "sh run.sh"})
+        _, opened = self.run_session([STORE, {"action": "exit"}], {"get-games": (0, True, None)}, quick_end=60.0)
+        self.assertEqual(opened[1][1], "")
+        _, opened = self.run_session([STORE, {"action": "exit"}],
+                                     {"get-games": (0, False, "itch-cave-game"), "itch-cave-game": (0, False, None)},
+                                     quick_end=60.0)
+        self.assertEqual(len(opened), 2)
+        self.assertIn("Cave Game stopped", opened[1][1], "the store's handing over was no fault; the game's end was")
 
 
 if __name__ == "__main__":

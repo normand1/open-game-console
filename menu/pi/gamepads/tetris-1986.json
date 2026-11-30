@@ -1,0 +1,15 @@
+{
+  "name": "Tetris (1986)",
+  "about": "The game's own keys: 7 left, 9 right, 8 turns, Space drops. Enter takes the level it offers.",
+  "games": ["archive-tetris-1986"],
+  "by": "Open Game Console",
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.55, "size": 0.82,
+     "keys": {"up": "8", "down": "4", "left": "7", "right": "9"}},
+    {"type": "button", "label": "Turn", "x": 0.88, "y": 0.42, "size": 0.38, "key": "8", "color": "coral"},
+    {"type": "button", "label": "Drop", "x": 0.72, "y": 0.72, "size": 0.32, "key": "space", "color": "teal"},
+    {"type": "button", "label": "Next", "x": 0.45, "y": 0.3, "size": 0.22, "w": 1.6, "key": "1", "color": "dark"},
+    {"type": "button", "label": "Faster", "x": 0.45, "y": 0.62, "size": 0.22, "w": 1.6, "key": "6", "color": "dark"},
+    {"type": "button", "label": "Enter", "x": 0.45, "y": 0.88, "size": 0.18, "w": 1.6, "key": "enter"}
+  ]
+}

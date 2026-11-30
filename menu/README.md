@@ -292,6 +292,12 @@ phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
   (its afterburner, Insert), IR (infrared, Alt), Ship (Tab), Radio (F6), Talk (Space),
   Menu (Esc) and Yes (Y), all from the game's own words, but for Fire, which is Ctrl
   and not yet confirmed in the game.
+- **Tetris (1986)** from the Internet Archive (`pi/gamepads/tetris-1986.json`): the
+  game moves with 7 and 9, turns with 8 and drops with Space or 4, as its own help
+  says, none of them on the standard gamepad. The D-pad presses 7, 9, 8 and 4, with
+  Turn, Drop, Next (1), Faster (6) and Enter. The keys were seen moving its pieces on
+  wizardbox's TV (pressed with `press.py`), and the layout pressed each in Chrome and
+  WebKit through `--fake --layout`; no phone has played it.
 
 Checked: `dev/test_custom_gamepads.py` (every layout in the index, a layout's mistakes
 refused with words, a game getting only its own, the pad host sending them and its
@@ -475,7 +481,7 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 |---|---|
 | `title` | Shown under the row of cartridges, and what a search looks in. Favourites are listed first, then the rest: in each, the game played last, then the games never played in title order. Get Games is last of the rest. `session.py` notes each start in `~/.config/console/played.json`. |
 | `description` | One line; longer text is cut with an ellipsis. Optional. |
-| `info` | One short line under that, for players or controls. Optional. |
+| `info` | One short line under that, for players or controls: about 75 letters beside the pictures of three ways of playing. A longer one is cut with an ellipsis. Optional. |
 | `input` | How the game is played: a list of any of the five values below. Optional, but see under them. |
 | `command` | Run by `sh` inside the game's folder. `$GODOT` is the Godot binary. |
 | `keys` | For a game that reads only a keyboard: which key each button presses, on a phone's gamepad or on a controller plugged in (whose left stick steers as its D-pad), such as `{"a": "z", "b": "x", "dup": "up", "start": "esc"}`. Buttons are the gamepad page's (`a b x y lb rb select start dup ddown dleft dright`), keys are `vpad.py`'s names (letters, digits, `up down left right enter space esc tab shift ctrl alt backspace`). Optional. |
@@ -519,7 +525,13 @@ starts that game at once, with no menu between: read from its `game.json` by the
 own rules (`read_entry`), served the gamepad as from the menu, and the menu after it
 opens on it. A game that cannot start is named in the next menu's notice. The file is
 taken once, cleared before every game, and ignored after a game stopped from Home.
-`python3 pi/dev/test_play_next.py` tests it (9 tests).
+`python3 pi/dev/test_play_next.py` tests it (11 tests).
+
+**A game that ends by itself within 5 seconds of starting** (`QUICK_END` in
+`session.py`), naming no game after it, is taken not to have started, and the next
+menu's notice says so ("... stopped as soon as it started"), whatever its exit code.
+DOSBox ends with 0 when the game it was to run cannot start: Tomb Raider from the
+Internet Archive went straight back to the menu with no word until this (2026-11-29).
 
 A Godot game reads `override.cfg` from the folder its pack is in, so each game keeps
 its own settings. A game with a broken `game.json` still gets a tile, which says what is

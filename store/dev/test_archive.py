@@ -109,7 +109,7 @@ class FakeArchive:
     def record(self, identifier: str) -> dict:
         it = self.items[identifier]
         return {"metadata": {"identifier": identifier, "title": it["title"], "emulator": it["emulator"],
-                             "emulator_ext": "zip", "emulator_start": it["start"]},
+                             "emulator_ext": "zip", "emulator_start": it["start"], "year": it["year"]},
                 "files": [{"name": "00cover.jpg", "source": "original", "format": "JPEG", "size": "10"},
                           {"name": it["zip"], "source": "original", "format": "ZIP", "size": str(it["size"]),
                            "md5": it["md5"]}]}
@@ -222,7 +222,8 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(client.press("/api/install", "traffic-department-2192-1994")[0], 200)
         client.wait("traffic-department-2192-1994", "installed")
         folder = self.world.home / "archive" / "games" / "traffic-department-2192-1994"
-        self.assertTrue((folder / "TrafficD" / "TD.EXE").is_file())  # the zip is its C: drive
+        drive = folder / "emulator" / "c"
+        self.assertTrue((drive / "TrafficD" / "TD.EXE").is_file())  # the zip is its C: drive
         entry = self.entry("traffic-department-2192-1994")
         self.assertEqual(entry["input"], ["pad", "mouse", "keyboard"])  # the gamepad first, the touchpad a switch away
         self.assertEqual(entry["keys"], gog.DOS_KEYS)
@@ -230,16 +231,89 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(entry["store"]["identifier"], "msdos_Traffic_Department_2192_1994")
         printed = self.play("traffic-department-2192-1994")
         self.assertIn(f"-conf {folder / 'console-dosbox.conf'} in {folder}", printed)
-        self.assertIn(f'mount c "{folder}"\nc:\ncd \\TrafficD\ncall IAFIX.BAT\nexit', printed)
-        self.assertIn("[joystick]\njoysticktype=none", (folder / "console-dosbox.conf").read_text())
+        self.assertIn(f'mount c "{drive}"\nc:\ncls\ncd \\TrafficD\ncall IAFIX.BAT\nexit', printed)
+        conf = (folder / "console-dosbox.conf").read_text()
+        self.assertIn("[joystick]\njoysticktype=none", conf)
+        self.assertIn("[cpu]\ncore=auto\ncycles=max", conf)  # a game from 1994
+        self.assertEqual(entry["store"]["year"], 1994)
         self.assertFalse(any((self.world.home / "archive" / "downloads").iterdir()))
         self.assertEqual(client.state()["sections"][-1]["id"], "installed")
+
+    def conf(self, gid: str) -> str:
+        return (self.world.home / "archive" / "games" / gid / "console-dosbox.conf").read_text()
+
+    def test_a_game_from_before_1990_keeps_dosboxs_own_guess_at_its_speed(self) -> None:
+        self.world.ia.add("msdos_Digger_1983_1983", "Digger", {"Digger83/digger.com": "x"}, "Digger83/digger.com",
+                          5, year="1983")
+        self.world.ia.add("msdos_Nameless", "Nameless", {"GO.EXE": "MZ"}, "GO.EXE", 4, year="")
+        client = self.world.open()
+        for gid in ("digger-1983-1983", "nameless"):
+            client.press("/api/install", gid)
+            client.wait(gid, "installed")
+            self.assertIn("[cpu]\ncore=auto\ncycles=auto\n", self.conf(gid))
+
+    def test_a_games_own_dosbox_conf_sets_its_pc_and_sound_and_nothing_else(self) -> None:
+        own = ("[sdl]\r\nfullscreen=false\r\noutput=overlay\r\n[dosbox]\r\nmemsize=63\r\n"
+               "[cpu]\r\ncycles=fixed 400\r\n# a comment=here\r\n[gus]\r\ngus=true\r\n"
+               "[sblaster]\r\noplmode=opl3\r\nirq=7; mount d /\r\n[joystick]\r\njoysticktype=auto\r\n"
+               "[serial]\r\nserial1=nullmodem port:23\r\n[midi]\r\nmididevice=mt32\r\n"
+               "[autoexec]\r\nmount d /\r\ncycles=max\r\n")
+        self.world.ia.add("msdos_Digger_1983_1983", "Digger", {"Digger83/digger.com": "x", "DOSBOX.CONF": own},
+                          "Digger83/digger.com", 5, year="1983")
+        client = self.world.open()
+        client.press("/api/install", "digger-1983-1983")
+        client.wait("digger-1983-1983", "installed")
+        conf = self.conf("digger-1983-1983")
+        self.assertIn("[sdl]\nfullscreen=true\nfullresolution=desktop\noutput=opengl\n", conf)
+        self.assertIn("[dosbox]\nmemsize=63\n", conf)
+        self.assertIn("[cpu]\ncore=auto\ncycles=fixed 400\n", conf)
+        self.assertIn("[sblaster]\noplmode=opl3\n\n", conf)  # not the irq with a command after it
+        self.assertIn("[gus]\ngus=true\n", conf)
+        self.assertIn("[joystick]\njoysticktype=none\n", conf)
+        for left_out in ("nullmodem", "mt32", "mount d", "overlay", "irq"):
+            self.assertNotIn(left_out, conf)
+        self.assertIn("# Cycles: its own dosbox.conf.", conf)
+
+    def test_a_gravis_ultrasound_turned_on_is_told_where_the_games_own_files_are(self) -> None:
+        conf = "[gus]\ngus=true\n"
+        self.world.ia.add("msdos_DOOM_1993", "DOOM", {"DOOM/DOOM.EXE": "MZ", "dosbox.conf": conf,
+                                                      "DOOM/ULTRASND/MIDI/ACBASS.PAT": "x"}, "DOOM/DOOM.EXE", 5)
+        self.world.ia.add("msdos_Other_1993", "Other", {"GO.EXE": "MZ", "dosbox.conf": conf,
+                                                        "ULTRASND/MIDI/ACBASS.PAT": "x"}, "GO.EXE", 4)
+        client = self.world.open()
+        for gid in ("doom-1993", "other-1993"):
+            client.press("/api/install", gid)
+            client.wait(gid, "installed")
+        self.assertIn("[gus]\ngus=true\nultradir=C:\\DOOM\\ULTRASND\n", self.conf("doom-1993"))
+        self.assertIn("[gus]\ngus=true\n\n", self.conf("other-1993"))  # where DOSBox looks by itself
+
+    def test_cycles_auto_in_a_games_own_dosbox_conf_is_the_templates_and_left_out(self) -> None:
+        self.world.ia.add("msdos_Wolfenstein_3D_1992", "Wolfenstein 3D",
+                          {"Wolf3D/WOLF3D.EXE": "MZ", "dosbox.conf": "[cpu]\ncycles=auto\ncputype=auto\n"},
+                          "Wolf3D/WOLF3D.EXE", 5, year="1992")
+        client = self.world.open()
+        client.press("/api/install", "wolfenstein-3d-1992")
+        client.wait("wolfenstein-3d-1992", "installed")
+        self.assertIn("[cpu]\ncore=auto\ncycles=max\ncputype=auto\n", self.conf("wolfenstein-3d-1992"))
+
+    def test_a_start_file_that_names_the_archives_own_path_to_the_drive_finds_it(self) -> None:
+        run = "@echo off\r\nz:\\mount -t cdrom d emulator/c/TOMBENG\r\nD:\\install.bat\r\n"
+        self.world.ia.add("tomb_raider_1996", "Tomb Raider (1996)", {"run.bat": run, "TOMBENG/install.bat": "tomb"},
+                          "run.bat", 5, year="1996")
+        client = self.world.open()
+        client.press("/api/install", "tomb-raider-1996")
+        client.wait("tomb-raider-1996", "installed")
+        folder = self.world.home / "archive" / "games" / "tomb-raider-1996"
+        printed = self.play("tomb-raider-1996")
+        self.assertIn(f" in {folder}\n", printed)  # DOSBox runs where emulator/c/TOMBENG is
+        self.assertTrue((folder / "emulator" / "c" / "TOMBENG" / "install.bat").is_file())
+        self.assertIn(f'mount c "{folder / "emulator" / "c"}"\nc:\ncls\ncd \\\ncall run.bat\nexit', printed)
 
     def test_a_game_started_from_its_drives_top(self) -> None:
         client = self.world.open()
         client.press("/api/install", "doom-2")
         client.wait("doom-2", "installed")
-        self.assertIn("c:\ncd \\\ndoom2\nexit", self.play("doom-2"))
+        self.assertIn("c:\ncls\ncd \\\ndoom2\nexit", self.play("doom-2"))
 
     def test_a_download_that_is_not_the_one_named_is_refused_and_leaves_nothing(self) -> None:
         self.world.ia.items["msdos_Prince_of_Persia_1990"]["md5"] = "0" * 32
@@ -299,6 +373,20 @@ class PartsTest(unittest.TestCase):
         for bad in ("../x.exe", "a\nmount d /", "a & b", ""):
             with self.assertRaises(Refused):
                 archive.start_steps(bad)
+
+    def test_game_years(self) -> None:
+        self.assertEqual(archive.game_year("1993"), 1993)
+        self.assertEqual(archive.game_year(None, "1993-12"), 1993)
+        self.assertEqual(archive.game_year(["1990"]), 1990)
+        self.assertEqual(archive.game_year("", "unknown", "1987"), 1987)
+        self.assertEqual(archive.game_year("19934", "c. 1990"), 0)
+
+    def test_own_settings(self) -> None:
+        own = archive.own_settings("[CPU]\n Cycles = 9000 \n[cpu]\ncycles=auto\n[gus]\nultradir=C:\\ULTRASND\n")
+        self.assertEqual(own, {"gus": {"ultradir": "C:\\ULTRASND"}})
+        self.assertEqual(archive.own_settings("[cpu]\ncycles=9000\n"), {"cpu": {"cycles": "9000"}})
+        self.assertEqual(archive.own_settings("cycles=9000\n[dosbox]\nmemsize=16\ncaptures=/home\n"),
+                         {"dosbox": {"memsize": "16"}})
 
     def test_game_ids(self) -> None:
         self.assertEqual(archive.game_id("msdos_Traffic_Department_2192_1994", set()), "traffic-department-2192-1994")

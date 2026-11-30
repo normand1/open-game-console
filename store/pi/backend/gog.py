@@ -96,14 +96,15 @@ POINTER_LIKELY = {"adventure", "rpg", "roleplaying", "simulation", "economic", "
 ACTION_TAGS = {"action", "shooter", "arcade", "platformer", "racing", "fighting", "sports", "shmup", "beatemup",
                "fps", "hackandslash", "runandgun", "bullethell"}
 # ... and a Linux build that GOG says plays with a controller does not.
-TOUCHPAD = ("Phone: a touchpad. Drag to move the pointer, tap or press Left to click, Right to right-click. "
-            "Keyboard types, and has Esc, the arrows and F1 to F12; Gamepad switches. Not tested on this console.")
-# What a menu entry says of how each kind of game is played from a phone.
+TOUCHPAD = "Touchpad: drag to point, tap to click. Not tested on this console."
+# What a menu entry says of how each kind of game is played from a phone: the line under
+# its card in the menu, one line beside the pictures of the ways it is played. The
+# longer ones first written here were twice the card's width, and the menu showed
+# only their middles (measured in its font on wizardbox, 2026-11-29).
 CONTROLS = {
     "scummvm": TOUCHPAD,  # its games are all played with a mouse
-    "dosbox": "Phone: D-pad arrows, A Ctrl, B Alt, X Space, Y Shift, Start Enter, Select Esc; Touchpad switches "
-              "to a mouse. Not tested on this console: the game's own keys may differ.",
-    "linux": "Not tested on this console: phones are game controllers in it, or a touchpad. It may need a keyboard.",
+    "dosbox": "A Ctrl, B Alt, X Space, Y Shift; the Keyboard types numbers. Not tested here.",
+    "linux": "Not tested on this console: phones are controllers in it, or a touchpad.",
 }
 # A DOS game reads a keyboard: which key each button of a phone's gamepad presses. The
 # keys most DOS games of GOG's use: Ctrl to fire, Alt to jump or strafe, Space to use,

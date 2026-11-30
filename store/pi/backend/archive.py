@@ -15,9 +15,12 @@ against titles (advancedsearch.php, no account). Installed.
 Installing. The game's record (archive.org/metadata/ID) says how the Archive runs it:
 "emulator": "dosbox", a zip that is its C: drive, and "emulator_start", the program
 or batch file to start in it ("TrafficD/IAFIX.BAT"). The zip is downloaded and checked
-against the MD5 in the record, unpacked into ~/store/archive/games/<id>, and the menu
-entry ~/games/archive-<id> starts DOSBox with a settings file of the console's: the
-TV's whole screen, C: mounted on the game's folder, and the start command run.
+against the MD5 in the record, unpacked into ~/store/archive/games/<id>/emulator/c
+(where the Archive's own emulator keeps a game's drive, which some start files name),
+and the menu entry ~/games/archive-<id> starts DOSBox in ~/store/archive/games/<id>
+with a settings file of the console's (settings()): the TV's whole screen, C: mounted
+on emulator/c, the start command run, as many cycles as the console can give a game
+from 1990 on, and what the game's own dosbox.conf says of its PC and sound cards.
 
 Phones. The Archive does not say whether a game is played with a mouse, so phones get
 the gamepad (its buttons press the keys most DOS games use) and can switch to the
@@ -60,37 +63,130 @@ UNSTOPPABLE = ("Adding it to the menu", "Removing")
 # The command the Archive starts a game with: a path in its zip, perhaps with words
 # after it. Nothing else, and never a second line: DOSBox runs it.
 START = re.compile(r"^[A-Za-z0-9_\-.~/\\!#$%()+, ]{1,120}$")
-CONTROLS = ("Phone: the gamepad's D-pad presses the arrows, A Ctrl, B Alt, X Space, Y Shift, Start Enter, "
-            "Select Esc; switch it to the touchpad for a game played with a mouse. Not tested on this console.")
-# DOSBox's settings for an Archive game: the TV's whole screen, the game's zip as C:,
-# and no joystick. Phones and controllers press keys in DOS games (the entry's "keys"),
-# and a controller DOSBox made a DOS joystick of read as held down in some games:
-# Traffic Department 2192's menu ran through its choices by itself with a pad plugged
-# in (wizardbox, 2026-11-26), and its setup said "Keyboard Only" once it was off.
-SETTINGS = """\
-# Written by the console's store for {title}, from the Internet Archive.
-[sdl]
-fullscreen=true
-fullresolution=desktop
-output=opengl
+# The menu's line under the game's card (game.json's "info"): one line, beside the
+# gamepad's, touchpad's and keyboard's pictures. Many DOS games ask for a number
+# before they start (DOOM, Mortal Kombat, Prehistorik 2), which only the Keyboard has.
+CONTROLS = "A Ctrl, B Alt, X Space, Y Shift; the Keyboard types numbers. Not tested here."
+# Where the zip is unpacked in a game's folder: its C: drive, at the path the Archive's
+# own emulator gives it. DOSBox runs in the game's folder, so a start file that names
+# that path finds it: Tomb Raider's run.bat mounts its CD with "mount -t cdrom d
+# emulator/c/TOMBENG", and with the zip at the folder's top it closed at once.
+DRIVE = ("emulator", "c")
+# From this year on a game gets as many cycles as the console can give it, in real mode
+# too (cycles=max). DOSBox's "auto" gives a real-mode game 3000 cycles, a slow 286, and
+# real-mode games of the 1990s were choppy at it on wizardbox (a Pi 5, 2026-11-29):
+# Wolfenstein 3D changed its screen 14 times a second and 26 at max, Aladdin 19 and 39.
+# Older games keep "auto": many of them run by the speed of the PC they were made for,
+# and Digger (1983) was much too fast even at 3000.
+MORE_CYCLES_FROM = 1990
+# What a game's own dosbox.conf, one at its zip's top, may set: the PC it is (its cycles,
+# memory and machine) and its sound cards. The Archive tuned some games so: Digger runs
+# at 400 cycles, and DOOM's turns on the Gravis Ultrasound its first menu choice uses.
+# The screen, the joystick, the network, the drives and the commands stay the console's.
+# "cycles=auto" there is left out: it is the template's, not a choice for the game.
+FROM_THE_GAME = {
+    "dosbox": ("machine", "memsize"),
+    "cpu": ("core", "cputype", "cycles"),
+    "mixer": ("rate", "blocksize", "prebuffer"),
+    "sblaster": ("sbtype", "sbbase", "irq", "dma", "hdma", "sbmixer", "oplmode", "oplemu", "oplrate"),
+    "gus": ("gus", "gusrate", "gusbase", "gusirq", "gusdma", "ultradir"),
+    "speaker": ("pcspeaker", "pcrate", "tandy", "tandyrate", "disney"),
+    "dos": ("xms", "ems", "umb"),
+}
+SETTING = re.compile(r"^[A-Za-z0-9 _.%:\\-]{1,40}$")
+MAX_OWN_SETTINGS = 64 * 1024
+# The order of the sections in the console's settings file.
+SECTIONS = ("sdl", "dosbox", "render", "cpu", "mixer", "sblaster", "gus", "speaker", "dos", "joystick")
 
-[render]
-aspect=true
 
-[cpu]
-core=auto
-cycles=auto
+def game_year(*values: object) -> int:
+    """The first year among a record's "year", "date" and the like ("1993", "1993-12",
+    ["1990"]); 0 when none is."""
+    for value in values:
+        if isinstance(value, list):
+            value = value[0] if value else ""
+        found = re.match(r"\s*(19[6-9]\d|20[0-4]\d)\b", str(value or ""))
+        if found:
+            return int(found.group(1))
+    return 0
 
-[joystick]
-joysticktype=none
 
-[autoexec]
-@echo off
-mount c "{folder}"
-c:
-{steps}
-exit
-"""
+def own_settings(text: str) -> dict[str, dict[str, str]]:
+    """What a game's own dosbox.conf says that the console takes (FROM_THE_GAME)."""
+    found: dict[str, dict[str, str]] = {}
+    section = ""
+    for line in text[:MAX_OWN_SETTINGS].splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        name, equals, value = line.partition("=")
+        name, value = name.strip().lower(), value.strip()
+        if not equals or name not in FROM_THE_GAME.get(section, ()) or not SETTING.match(value):
+            continue
+        if (section, name, value.lower()) == ("cpu", "cycles", "auto"):
+            found.get("cpu", {}).pop("cycles", None)  # the last line says, as for DOSBox
+            continue
+        found.setdefault(section, {})[name] = value
+    return {section: values for section, values in found.items() if values}
+
+
+def ultrasound_folder(drive: Path) -> str:
+    """The DOS path of a game's own Gravis Ultrasound files (a folder ULTRASND with MIDI
+    in it) in its drive, nearest the top; "" when there are none, or they are where
+    DOSBox looks by itself (C:\\ULTRASND). DOOM's zip keeps them in C:\\DOOM\\ULTRASND,
+    and its Gravis choice stopped at "configuration file not in $(ULTRADIR)/midi
+    directory" and played with no music until DOSBox was told."""
+    def folders(folder: Path) -> list[Path]:
+        try:
+            return sorted(c for c in folder.iterdir() if c.is_dir() and not c.is_symlink())
+        except OSError:
+            return []
+
+    def named(folder: Path, name: str) -> Optional[Path]:
+        return next((c for c in folders(folder) if c.name.lower() == name), None)
+    level = [drive]
+    for depth in range(3):
+        for folder in level:
+            found = named(folder, "ultrasnd")
+            if found is not None and named(found, "midi") is not None:
+                if depth == 0:
+                    return ""
+                parts = found.relative_to(drive).parts
+                if not all(re.fullmatch(r"[A-Za-z0-9_~-]{1,8}", part) for part in parts):
+                    return ""  # a long name DOSBox shows by another, short one
+                return "C:\\" + "\\".join(part.upper() for part in parts)
+        level = [c for folder in level for c in folders(folder)][:200]
+    return ""
+
+
+def settings(title: str, drive: Path, steps: str, year: int, own: dict[str, dict[str, str]]) -> str:
+    """DOSBox's settings file for an Archive game. The TV's whole screen; the game's zip
+    as C:; cycles by its year (MORE_CYCLES_FROM) unless its own dosbox.conf says; the
+    rest of what that file says of its PC and sound; and no joystick. Phones and
+    controllers press keys in DOS games (the entry's "keys"), and a controller DOSBox
+    made a DOS joystick of read as held down in some games: Traffic Department 2192's
+    menu ran through its choices by itself with a pad plugged in (wizardbox,
+    2026-11-26), and its setup said "Keyboard Only" once it was off."""
+    console = {
+        "sdl": {"fullscreen": "true", "fullresolution": "desktop", "output": "opengl"},
+        "render": {"aspect": "true"},
+        "cpu": {"core": "auto", "cycles": "max" if year >= MORE_CYCLES_FROM else "auto"},
+        "joystick": {"joysticktype": "none"},
+    }
+    why = "its own dosbox.conf" if "cycles" in own.get("cpu", {}) else f"by its year ({year or 'not known'})"
+    lines = [f"# Written by the console's store for {title}, from the Internet Archive.", f"# Cycles: {why}."]
+    for section in SECTIONS:
+        values = dict(console.get(section, {}))
+        if section not in ("sdl", "render", "joystick"):
+            values.update(own.get(section, {}))
+        if values:
+            lines += ["", f"[{section}]"] + [f"{name}={value}" for name, value in values.items()]
+    # "cls" takes DOSBox's welcome and the mount's words off the screen before the game.
+    lines += ["", "[autoexec]", "@echo off", f'mount c "{drive}"', "c:", "cls", steps, "exit", ""]
+    return "\n".join(lines)
 
 
 def game_id(identifier: str, taken: set) -> str:
@@ -564,7 +660,8 @@ class Archive:
         md5 = str(chosen.get("md5") or "").lower()
         return {"identifier": identifier, "file": str(chosen["name"]), "size": int(chosen.get("size") or 0),
                 "md5": md5 if re.fullmatch(r"[0-9a-f]{32}", md5) else "", "start": start, "steps": steps,
-                "title": str(meta.get("title") or self._items[gid]["title"])[:100]}
+                "title": str(meta.get("title") or self._items[gid]["title"])[:100],
+                "year": game_year(meta.get("year"), meta.get("date"), self._items[gid].get("year"))}
 
     def _install(self, gid: str) -> None:
         self._set(gid, state="working", step="Downloading", progress=0.0, error="")
@@ -661,16 +758,33 @@ class Archive:
                         shutil.copyfileobj(source, out, CHUNK)
             if folder.exists():
                 shutil.rmtree(folder)
-            os.replace(stage, folder)
+            drive = folder.joinpath(*DRIVE)
+            drive.parent.mkdir(parents=True)
+            os.replace(stage, drive)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
 
     def _write_entry(self, gid: str, want: dict, folder: Path) -> None:
-        if '"' in str(folder):
+        drive = folder.joinpath(*DRIVE)
+        if '"' in str(drive):
             raise Refused("The game's folder has a name DOSBox cannot mount.")
+        own: dict[str, dict[str, str]] = {}
+        for child in drive.iterdir():
+            if child.name.lower() == "dosbox.conf" and child.is_file() and not child.is_symlink():
+                with open(child, encoding="latin-1", errors="replace") as text:
+                    own = own_settings(text.read(MAX_OWN_SETTINGS))
+        gus = own.get("gus", {})
+        if gus.get("gus", "").lower() == "true" and "ultradir" not in gus:
+            ultradir = ultrasound_folder(drive)
+            if ultradir:
+                gus["ultradir"] = ultradir
+        year = int(want.get("year") or 0)
         conf = folder / "console-dosbox.conf"
-        conf.write_text(SETTINGS.format(title=want["title"], folder=folder, steps=want["steps"]), encoding="latin-1",
+        conf.write_text(settings(want["title"], drive, want["steps"], year, own), encoding="latin-1",
                         errors="replace")
+        if own:
+            self.log(f"archive: {gid}: from its own dosbox.conf: "
+                     + "; ".join(f"{name}={value}" for values in own.values() for name, value in values.items()))
         entry = self.games_dir / (PREFIX + gid)
         part = self.games_dir / ("." + entry.name + ".part")
         shutil.rmtree(part, ignore_errors=True)
@@ -697,7 +811,7 @@ class Archive:
             # Not read by the menu: whose entry this is, and enough to list it again.
             "store": {"source": self.id, "id": gid, "identifier": want["identifier"], "file": want["file"],
                       "md5": want["md5"], "size": want["size"], "start": want["start"], "title": want["title"],
-                      "item": item},
+                      "year": year, "item": item},
         }
         cover = self.cover_file(f"ia-{gid}")
         if cover is not None:
