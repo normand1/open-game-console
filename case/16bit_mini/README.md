@@ -21,7 +21,7 @@ printed without the camera can get one later by printing the other panel.
 | `stl/` | the same parts one by one. `accent.stl` is printed twice |
 | `step/mini16_with_camera.step`, `mini16_no_camera.step` | assembled CAD models incl. a reference Pi, camera, fan and button, for Fusion / FreeCAD / Onshape |
 | `mini16_case.py` | parametric source. `uv run mini16_case.py` regenerates everything above |
-| `preview/` | renders: both versions, rear, exploded, inside, print plates |
+| `preview/` | renders: both versions, rear, exploded, inside, the microSD opening, print plates |
 
 ## Printing
 
@@ -29,7 +29,7 @@ One plate per filament colour, so nothing changes colour mid-print.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | cream | base, body, top | 3 h 24 min | 124 g |
+| 1 | cream | base, body, top | 3 h 26 min | 125 g |
 | 2 | lavender | deck outline, 2 shoulder blocks | 7 min | 2 g |
 | 3, with camera | dark purple | front panel + camera mount | 27 min | 12 g |
 | 3, without camera | dark purple | plain front panel | 10 min | 8 g |
@@ -100,17 +100,35 @@ button, fan, feet and camera are the same ones the Arcade Wedge case uses; its
 6. Turn the body over. Slide the panel into the two rails behind the front window,
    bevelled edge first, smooth face toward the window, until it stops.
 7. Lay the Pi flat on the four posts in the base, a few mm forward of the holes, with
-   USB and Ethernet over the low part of the left wall. Slide it back until USB-C,
-   HDMI and the audio jack sit in their openings, then fit the 4 Pi screws.
+   USB and Ethernet over the low part of the left wall and the microSD card's end
+   toward the chute on the right. Slide it back until USB-C, HDMI and the audio jack
+   sit in their openings, then fit the 4 Pi screws. The card can go in now or later.
 8. Plug the ribbon into the Pi's CAMERA connector, the button's plug onto header pins
    5 and 6, and the fan's two wires onto pins 4 and 9. Keep the ribbon's slack away
-   from the fan.
+   from the fan, and every wire out of the chute.
 9. Lower the body onto the base. The panel's bottom edge drops behind the base's front
    wall, and the body's left wall comes down around the USB and Ethernet sockets. Fit
    the 4 base screws.
 10. Stick on the feet. With the camera, focus by turning the lens from outside.
 
-The microSD card is inside: flash it before closing, or take out the 4 base screws.
+## The microSD card
+
+![microSD opening](preview/microsd.png)
+
+The card goes in and comes out through the opening low in the right side, with the
+case closed. Its end is 23.6 mm in from that side: the board is 85 mm long in a case
+115 mm wide, and its USB and Ethernet sockets have to be at the left wall. Behind the
+opening a chute in the base runs in to the card: a floor level with the bottom of the
+card's socket, and a wall each side, 20 mm apart. It stops 1 mm short of the card.
+
+- **In:** label down, contacts up, contacts first. Lay the card on the chute's floor
+  and push it in with a fingertip until it stops. In CAD a finger up to 19 mm wide and
+  16 mm thick reaches the card's end; if yours does not, use the little finger.
+- **Out:** the Pi 4 holds the card by friction only. Its end sticks out 2.4 mm past
+  the board, with room above and below it, but too far in to pinch with fingers.
+  Grip those 2.4 mm with tweezers and draw the card out. A fingernail on its top face,
+  with the hand palm up, may do instead (not tried). Once it is out of the socket it
+  lies on the chute's floor, and a fingertip slides it the rest of the way.
 
 ## Fan
 
@@ -159,6 +177,9 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
   between the slots.
 - **Along the USB and Ethernet sockets the left wall belongs to the body.** That lets
   the Pi lie flat and slide in, instead of being tilted in past its own sockets.
+- **An opening low in the right side, for the microSD card.** The picture has none.
+  It is about 20 mm square and crosses the seam, like the front window, so neither the base
+  nor the body has to bridge it.
 
 ## What has been checked
 
@@ -171,6 +192,23 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
 - **Not printed yet.** The fits that depend on the printer are the press fit of the
   outline and shoulder blocks (`TRIM_FIT`), the panel in its rails (`FIT`), and the
   fan and camera snap arms.
+- The microSD opening, in CAD: it takes away only the right side's wall (3.2 mm of it
+  is left under the nearest side vent), and the chute touches nothing else. A card
+  slid along the chute's floor touches nothing on its way to the socket, and
+  finger-shaped rods with rounded ends, 16 × 14, 18 × 15 and 19 × 16 mm, reach the
+  card's end touching neither the case nor the Pi. The Pi still lies down and slides
+  back, and the body still lowers onto the base, with nothing touching.
+  `case/print_check.py` reports the same for the base and the body as it did before
+  the opening, and the opening adds no overhang. Plate 1 still slices with no
+  warnings, 2 minutes and under a gram more than without it.
+- **Nothing with the microSD opening has been printed, nor a card tried through it.**
+  The reference Pi has nothing on top of the board at the card's end, so whether a
+  fingernail gets onto the card past the real board's parts is not known: tweezers
+  are the sure way to take it out. The card and its socket are drawn hanging 1.5 mm
+  under the board, and the chute's floor is level with that (`SD_LEDGE_DROP`). That
+  height is not measured. If a card stubs on the socket's lower edge instead of
+  sliding in, the floor is too low: make `SD_LEDGE_DROP` smaller. If it rides into
+  the socket's upper edge, make it larger. Then print the base again.
 
 ## Parameters worth knowing (top of `mini16_case.py`)
 
@@ -187,6 +225,9 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
 | `CAM_STANDOFF_H` | 13.0 | how far the camera sits behind the panel (lens sticks out ~4.5 mm past the case) |
 | `SWITCH_HOLE_D` | 12.4 | power button hole (16.4 for a 16 mm button, 0 for no hole) |
 | `SWITCH_X`, `SWITCH_Z` | 30 / 37 | position of the button on the back wall |
+| `SD_SLOT_W`, `SD_SLOT_TOP` | 20 / 25 | width of the microSD opening and its chute (0 for neither), height of the opening's top |
+| `SD_LEDGE_DROP` | 1.5 | how far under the Pi's board the chute's floor is (see "What has been checked") |
+| `SD_REACH_GAP` | 1.0 | how far short of the card's end the chute stops |
 | `M3_PILOT`, `PI_SCREW_PILOT`, `CAM_SCREW_PILOT` | 2.8 / 2.15 / 1.7 | self-tapping hole sizes |
 
 ## Redrawing the previews

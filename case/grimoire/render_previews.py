@@ -188,6 +188,15 @@ if want("inside"):
     camera((60, -210, 330), (-4, 2, 14), lens=75)
     render("inside")
 
+if want("underside"):
+    # from below: the opening under the microSD card, beside the spine
+    reset()
+    for part in CASE + ["ref_feet", "ref_screws", "ref_raspberry_pi_4", "ref_fan"]:
+        load(ASSEMBLED, part)
+    light((-1.5, -2.0, -4.0), 220, 4.0)     # from below
+    camera((-230, -250, -260), (-14, -2, 12), lens=88)
+    render("underside")
+
 if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()

@@ -18,7 +18,7 @@ separately and pressed in, so no print changes colour part-way. This case has no
 | `stl/` | the same parts one by one. `band` is printed 3 times, `star_big` 4, `star_small`, `moon_half` and `moon_crescent` twice each |
 | `step/grimoire_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape |
 | `grimoire_case.py` | parametric source. `uv run grimoire_case.py` regenerates everything above |
-| `preview/` | renders: assembled, rear, right side, top, inside, exploded, print plates |
+| `preview/` | renders: assembled, rear, right side, top, inside, underside, exploded, print plates |
 
 ## Printing
 
@@ -26,7 +26,7 @@ One plate per filament colour.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | navy | base, lid | 1 h 56 min | 69 g |
+| 1 | navy | base, lid | 1 h 56 min | 68 g |
 | 2 | cream | pages | 41 min | 32 g |
 | 3 | gold | clasp, 3 bands, 6 stars | 16 min | 8 g |
 | 4 | pale blue | 5 moons | 3 min | 1 g |
@@ -81,7 +81,8 @@ button, fan and feet are the same ones the other two cases use.
    moons into their pockets in the lid. They are a press fit. If one is loose, a drop
    of superglue holds it.
 2. Screw the Pi to the four posts in the base: microSD end toward the spine, USB-C and
-   HDMI toward the front.
+   HDMI toward the front. The card can go in now or once the case is shut (see
+   "The microSD card" below).
 3. Push the power button through the hole in the back of the pages from outside and
    tighten its nut inside.
 4. Lower the pages over the Pi, inside the rim of the base. Every socket opening is a
@@ -98,8 +99,31 @@ button, fan and feet are the same ones the other two cases use.
 9. Stick on the feet.
 
 To open it again, lift the back end of the clasp's strap with a fingernail, pull the
-clasp off forward, and take out the 3 screws. The microSD card is inside: flash it
-before closing.
+clasp off forward, and take out the 3 screws. The microSD card does not need that.
+
+## The microSD card
+
+![underside](preview/underside.png)
+
+The card comes out and goes in from underneath, with the case shut. Its end is 6 mm
+above the underside, beside the spine, over an opening in the floor 18 × 14.5 mm. A
+slot in the bottom of the pages' wall lets the card pass into the hollow inside the
+spine. Lift the spine end of the book, or turn the book over, to reach it: standing on
+its feet, the book leaves no room for a finger underneath.
+
+- **To take it out**, put a fingernail on the end of the card through the opening and
+  draw it toward the spine. After about 12 mm it is out of its socket, and the far end
+  drops through the opening.
+- **To put it in**, hold it by its contacts end, label toward you. Feed the other end
+  up through the opening, slanting toward the spine, until it stops against the inside
+  of the spine. Lift the contacts end until the card lies flat, then push it away from
+  the spine with a fingertip on its label. It slides under the edge of the board into
+  the socket. It is home when its end stands about 2.4 mm out past the board.
+
+The card is not reached from the side because the way in there is long and passes
+through the decoration. At the card's height the spine's outside is 17 mm from the
+card's end, and the card lies partly under the middle gold band. An opening through
+the spine would cut the band, or the bands would have to move off centre.
 
 ## Wiring
 
@@ -169,6 +193,22 @@ script. Only `pages` changes.
   supports, no warnings. Nothing prints in mid-air: the longest bridges are the bar
   over the fan (17 mm), the pocket under the full moon (14 mm) and the vent slots
   (13 mm).
+- The microSD opening, in CAD: a card 15 × 11 × 1 mm was drawn out of its socket
+  toward the spine, tipped 50 degrees and slid out through the floor, in 40 steps,
+  and touched nothing on the way. It did the same 0.7 mm lower, and 1 mm to either
+  side. Once out of its socket, the card's far end is 0.6 to 1.5 mm short of the
+  inside of the spine: a card that has further to travel than drawn starts to tip
+  just before it is out. The opening leaves 1.5 mm of plastic between it and the
+  middle band's groove, and is 2.4 mm inside the foot of the spine. It is 7 mm from
+  the nearest foot's recess, 8 mm from the nearest lid screw's pad and 12 mm from the
+  nearest Pi post.
+- The two parts it changes, as they lie on the bed: `print_check.py` finds each
+  starting on the bed as one piece and lists nothing it did not list before; there
+  is no new downward face flatter than 45 degrees. The slot in the pages is open at
+  the top as printed, like the socket openings, and the opening in the base has no
+  roof. Plates 1 and 2 slice in Bambu Studio with no warnings, as before.
+- **Not printed with the microSD opening, and no card tried through it.** How easily a
+  finger finds the card's end, and pushes a card home from underneath, is unchecked.
 - **Not printed yet.** The fits that depend on the printer are the press fit of the
   bands (`TRIM_FIT`) and of the stars and moons (`INLAY_FIT`), the pages inside the two
   rims (`FIT`), and the clasp: how hard it is to slide on and how firmly it holds.
@@ -191,6 +231,9 @@ script. Only `pages` changes.
 | `SWITCH_HOLE_D` | 12.4 | power button hole (16.4 for a 16 mm button, 0 for no hole) |
 | `SWITCH_X`, `SWITCH_Z` | 18 / 26 | position of the button on the back wall |
 | `CLASP_NUB` | 0.6 | height of the ridge that holds the clasp on (less = easier on and off) |
+| `SD_HOLE_W`, `SD_HOLE_L` | 18 / 14.5 | the opening under the microSD card: across the card / along it (0 width = no opening). Keep the length at 15 or under: more brings it within 1 mm of the middle band's groove |
+| `SD_HOLE_UNDER` | 2.0 | how far that opening runs in under the Pi's board |
+| `SD_SLOT_TOP` | 1.0 | how far the slot in the pages' wall reaches above the board's underside |
 | `STARS` | six | where each star sits on the lid, and its size |
 | `M3_PILOT`, `PI_SCREW_PILOT` | 2.8 / 2.15 | self-tapping hole sizes |
 

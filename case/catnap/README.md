@@ -91,8 +91,9 @@ and feet are the same ones the other cases use.
 3. Turn the shell upside-down and slide the fan between the two channels, label
    toward the wall, until it meets the ceiling. Two ridges pinch it, so it should stay
    there when you turn the shell over.
-4. Screw the Pi to the four posts in the base: microSD end toward the thin bar in the
-   floor, USB and Ethernet toward the other end.
+4. Put the flashed microSD card in the Pi first: it cannot be reached once the case is
+   closed (see "The microSD card" below). Screw the Pi to the four posts in the base:
+   microSD end toward the thin bar in the floor, USB and Ethernet toward the other end.
 5. Turn the shell upright and hold it over the base. Plug the fan's two wires onto
    pins 4 and 9 (see "Wiring" below).
 6. Lower the shell straight down inside the base's rim. Its socket openings are slots
@@ -100,7 +101,36 @@ and feet are the same ones the other cases use.
    the fan.
 7. Turn the case over, fit the 4 base screws, and stick on the feet.
 
-The microSD card is inside: flash it before closing, or take out the 4 base screws.
+## The microSD card
+
+There is no opening for it, and none can be cut as the case is drawn. The card is
+under the end of the Pi nearest the fan. Its end is 13 mm inside the cushion's end
+under the cat's head, and 15 mm inside the piping. A card leaves its socket by
+sliding about 13 mm straight out, and the fan stands across that way from the floor to
+the ceiling, 1.2 mm from the card's end (0.6 mm for a fan 7.6 mm thick). A slot in the
+end would open onto the fan.
+
+To change the card:
+
+1. Unplug the cables.
+2. Turn the case over and take out the 4 base screws.
+3. Turn it back and lift the shell straight up. The fan comes with it on its two wires:
+   set the shell down beside the base, or pull the wires off pins 4 and 9.
+4. The Pi stays on the base. Pull the card out by its end and push the new one in.
+5. Close the case as in steps 5 to 7 above.
+
+What it would take to reach the card with the case closed. None of these is drawn:
+
+- **Lift the fan about 5 mm**, on a bar between two posts either side of the card's
+  way. The cushion gets 5 mm taller, and the card is reached through a slot 3 mm tall
+  at the seam under the fan: pulled out with tweezers, pushed in with something thin
+  and flat. Air the fan blows out could then come back in under it, unless a closed
+  channel round the slot stops it.
+- **A 25 mm fan**, lifted the same 5 mm, fits under the top as it is. It is not the fan
+  the other cases use.
+- **Lay the fan flat under the top**, over the Pi's chip. The outside stays as it is,
+  and the end under the cat's head is free for a recess a finger reaches the card
+  through. The fan's mount, the air's path and the assembly all change.
 
 ## Wiring
 
@@ -190,6 +220,11 @@ the end instead.
   its channels and the shell, with the fan in it, off the base over the Pi. Nothing
   touches except the two things meant to: the bar that pushes the fan up, and the
   ridges that pinch it.
+- In CAD, the microSD card's way out: a card pulled 13 mm straight out of its socket
+  meets the fan and the shell's end wall, not the base. The reference fan is its frame
+  and hub only, so it shows a small overlap; a real fan's blades fill the rest of its
+  face. With the shell lifted off, nothing on the base is in the way. No card has been
+  tried in a printed case.
 - The cat and the star: each mesh is a closed surface. Their undersides lie inside
   the shell's flat top, the cat's 2.7 mm from its edge and the star's 1.0 mm. Each
   screw hole has at least 3 mm of plastic round it, and the star is 5 mm from the

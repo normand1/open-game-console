@@ -33,7 +33,7 @@ One plate per filament colour.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | purple | base, nose, block, button plate | 3 h 25 min | 124 g |
+| 1 | purple | base, nose, block, button plate | 3 h 25 min | 123 g |
 | 2 | cream | 4 stripes | 12 min | 5 g |
 | 3 | gold | flash | 3 min | 1 g |
 | 4 | black | 2 louvres | 9 min | 3 g |
@@ -63,11 +63,11 @@ auto-arrange the purple plate: it uses 239 × 234 mm of the 256 mm bed.
 | louvres | lying flat, outer face down |
 | cap | top down |
 
-The block and the nose have to be upside-down. The block's socket openings and the
-nose's two louvre openings run down to the lower edge, so as they stand their walls
-would start as separate pieces with bridges laid across them, which is how the Fossil
-Rib Cage's first shell failed. Upside-down each starts as one flat sheet, the top, and
-the facets round it lean out at 45°.
+The block and the nose have to be upside-down. The block's socket openings (and the
+microSD card's) and the nose's two louvre openings run down to the lower edge, so as
+they stand their walls would start as separate pieces with bridges laid across them,
+which is how the Fossil Rib Cage's first shell failed. Upside-down each starts as one
+flat sheet, the top, and the facets round it lean out at 45°.
 
 The nose's top slopes, so the nose is tipped until that top is flat. Its walls then
 stand about 4° off upright, its rear wall leans 13.6°, and its lower edge ends the
@@ -103,7 +103,8 @@ use.
 The "tail" is the end the cables leave from, the "nose" the pointed end.
 
 1. Screw the Pi to the four posts in the base: USB and Ethernet over the sill at the
-   side, USB-C and HDMI over the lowered part of the rim at the tail.
+   side, USB-C and HDMI over the lowered part of the rim at the tail. The microSD card
+   can go in now or once the case is closed (see below).
 2. Stand each louvre in its groove beside the nose end of the base, its tall end
    toward the Pi. The two are mirror images. On its own side a louvre's blades slope
    down toward the outside; if they slope up, it is the other side's.
@@ -127,8 +128,23 @@ The "tail" is the end the cables leave from, the "nose" the pointed end.
 10. Hold the three together, turn the case over, fit the 6 base screws, and stick on
     the feet.
 
-The microSD card is inside. To reach it, take out the block's 3 screws (two beside the
-joint, one at a tail corner) and lift the block off. The nose stays on.
+**The microSD card** goes in and out with the case closed, through the opening low in
+the side opposite the USB sockets (on your left with the tail toward you). The card's
+end sits 9 mm in from that side, standing 2.4 mm out from under the board, 3 mm above
+the floor.
+
+- To put a card in, hold it label down, contacts up, slide it in along the floor of the
+  opening and into its slot under the board, and push its end home with a fingertip.
+- To take it out, put a fingertip or a fingernail on the end that stands out from under
+  the board and draw it toward you. The slot holds the card by friction: pressing it
+  does not make it spring out.
+
+The opening is 20 mm wide and runs from the floor to 20 mm above the underside of the
+base. It is drawn to let in a fingertip 15 mm wide and 12 mm thick, lying on the floor
+or with its pad on the card. Nobody has tried a finger or a card in it yet.
+
+The rest of the inside is reached by taking out the block's 3 screws (two beside the
+joint, one at a tail corner) and lifting the block off. The nose stays on.
 
 ## Wiring
 
@@ -206,11 +222,14 @@ plunger; the button's own spring lifts both.
   they sit further from the edge at the tail.
 - **One opening for USB and Ethernet**, with a sill on the base under the sockets.
 - **Slots in the tail and in the floor**, which the picture does not show, and a fan.
+- **An opening for the microSD card**, 20 mm wide, low in the side opposite the USB
+  sockets and the flash: the side the picture does not show.
 - **The feet** are stick-on rubber ones in recesses, not printed.
 
 ## What has been checked
 
-- **Nothing here has been printed.**
+- **Nothing here has been printed**, and no microSD card or finger has been tried in
+  the card's opening.
 - Both checks of [`../print_check.py`](../print_check.py)
   (`uv run ../print_check.py stl/*.stl`), which the Fossil Rib Cage's two failed prints
   were missing:
@@ -222,7 +241,10 @@ plunger; the button's own spring lifts both.
     post between the back openings (1.9 × 2.4 mm, 8 mm tall). Worked out as beams, the
     post moves 0.04 mm at the top for each newton pushed sideways, and none of them
     sinks. The grille bars of the Arcade Wedge's shell, which printed, move 0.47 and
-    sink 0.03; the rib cage's legs that failed sank 0.09.
+    sink 0.03; the rib cage's legs that failed sank 0.09. The microSD card's opening
+    adds one more: the block's side wall between the opening and its front edge
+    (3.3 × 36 mm, 14 mm tall, with a screw block on it). It moves 0.003 mm, too stiff
+    for the check to list it.
 - Undersides, by scanning the print-orientation STL files for faces that lean more
   than 45°. An earlier drawing failed this: the lower edges of the flash's bed leaned
   48°. They are steeper now. What it still finds are bridges and the tops of holes:
@@ -235,9 +257,24 @@ plunger; the button's own spring lifts both.
   - base: the roofs of the feet's recesses (12 mm) and the screw heads' (7 mm), as the
     other cases' bases have.
   - stripes, flash, louvres, cap, plate: nothing.
+  - The microSD card's opening adds nothing: in the block it is open at the lower
+    edge and in the base at the top, both up as they print.
 - In CAD: no part overlaps another, or the reference Pi, a fan 7 or 7.6 mm thick, the
   button, any screw head, or jumper plugs standing on header pins 4, 5, 6 and 9. The
   one exception is meant: the cradle's two ridges press 0.05 mm into the fan's sides.
+- The microSD card, in CAD. Its end is 9 mm inside the block's side, 3.1 mm above the
+  floor. Nothing touches:
+  - the card's way in, 14 mm wide, from 1 mm under the card up to the board, from
+    outside the case to the far end of its slot;
+  - a fingertip drawn as a block 15 mm wide and 12 mm thick, lying on the floor and
+    reaching to 1 mm short of the card's end, or with its pad on the card's top face
+    and reaching to the board's edge.
+
+  The opening takes away only the block's side wall, the base's side wall and the lip
+  on it (the new parts subtracted from the old). It is 11 mm from the block's tail
+  screw, 19 mm from its side screw and 11 mm from the nearest Pi post. The card's
+  place is from the Pi's drawing, good to about a millimetre, and the fingertip is a
+  block, not a finger.
 - These moves were stepped through with nothing touching:
   - the block with its stripes up off the base, the Pi, the plugs and the nose's end;
   - the nose with button, plate, stripes and flash up off the base, over the fan and
@@ -255,7 +292,8 @@ plunger; the button's own spring lifts both.
   tail and the floor.
 - In the slicer: the five plates slice in Bambu Studio with the P2S profile, no
   supports, no warnings. Both of the Rib Cage's failed plates passed this too, so it
-  says little.
+  says little. The purple plate was sliced again with the microSD card's opening:
+  no warnings, 1 g lighter.
 - What to look at on the first print:
   - The stripe beds' floors are bridges and will sag a little, so the stripes may
     stand a tenth or two proud. As drawn they are flush.
@@ -263,6 +301,9 @@ plunger; the button's own spring lifts both.
   - The nose's lower edge, printed as a slope.
   - The louvres' blades are 0.9 mm thick and 52 mm long, held at both ends and by one
     bar in the middle.
+  - Whether a fingertip reaches the microSD card's end through its opening and draws
+    the card out. If not, `SD_TOP` makes the opening taller; tweezers on the card's
+    end need no change.
 - What depends on the printer and has no check here: the stripes and the flash in
   their beds (0.15 mm a side), the cap in its hole, the louvres in their grooves, the
   block's edge over the nose (`SEAM`), and the screws biting. The weakest is the M2.5
@@ -286,6 +327,7 @@ plunger; the button's own spring lifts both.
 | `Z_RIM`, `Z_DIP` | 6 / 4.2 | height of the base, and of its rim under the back sockets. The Pi's board is `PI_LIFT` (1 mm) above `Z_RIM` |
 | `FIT` | 0.25 | clearance between printed parts; raise it if your printer runs tight |
 | `SLOTS_Y`, `VENT_X`, `VENT_Z` | see file | the slots in the floor under the nose, and in the tail |
+| `SD_W`, `SD_TOP`, `SD_R` | 20 / 20 / 4 | the microSD card's opening in the side: its width (0 for none), its top above the underside of the base, and the radius of its two upper corners. It runs down to the floor, centred on the card |
 | `FAN_T_MAX`, `FAN_X`, `FAN_GRIP` | 7.6 / -8 / 0.25 | thickest fan the cradle takes, where its middle is, how hard the ridges pinch |
 | `SWITCH_HOLE_D`, `BTN_X`, `BTN_Y` | 12.4 / 20.5 / 59 | the button's hole in its plate (0 for none) and where the button is |
 | `BTN_HEAD`, `BTN_SEAT` | 2.6 / 7.4 | top of the plunger above the underside of the button's rim, and how far under the nose's top that rim sits |

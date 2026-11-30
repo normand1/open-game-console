@@ -13,8 +13,8 @@ Regenerate every output file with:
 
 Printed parts (all print without supports):
     base      purple  floor, Pi posts, the fan's cradle, a groove for each louvre
-    block     purple  the tall part over the Pi, with every socket opening.  Printed
-                      upside-down, standing on its flat top
+    block     purple  the tall part over the Pi, with every socket opening and the
+                      microSD card's.  Printed upside-down, standing on its flat top
     nose      purple  the sloped part in front of it, with the button's hollow.  Printed
                       upside-down and tipped, so that its sloped top lies flat on the bed
     plate     purple  the bridge under the nose's top that the real push button sits in
@@ -86,6 +86,11 @@ USB_FACE_INSET = 1.0     # USB faces sit this far inside the side wall's outer f
 PORT_GAP = 0.4           # PCB port edge -> inner face of the tail wall
 USB_HALF, ETH_HALF = 7.5, 8.4
 VENT_X, VENT_W, VENT_Z = (-30.0, -20.0, -10.0, 0.0, 10.0, 20.0, 30.0), 3.0, (28.0, 41.0)   # slots in the tail
+# the microSD card's end is 9 mm inside the -X face: an opening there for a fingertip,
+# through the block's wall and the base's, centred on the card and down to the floor
+SD_W = 20.0              # its width (0 = no opening)
+SD_TOP = 20.0            # its top, above the underside of the base
+SD_R = 4.0               # its two upper corners are rounded this much
 
 # ---- fasteners -----------------------------------------------------------------
 M3_CLEAR = 3.4
@@ -179,6 +184,7 @@ PI_Z = Z_RIM + PI_LIFT                           # underside of the PCB
 PI_TOP = PI_Z + PI_T                             # top of the PCB (port heights are from here)
 BAY = (PI_X0 + 11.2 - 8.5, PI_X0 + 54.0 + 6.5)   # the back sockets, end to end
 USB_WIN = (PI_Y0 + 9.0 - USB_HALF, PI_Y0 + 45.75 + ETH_HALF)   # the one opening for USB and Ethernet
+SD_Y = PI_Y0 + 28.0                              # middle of the microSD card, along Y
 
 FAN_HW = FAN_SIZE / 2 + FAN_FIT
 FAN_Y0 = Y_K + BULK_T + 0.2                      # back of the fan
@@ -417,6 +423,19 @@ def port_cutters():
     return cuts
 
 
+def sd_opening(x0, x1, z0):
+    """The opening for the microSD card through the -X side, from x0 to x1 and from z0 up
+    to SD_TOP, its upper corners rounded.  In the block it is open at the lower edge,
+    which is up while the block prints, and in the base at the top: nothing bridges."""
+    h, r = SD_W / 2, min(SD_R, SD_W / 2, SD_TOP - z0)
+    out = box_between(x0, x1, SD_Y - h, SD_Y + h, z0, SD_TOP - r)
+    if r > 0:
+        out += box_between(x0, x1, SD_Y - h + r, SD_Y + h - r, z0, SD_TOP)
+        for s in (-1, 1):
+            out += Pos((x0 + x1) / 2, SD_Y + s * (h - r), SD_TOP - r) * Rot(0, 90, 0) * Cylinder(r, x1 - x0)
+    return out
+
+
 def panel_sketch(inset=0.0):
     """The nose's flat top, in its own frame."""
     lp = (Y_T - F_T - Y_K) / COS_A
@@ -598,6 +617,8 @@ def make_base():
     base += union(add) & extrude(plan(BASE_IN), PI_Z + CRADLE_H + 5.0)
 
     base -= both_sides(WALL_R * box_between(LV_S0 - LV_LAP - 0.2, LV_S1 + LV_LAP + 0.2, GROOVE_Z, Z_RIM + 2.0, o0, -(WALL + LV_GAP) + 0.2))
+    if SD_W > 0:                                         # the microSD card's opening: wall and lip, down to the floor
+        base -= sd_opening(-HL - 1.0, -(HL - g) + 0.5, FLOOR)
     for hx, hy in PI_HOLES:
         x, y = pi_xy(hx, hy)
         base -= cyl_z(x, y, M25_PILOT / 2, PI_Z - 5.0, PI_Z + 0.1)
@@ -662,6 +683,8 @@ def make_block():
             block -= TOP_B * socket(x, y)
     for c in port_cutters():
         block -= c
+    if SD_W > 0:                                         # the microSD card's opening, open at the lower edge
+        block -= sd_opening(-HL - 1.0, -(HL - WALL) + 1.0, Z_BOX0 - 1.0)
     for x in VENT_X:                                     # upright slots in the tail, for the air to leave by
         block -= box_between(x - VENT_W / 2, x + VENT_W / 2, -WS - 1, -WS + WALL + 1, VENT_Z[0], VENT_Z[1])
     return block

@@ -7,7 +7,8 @@
 A purple body with a bone cage over it: a skull at one end, a spine along the top and
 six ribs down each side, tied by a bar half-way up. The orange knob on the spine is the
 power button. The fan sits behind the skull and breathes through its eyes and nose.
-This case has no camera.
+The microSD card goes in and out through a slot in the chin, with tweezers. This case
+has no camera.
 
 ## Files
 
@@ -27,7 +28,7 @@ One plate per filament colour.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | purple | base, shell | 2 h 19 min | 90 g |
+| 1 | purple | base, shell | 2 h 22 min | 90 g |
 | 2 | bone | cage | 2 h 15 min | 58 g |
 | 3 | orange | button cap | 5 min | 2 g |
 
@@ -57,7 +58,7 @@ it stands its wall starts as seven separate pieces, some of them 2 mm wide, and 
 first bridges are laid across those. That print failed (see "What has been checked").
 Upside-down it starts as one strip, the openings are open at the top, and nothing
 bridges over them. To try it on its own before the whole purple plate, import
-`stl/shell.stl` instead: 1 h 29 min, 57 g.
+`stl/shell.stl` instead: 1 h 29 min, 56 g.
 
 The cage is the plate to watch. Each rib is two legs that lean in over the body until
 they meet at the roof, 43 mm up. The first version left them free all the way and
@@ -101,7 +102,24 @@ button, fan and feet are the same ones the other cases use.
    comes up under the fan.
 8. Turn the case over, fit the 4 base screws, and stick on the feet.
 
-The microSD card is inside: flash it before closing, or take out the 4 base screws.
+The microSD card can go in before step 5 or once the case is closed (below).
+
+## microSD card
+
+The card goes in and out through a slot in the chin, under the teeth, with the case
+closed. The slot is 14 mm wide and 8 mm tall, a little off the middle toward the HDMI
+side, because the card is. Its end sits 30 mm in from the front of the chin, too deep
+for a finger, so it takes a tool. A torch helps: the socket is in shadow at the far end.
+
+- **To take it out**, shut the Pi down and unplug it. Reach in with tweezers, pinch the
+  card's end by its two edges (it stands about 2.4 mm out of the socket), and pull it
+  straight out. The Pi 4's socket holds the card by friction, with no click.
+- **To put it in**, lay it on the floor of the slot, contacts first and label down, and
+  push it along with a flat stick or the closed tips of the tweezers until it stops in
+  the socket. The floor runs level with the socket nearly all the way in, so the card
+  meets the socket's mouth at its own height.
+- With the 4 base screws out and the shell lifted off the base, it can still be reached
+  by hand, as before the slot.
 
 ## Wiring
 
@@ -137,7 +155,9 @@ clip that broke on the Arcade Wedge.
 
 With its label toward the wall the fan blows out through the skull, and air comes in
 through the ten slots in the roof between the ribs. Turned round, it draws air in
-through the skull instead.
+through the skull instead. The microSD card's slot is another way in for air, just
+under the fan, so some of what the fan moves comes in there rather than across the Pi.
+How much has not been measured.
 
 ## Check before printing the shell
 
@@ -176,6 +196,8 @@ through the skull instead.
   the HDMI openings. The shell is lowered over a Pi that is already screwed down, so
   its openings are open at the bottom, and the rim closes them.
 - **Stick-on rubber feet**, not printed ones.
+- **A slot in the chin**, 14 × 8 mm under the teeth, for the microSD card. It is
+  3.5 mm off the middle of the face, toward the HDMI side, because the card is.
 
 ## What has been checked
 
@@ -190,7 +212,8 @@ through the skull instead.
     It turned to spaghetti with the legs still apart, about 30 to 35 mm up by the
     printer's camera. The skull beside them was sound to that height. The legs are
     now tied by the bars and thicker at the foot (above).
-  - Not recorded here as printed: the upside-down shell, the tied cage, the cap.
+  - Not recorded here as printed: the upside-down shell, the tied cage, the cap, and
+    anything with the microSD slot.
 - The next two checks are [`../print_check.py`](../print_check.py):
   `uv run ../print_check.py stl/*.stl`. Run on the two parts that failed, it marks
   both.
@@ -214,11 +237,27 @@ through the skull instead.
   assembly moves (cage onto shell, cap into socket, fan into rails, shell onto base)
   were stepped through. Nothing touches except the two things meant to: the bar that
   pushes the fan up, and the ridges that pinch it.
+- **The microSD slot** is drawn, not printed, and no card or tweezers have been tried
+  in it. In CAD: a path 14 mm wide is clear of every part from outside the chin to the
+  card's end, from the floor up 6 mm (8 mm in the middle); the shell still lowers onto
+  the base and the Pi without touching either; the fan spring's towers are whole, and
+  the one beside the slot is now joined to its floor at the foot. Layer by layer, the
+  base and the shell still start on the bed as one piece each, and nothing is marked.
+- The slot's floor is level with the card, not 1 mm below it as a clear path usually
+  is. A card pushed along a lower floor would meet the socket under its mouth, so the
+  floor is at the underside of the socket as the Pi is drawn here (`SD_FLOOR`). That
+  height is not a measurement. Whether a card slides home without catching, and whether ordinary
+  tweezers reach in and open wide enough, is for the first print to show.
 - In the slicer: the plates slice in Bambu Studio with the P2S profile, no supports,
-  no warnings. Both versions that failed passed this too, so it says little.
+  no warnings. Both versions that failed passed this too, so it says little. Bambu
+  Studio takes the curved front edge of a flat bridge over the card's slot for a
+  "floating cantilever", and warns once it is long enough: a flat-topped slot 20 mm
+  wide was warned about, one 14 mm wide only just not. The 45° corners along the top
+  keep it well short of that.
 - Bridges: the shell's longest is 3 mm, across its slots. The base has the bar under
-  the fan (21 mm). The cage has the tops of its ribs over the roof (18 mm) and the
-  middle of each span of its bars (3 mm).
+  the fan (21 mm) and the roof of the card's slot (10 mm, between 45° corners). The cage
+  has the tops of its ribs over the roof (18 mm) and the middle of each span of its bars
+  (3 mm).
 - The cage's two screw holes open in the bridged tops of two ribs, which a slicer
   cannot bridge round. Each starts as a slot on its first layer and a square on its
   second, so the bridge prints across it. That is drawn for 0.2 mm layers (`LAYER`).
@@ -258,6 +297,10 @@ through the skull instead.
 | `CAP_PIN`, `CAP_PLAY` | 3 / 1.5 | peg under the cap / how far the cap can rise before the socket stops it |
 | `SWITCH_HOLE_D` | 12.4 | hole for the push button |
 | `M3_PILOT`, `PI_SCREW_PILOT` | 2.8 / 2.15 | self-tapping hole sizes |
+| `SD_SLOT_W`, `SD_SLOT_H` | 14 / 8 | the slot the microSD card goes in by, through the chin and the shell's front wall. `SD_SLOT_W` = 0 leaves it out |
+| `SD_SLOT_CH` | 2 | the 45° corners along the slot's top. With a flat top much over 14 mm wide, Bambu Studio warns of a floating cantilever |
+| `SD_FLOOR` | 1.5 | how far below the Pi's board the slot's floor is. If a card stubs on the socket's lower edge, make it smaller; on the board's edge, larger |
+| `SD_SHELF_GAP` | 3 | the floor stops this far short of the card's end and slopes down from there, which leaves room under the end for tweezers |
 
 ## Redrawing the previews
 

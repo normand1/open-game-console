@@ -38,12 +38,13 @@ MATERIALS = {
     "rubber": ("#101012", 0.8, 0.0),
     "metal": ("#C4C4CC", 0.3, 1.0),
     "pcb": ("#1F7A40", 0.5, 0.0),
+    "card": ("#C9412E", 0.5, 0.0),
     "floor": ("#B9B2AE", 0.9, 0.0),
 }
 PREFIX_MATERIAL = [("base", "black"), ("body", "black"), ("plate", "black"), ("eye", "black"),
                    ("face", "white"), ("mallow", "white"), ("handle", "blue"), ("beak", "gold"),
                    ("ref_fan", "rubber"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb"), ("ref_sd_card", "card")]
 
 
 def part_material(name):
@@ -144,7 +145,7 @@ def want(name):
 
 FACE = ["face", "eye", "eye_2", "beak"]
 CASE = ["base", "body", "handle", "mallow"] + FACE
-INSIDE = ["ref_raspberry_pi_4", "ref_fan", "ref_power_button", "plate"]
+INSIDE = ["ref_raspberry_pi_4", "ref_sd_card", "ref_fan", "ref_power_button", "plate"]
 
 # hero view: about the concept picture's angle
 if want("assembled"):
@@ -171,6 +172,16 @@ if want("rear"):
     camera((150, -500, 200), (-12, 0, 34), lens=85)
     render("rear")
 
+if want("card"):
+    # low on the handle's side, a little from the back: the notch the microSD card (red) is
+    # reached through, under the handle's lower arm
+    reset()
+    for part in CASE + ["ref_feet"] + INSIDE:
+        load(ASSEMBLED, part)
+    floor()
+    camera((-300, -150, 34), (-40, -12, 30), lens=55)
+    render("card")
+
 if want("top"):
     reset()
     for part in CASE + ["ref_fan", "plate"]:
@@ -182,7 +193,8 @@ if want("top"):
 if want("exploded"):
     reset()
     up = 92
-    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), "ref_raspberry_pi_4": (0, 0, 22), "plate": (0, 0, 24),
+    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), "ref_raspberry_pi_4": (0, 0, 22), "ref_sd_card": (0, 0, 22),
+            "plate": (0, 0, 24),
             "ref_fan": (0, 0, 28), "body": (0, 0, up), "ref_power_button": (20, -21, up), "handle": (-34, 0, up),
             "face": (0, 34, up), "eye": (0, 52, up), "eye_2": (0, 52, up), "beak": (0, 68, up), "mallow": (0, 0, up + 26)}
     for part, offset in lift.items():
@@ -195,7 +207,7 @@ if want("inside"):
     # the base with the Pi on it; the body turned over with the fan in its chamber; the
     # plate that goes on under the fan
     reset()
-    for part in ["base", "ref_feet", "ref_raspberry_pi_4"]:
+    for part in ["base", "ref_feet", "ref_raspberry_pi_4", "ref_sd_card"]:
         load(ASSEMBLED, part, offset=(-68, -30, 0))
     turned = [load(ASSEMBLED, part) for part in ("body", "ref_fan", "ref_power_button")]
     for obj in turned:

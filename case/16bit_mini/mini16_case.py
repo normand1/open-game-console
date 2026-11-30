@@ -16,7 +16,7 @@ Two versions share every part except the front panel:
     without camera  front_panel_blank    plain panel
 
 Printed parts (all print without supports):
-    base           cream     tray with Pi standoffs, back ports, 4 screw points
+    base           cream     tray with Pi standoffs, back ports, 4 screw points, microSD chute
     body           cream     lower shell, printed upside-down (deck on the bed)
     top            cream     raised rear section with vents + fan mount, printed upside-down
     front_panel_*  purple    slides into rails behind the front window, printed face-down
@@ -100,6 +100,23 @@ USB_FACE_INSET = 1.0     # USB faces sit this far inside the left outer wall
 PORT_EDGE_INSET = WALL + 0.4   # PCB port edge -> back outer surface
 USB_HALF, ETH_HALF = 7.5, 8.4  # half-widths of the USB-A / Ethernet openings
 
+# ---- microSD card: an opening in the right side and a chute to the card ----
+# USB and Ethernet sit at the left wall, so the card's end is 23.6 mm inside the
+# right side: too deep for a slot and a scoop.  An opening in the right side, split
+# by the seam like the front window, leads into a chute in the base: a floor level
+# with the bottom of the card's socket and a wall each side, stopping just short of
+# the card's end.
+SD_SLOT_W = 20.0         # width of the opening and of the chute (0 = no opening)
+SD_SLOT_TOP = 25.0       # top of the opening (the seam is at H_BASE)
+SD_SLOT_R = 2.5          # corner radius of the opening
+SD_SLOT_CH = 0.8         # bevel around its outside
+SD_LEDGE_DROP = 1.5      # chute floor: this far below the PCB's underside.  1.5 is level with
+                         # the bottom of the card's socket as drawn: a card on it meets the
+                         # socket's mouth, and a lower floor leaves it under the mouth
+SD_LEDGE_LEAD = 0.8      # 45 deg lead-in on the floor's inner edge, for a card coming out
+SD_REACH_GAP = 1.0       # the chute stops this far short of the card's end
+SD_CHUTE_T = 1.6         # its side walls
+
 # ---- camera: InnoMaker CAM-OV5647 (M12 lens) -------------------------------
 CAM_BOARD = 39.0         # square PCB (InnoMaker manual: 39 x 39 mm, 4x 2.2 mm holes)
 CAM_HOLE_PITCH = 34.0    # hole centre spacing, square pattern (measured from the
@@ -179,6 +196,9 @@ PI_X0 = (-W / 2 + USB_FACE_INSET + PI_USB_OVERHANG) + PI_L
 PI_Y0 = D / 2 - PORT_EDGE_INSET
 PI_Z = FLOOR + POST_H            # underside of the PCB
 PI_TOP = PI_Z + PI_T             # top of the PCB (port heights are from here)
+SD_Y = PI_Y0 - 28.0              # middle of the microSD card (28 mm along the short edge)
+SD_END_X = PI_X0 + 2.4           # its end, 2.4 mm past the board's edge
+SD_LEDGE_Z = PI_Z - SD_LEDGE_DROP   # top of the chute's floor = bottom of the opening
 
 
 def pi_xy(x, y):
@@ -291,6 +311,32 @@ def window_cutter():
     return cut
 
 
+def sd_cutter():
+    """The microSD opening in the right side, bevelled on the outside.  Its top is in
+    the body and the rest in the base, so each half is a notch open at the seam."""
+    h = SD_SLOT_TOP - SD_LEDGE_Z
+    at = Pos(SD_Y, SD_LEDGE_Z + h / 2)
+    sk = at * RectangleRounded(SD_SLOT_W, h, SD_SLOT_R)
+    cut = extrude(Plane.YZ.offset(W / 2 - WALL - 1.0) * sk, amount=WALL + 2.0)
+    big = at * RectangleRounded(SD_SLOT_W + 2 * SD_SLOT_CH, h + 2 * SD_SLOT_CH, SD_SLOT_R + SD_SLOT_CH)
+    cut += loft([Plane.YZ.offset(W / 2 + 0.01) * big, Plane.YZ.offset(W / 2 - SD_SLOT_CH) * sk])
+    return cut
+
+
+def sd_chute():
+    """The chute in the base from the opening to the card: a floor for the card to slide
+    in on, and a wall each side so it cannot slip off into the case."""
+    x0, x1 = SD_END_X + SD_REACH_GAP, W / 2 - WALL + 0.5
+    hw = SD_SLOT_W / 2
+    lead = SD_LEDGE_LEAD
+    prof = Polygon((x0, FLOOR - 0.01), (x1, FLOOR - 0.01), (x1, SD_LEDGE_Z), (x0 + lead, SD_LEDGE_Z),
+                   (x0, SD_LEDGE_Z - lead), align=None)
+    chute = extrude(Plane.XZ.offset(-SD_Y) * prof, amount=hw + SD_CHUTE_T, both=True)
+    for s in (-1, 1):
+        chute += box_between(x0, x1, SD_Y + s * hw, SD_Y + s * (hw + SD_CHUTE_T), FLOOR - 0.01, H_BASE)
+    return chute
+
+
 def tab_solid(wall, pos):
     """A body tab that hangs down inside the base and takes one base screw.  It grows
     out of the body wall at 45 deg, so it prints with the body upside-down."""
@@ -360,6 +406,10 @@ def make_base():
         base -= c
     # low wall along the USB / Ethernet sockets (the body's wall comes down to it)
     base -= box_between(-W / 2 - 1.0, -W / 2 + WALL + 1.0, PORT_Y0, PORT_Y1, PORT_SILL, H_BASE + LAP_H + 1)
+    # microSD card: opening in the right side, and the chute behind it
+    if SD_SLOT_W > 0:
+        base -= sd_cutter()
+        base += sd_chute()
 
     # screws: clearance hole + recess for the pan head
     for wall, pos in BASE_SCREWS:
@@ -443,6 +493,8 @@ def make_body():
     body -= window_cutter()
     for c in port_cutters():
         body -= c
+    if SD_SLOT_W > 0:
+        body -= sd_cutter()
 
     # deck: opening under the top, groove for its rim, holes for its four screws
     x0, x1, y0, y1 = DECK_OPENING

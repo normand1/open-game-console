@@ -8,7 +8,8 @@ printed twice), none needs supports.
 A round black mug with a penguin's white face on the front, a blue handle, and a white
 marshmallow on its lid. The Pi is inside. The fan lies under the lid and blows out
 through the ripples in it; the three wisps of steam on the side are slits that let air
-in. The power button is at the back, on the right. This case has no camera.
+in. The power button is at the back, on the right. The microSD card is reached through a
+notch under the handle. This case has no camera.
 
 ## Files
 
@@ -21,7 +22,7 @@ in. The power button is at the back, on the right. This case has no camera.
 | `stl/` | the same eight parts one by one |
 | `step/penguin_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape. The beak is not in it (see below) |
 | `penguin_case.py` | parametric source. `uv run penguin_case.py` regenerates everything above |
-| `preview/` | renders: assembled, front, rear, top, exploded, inside, print plates |
+| `preview/` | renders: assembled, front, rear, top, exploded, inside, print plates, the card's notch |
 
 Seven parts are drawn as solids, like the other cases. The beak is not: it is a rounded
 shape turned into a mesh of 16,000 triangles. A mesh goes into STL and 3MF files but not
@@ -35,7 +36,7 @@ One plate per filament colour.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | black | body, base, fan plate, 2 eyes | 3 h 5 min | 116 g |
+| 1 | black | body, base, fan plate, 2 eyes | 3 h 4 min | 115 g |
 | 2 | white | face, marshmallow | 21 min | 8 g |
 | 3 | blue | handle | 13 min | 8 g |
 | 4 | gold | beak | 4 min | 1 g |
@@ -69,6 +70,10 @@ is how the Fossil Rib Cage's first shell failed. Upside-down it starts as one fl
 disc 85 mm across, with the lid's slots in it. From there the lid's edge and the
 shoulder lean out at 45°, standing straighter as they rise.
 
+The notch for the microSD card runs up through the base and into the body's lower edge,
+so nothing spans it in either part: the base prints standing, and the body upside-down
+with the notch open at the top.
+
 The face is a curved shell 1.8 mm thick and 45 mm tall. It stands on 2.7 cm². If it
 comes loose, give it a brim.
 
@@ -101,7 +106,8 @@ use.
 left and the handle on the right.
 
 1. Screw the Pi to the four posts in the base: USB and Ethernet over the flat part of
-   the base's rim, USB-C and HDMI over the lowered part.
+   the base's rim, USB-C and HDMI over the lowered part. The microSD card's end is then
+   over the notch in the base.
 2. Fit the marshmallow with 1 M3 screw up through the middle of the lid from inside
    the body. Do this before the fan goes in.
 3. Put the face on. Hold it with its top tilted out, hook its lower edge under the
@@ -120,14 +126,37 @@ left and the handle on the right.
 8. Hold the body over the base. Plug the button onto pins 5 and 6 and the fan's two
    wires onto pins 4 and 9 (see "Wiring" below).
 9. Lower the body straight down. Its socket openings are slots open at the bottom, so
-   they pass the sockets, and the lip on the base goes inside the wall on the handle's
-   side.
+   they pass the sockets, and the two lips on the base go inside the wall either side of
+   the handle.
 10. Turn the case over, fit the 3 base screws, and stick on the feet. The screw heads
     sit 6.4 mm down their holes.
 
-The microSD card is inside: flash it before closing, or take out the 3 base screws.
+The card can go in before the body goes on or after: see "The microSD card" below.
 The handle is for looks and for turning the case round. I would not carry it by the
 handle: see "What has been checked".
+
+## The microSD card
+
+![the card's notch](preview/card.png)
+
+The card (red in the picture) is under the handle. Its end is 8 to 9 mm inside the mug's
+side, so a notch 24 mm wide runs up through the base and into the body's lower edge to
+reach it. The notch is 13 mm tall from the underside of the base and reaches 4 mm in
+under the card, through the base's floor. The handle's lower arm comes down to 1 mm
+under the notch's top, just outside it.
+
+- **Out:** put a fingernail on the card's end, on its underside or its top, and draw it
+  straight out. The Pi 4's slot holds the card by friction; it does not spring out.
+  Tweezers or a plastic pick do it if a nail will not.
+- **In:** label down, contacts toward the board. Hold the card by its long edges, slide
+  it straight in through the notch, and push its end with a fingertip or a nail until it
+  stops.
+
+Standing on its feet, the mug leaves a finger the 15.5 mm between the table and the
+handle's lower arm. Lay the fingertip almost flat on the table and slide it straight in,
+and the top of the fingertip, where the nail is, meets the card's end. It is easier with
+the handle's side of the mug lifted a few centimetres off the table: then the notch is
+open from below as well. "What has been checked" has how far this was tried.
 
 ## Wiring
 
@@ -158,8 +187,9 @@ plate by its own weight, with 0.2 to 0.8 mm above it.
 
 With its label toward the lid the fan draws air up off the Pi and blows it out through
 the two inner rings of ripples in the lid, 4.8 cm² in all. The two outer rings are
-grooves only. Air comes in through the three wisps of steam (1.2 cm²) and round the
-sockets. Turned over, the fan blows down onto the Pi instead.
+grooves only. Air comes in through the three wisps of steam (1.2 cm²), the card's notch
+under the handle (3 cm²) and round the sockets. Turned over, the fan blows down onto the
+Pi instead.
 
 ## Check before printing
 
@@ -253,6 +283,39 @@ sockets. Turned over, the fan blows down onto the Pi instead.
   under the body's edge, the eyes in their holes, the handle's tongues in their slots
   (`FIT`), and the screws biting. The weakest is the M2.5 into each eye, with 2.8 mm
   of thread.
+- The microSD card's notch was added after everything above was checked, and checked
+  again on its own. **Nothing with the notch has been printed, and no card or finger has
+  been tried in it.**
+  - `print_check.py`: the base and the body each still start on the bed as one piece,
+    the body's list of pieces standing alone is the same five as before, and nothing is
+    marked.
+  - Undersides: the notch adds nothing that faces the bed to either part. (The base's 45°
+    chamfer round its lower edge now shows in places as leaning 45.2°: those are the
+    triangles of the same chamfer, cut into differently.)
+  - In CAD: the card's straight way in, 14 mm wide from 1 mm under the card up to the
+    board, is clear of every part. The notch stays 5 mm below the slot for the handle's
+    lower tongue, 3.1 mm from that tongue's screw head, 10 mm from the nearest Pi post,
+    15.7 mm from the nearest foot and 24 mm from the nearest base screw's block. No part
+    overlaps another, and the body with the handle on it lowers onto the base over the
+    Pi with nothing touching. The lip on the base is now two pieces of about 14 mm, one
+    each side of the notch, where it was one of about 35 mm; to keep that much it runs
+    30° either side of the handle instead of 20°.
+  - A finger, as a model: a rod of oval section with a rounded end, slid in along its
+    own length until it touched the card, with the case on its feet 3.5 mm above the
+    table, tried at heights 0.5 mm apart, from 10° down to 60° up and turned up to 30°
+    to either side. Before the notch, no fingertip reached the card. Now one 16 mm wide
+    and 13 mm thick reaches the card's end lying on the table or within 2.5 mm of it,
+    level or pointing a little down, straight in or turned up to 15°. One 14 × 11 mm
+    does it turned up to 30°; one 18 × 15 mm only level and turned no more than 15°.
+    What limits it is the handle's lower arm above and the table below. With the table
+    taken away, as with the mug lifted, the 16 × 13 fingertip reaches the card from level
+    up to 60° from below. A notch 20 mm wide reaching 2 mm under the card let the
+    16 × 13 finger in only straight and level; 28 mm wide let it turn 30°; a top at
+    14 mm instead of 13 made no difference.
+  - Not checked: whether a fingernail gets a real card out of a real slot through it,
+    or how a real finger, which is softer and less regular than the model, fits.
+  - Slicer: plate 1 slices with no warnings, in 3 h 4 min with 115 g (it was 3 h 5 min
+    with 116 g).
 - What I have not worked out: how much the handle carries. Each arm is held by a
   tongue 3.4 × 7.7 mm with one M3 screw through it, and the case weighs about 200 g
   with the Pi in it. That is why I would not carry it by the handle.
@@ -274,6 +337,8 @@ sockets. Turned over, the fan blows down onto the Pi instead.
 | `RIPPLES`, `GROOVES`, `RIPPLE_W` | see file | the lid's slots and grooves: radius and the angles each runs between, and their width |
 | `STEAM_AZ`, `WISPS`, `WISP_W` | 43 / three / 2.6 | where the steam is round the mug, each wisp's place, height and sway, and its width |
 | `SWITCH_HOLE_D`, `BTN_AZ`, `BTN_Z` | 12.4 / 314 / 40 | the button's hole (0 for none) and where it is |
+| `SD_NOTCH_W`, `SD_NOTCH_TOP`, `SD_NOTCH_IN`, `SD_NOTCH_R` | 24 / 13 / 4 / 3 | the notch the microSD card is reached through (`SD_NOTCH_W` 0 for none): its width, its top above the underside of the base, how far it reaches in under the card's end, the radius of its corners |
+| `LIP_AZ` | 30 | how far round the mug, either side of the handle, the lip on the base runs |
 | `HANDLE_Z0`, `HANDLE_Z1`, `HANDLE_R`, `HANDLE_XC` | 20 / 54 / 8 / 65 | heights of the handle's two arms, the radius of its tube, how far out its bend is |
 | `TONGUE_T`, `TONGUE_IN` | 3.4 / 11 | thickness of the handle's tongues, and how far they reach inside |
 | `FACE_W`, `FACE_Z1`, `LOBE_X`, `LOBE_Z`, `LOBE_R` | 31 / 26 / 11 / 41 / 13 | the face: half-width of the belly, how high its sides stay upright, and the two round brows |

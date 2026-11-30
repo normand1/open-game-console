@@ -155,6 +155,15 @@ if want("rear"):
     camera((-200, 340, 160), (0, 0, 28), lens=70)
     render("rear")
 
+if want("microsd"):
+    # the right side: the opening for the microSD card, and the chute in to the card
+    reset()
+    for part in OUTER + ["front_panel_blank", "ref_raspberry_pi_4"]:
+        load(ASSEMBLED, part)
+    floor()
+    camera((390, -60, 165), (38, 8, 30), lens=72)
+    render("microsd")
+
 if want("exploded"):
     reset()
     lift = {"base": 0, "ref_feet": -18, "ref_screws": 0, "ref_raspberry_pi_4": 0,

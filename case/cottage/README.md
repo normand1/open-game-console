@@ -9,7 +9,8 @@ A white cottage on a black base, with a purple shingle roof, a blue door with a 
 moon on it, and two shuttered windows. The Pi is inside the walls. The fan lies in the
 attic and blows out through the slots in both gables. The stars in the shutters are
 real holes. This case has a power button, on the end wall away from the USB sockets,
-and no camera.
+and no camera. Under the button, an opening at the foot of the wall reaches the microSD
+card, so it comes out and goes in with the case closed.
 
 ## Files
 
@@ -23,7 +24,7 @@ and no camera.
 | `stl/` | the same seven parts one by one |
 | `step/cottage_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape. The moon is not in it (see below) |
 | `cottage_case.py` | parametric source. `uv run cottage_case.py` regenerates everything above |
-| `preview/` | renders: assembled, front, rear, top, exploded, inside, print plates |
+| `preview/` | renders: assembled, front, rear, the button's end (`card`), top, exploded, inside, print plates |
 
 Six parts are drawn as solids, like the other cases. The moon is not: it is a rounded
 shape turned into a mesh of 16,000 triangles. A mesh goes into STL and 3MF files but not
@@ -37,8 +38,8 @@ One plate per filament colour.
 
 | Plate | Colour | Parts | Time | Filament |
 |---|---|---|---|---|
-| 1 | black | base | 40 min | 24 g |
-| 2 | white | walls, attic block | 1 h 44 min | 71 g |
+| 1 | black | base | 39 min | 22 g |
+| 2 | white | walls, attic block | 1 h 44 min | 70 g |
 | 3 | purple | roof | 1 h | 35 g |
 | 4 | blue | door, 2 shutters | 10 min | 3 g |
 | 5 | gold | moon | 4 min | 1 g |
@@ -65,10 +66,11 @@ The parts are already turned the right way up. Don't auto-orient them:
 | door, shutters, moon | on their backs |
 
 The walls have to be upside-down. Their socket openings run down to their lower edge,
-so as they stand they would start as separate pieces with bridges laid across them,
-which is how the Fossil Rib Cage's first shell failed. Upside-down they start as one
-flat face 100 × 69 mm and the openings are open at the top. That is also why the two
-gables are not part of the walls: upside-down they would be points on the bed.
+and so does the top of the way in to the microSD card, so as they stand they would
+start as separate pieces with bridges laid across them, which is how the Fossil Rib
+Cage's first shell failed. Upside-down they start as one flat face 100 × 69 mm and
+the openings are open at the top. That is also why the two gables are not part of the
+walls: upside-down they would be points on the bed.
 
 The roof stands on end so that both of its sides print as upright walls, with the
 shingles drawn by the outline of each layer. It is the tallest, thinnest print here:
@@ -128,7 +130,27 @@ left-hand end and the power button at the right-hand end.
 10. Turn the case over, fit the 4 base screws, and stick on the feet. The screw heads
     sit 6.4 mm down their holes.
 
-The microSD card is inside: flash it before closing, or take out the 4 base screws.
+The microSD card goes in and comes out with the case closed: see below.
+
+## The microSD card
+
+![the button's end, with the way in to the card at its foot](preview/card.png)
+
+The card comes out and goes in with the case closed and standing on its feet, through
+the opening at the foot of the power button's end wall. The card's end is 9 mm in from
+the wall's face, under the end of the board, too deep for a slot and a nail. So the
+opening runs from the bottom of the base up to 14 mm, 24 mm wide, and the base's floor
+is cut away for 13 mm behind it. A fingertip slides in along the table to the card's
+underside, and nothing else is in its way.
+
+- **To take it out:** lay a fingertip on the table, nail up, and slide it straight in
+  under the board, a little toward the back of the house from under the button. When
+  it is under the card's end, press up on the card and draw it out.
+- **To put one in:** hold it with its contacts up, toward the board, and slide it in
+  under the board until it enters the socket. Push its end with a fingertip until it
+  stops, about 2.5 mm out of the socket, as on a bare Pi.
+- Tweezers on the card's end do the same, for a short nail or a finger that will not
+  reach.
 
 ## Wiring
 
@@ -158,7 +180,8 @@ the attic, and the pocket's sloping sides stop it rising.
 
 With its label up the fan draws air up off the Pi and blows it along a passage under
 the ridge and out through the three slots in each gable, 3 cm² in all. Air comes in
-through the four slots in the base, the stars in the shutters and round the sockets.
+through the four slots in the base, the stars in the shutters, the way in to the
+microSD card and round the sockets.
 Turned over, it blows down onto the Pi instead.
 
 ## Check before printing
@@ -186,7 +209,8 @@ Turned over, it blows down onto the Pi instead.
   the same either way.
 - **The back has sockets too**: USB-C, two HDMI and audio. The back gable has the
   same three vents as the front.
-- **A power button**, on the right-hand end wall. The picture shows none.
+- **A power button**, on the right-hand end wall, and under it the way in to the
+  microSD card. The picture shows neither.
 - **There is a joint across each gable at the height of the eaves.** The gables belong
   to the attic block, not the walls (see "Printing"). They stand 0.8 mm proud of the
   walls, so the joint reads as a step and not as a crack.
@@ -207,7 +231,7 @@ Turned over, it blows down onto the Pi instead.
 - **Nothing here has been printed.**
 - Both checks of [`../print_check.py`](../print_check.py)
   (`uv run ../print_check.py stl/*.stl`), which the Fossil Rib Cage's two failed prints
-  were missing:
+  were missing. They read the same with the microSD card's opening as without it:
   - Every part starts on the bed as one piece, and no piece starts apart from the
     rest higher up. An earlier drawing of the walls failed this: the lowest notch of
     each star-shaped window is a point of wall which, upside-down, started in mid-air
@@ -238,12 +262,23 @@ Turned over, it blows down onto the Pi instead.
   the walls, the walls with everything fixed to them off the base over the Pi, the door
   out of its frame, a shutter off the wall. Nothing touches except the two ridges that
   pinch the fan.
+- The microSD card's opening, in CAD, with the case closed. It cuts only the base and
+  the walls, and only takes plastic away, so every fit above is as it was. A box 14 mm
+  wide round the card, from 1 mm under it to the board's underside, runs clear from
+  outside to the card's end. So does a fingertip 16 mm wide from the table to the
+  card's underside, reaching 1.5 mm in past the card's end, with the table where the
+  pictures put it, 3.5 mm under the base. The opening misses the button and its nut
+  (3.8 mm of wall is left under the button's hole), the screw blocks, the Pi's posts
+  and the feet. It adds no undersides to either part: in both it is open at the edge
+  that is up as they print, and the base still starts on the bed as one piece. **Nothing
+  has been printed with it, and no card or finger has been tried through it.**
 - The moon: its mesh is a closed surface. It lies 0.25 mm inside its bed in the door
   all round. Its screw hole has 1.3 mm of plastic round it for its whole depth and
   1.2 mm above its point. An earlier drawing had 0.8 mm, and the moon was made fuller.
 - In the slicer: the five plates slice in Bambu Studio with the P2S profile, no
   supports, no warnings. Both of the Rib Cage's failed plates passed this too, so it
-  says little.
+  says little. The black and white plates were sliced again with the card's opening,
+  headless, with the same settings: no warnings, and the times and weights above.
 - What to look at on the first prints:
   - The roof, on end. Its two sides are plates 2.2 to 4.2 mm thick held only along the
     ridge, so the eaves are free edges 60 mm from it. Look for ripples near the top.
@@ -258,7 +293,9 @@ Turned over, it blows down onto the Pi instead.
   (4 mm of thread in a part 14 mm across) and the M2.5 into each shutter (3 mm).
 - What depends on parts I have not measured: the button over the display connector,
   where the fan's lead leaves it, and how far a jumper plug's wire needs to bend. The
-  plugs' tops are 5 mm under the ceiling.
+  plugs' tops are 5 mm under the ceiling. Where the card's end really is (drawn from
+  the Pi's drawing, good to about 1 mm), and how tall the feet are: the fingertip goes
+  under the card from the table, so thinner feet leave it less room.
 
 ## Parameters worth knowing (top of `cottage_case.py`)
 
@@ -282,6 +319,8 @@ Turned over, it blows down onto the Pi instead.
 | `FAN_GRIP` | 0.25 | height of the two ridges that pinch the fan (less = looser) |
 | `WIRE_W`, `WIRE_L` | 3.5 / 12 | the room for the fan's lead round one corner of the pocket |
 | `SWITCH_HOLE_D`, `BTN_Y`, `BTN_Z` | 12.4 / 0 / 24 | the button's hole (0 for none) and where it is on the end wall |
+| `SD_HOLE_W`, `SD_HOLE_Y`, `SD_HOLE_TOP`, `SD_HOLE_R` | 24 / 0 / 14 / 4 | the way in to the microSD card, at the foot of the button's end wall: its width (0 for none), its middle, its top above the base's underside and the radius of its top corners. The card's middle is at y = -3.7 |
+| `SD_FLOOR_IN` | 13 | how far in from the wall's face the base's floor is cut away behind it (0 for not at all). The card's end is 9 mm in |
 | `DOOR_W`, `DOOR_STRAIGHT`, `DOOR_T` | 24 / 9 / 2 | the door: width, height below its round top, thickness |
 | `FRAME_W`, `FRAME_H` | 3.6 / 2.6 | the frame round the door: width at the wall, how far it stands out |
 | `SHUT_X`, `SHUT_Z`, `SHUT_W`, `SHUT_H`, `SHUT_T` | 30 / 22.6 / 16 / 17.6 / 4 | where the windows are, and the shutters' size |

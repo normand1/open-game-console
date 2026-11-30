@@ -14,6 +14,7 @@ Printed parts (all print without supports):
     base      black   floor, Pi posts, the decks under the two socket recesses
     body      black   the mug: its side, its lid, every socket opening, the fan's chamber.
                       Printed upside-down, standing on the lid
+                      (a notch under the handle runs up through both, to the microSD card)
     plate     black   the round plate under the fan.  Printed flat
     eye       black   two the same, printed standing on their stems
     face      white   the penguin's face and belly: a curved shell that lies in a shallow
@@ -67,6 +68,7 @@ Z_DIP = 7.2              # floor of the recess at the back, so a plug's moulding
 BASE_IN = 1.0            # the base stands this far inside the body's side
 BASE_WALL = 3.0
 LIP_H = 1.6              # a lip on the base, inside the body on the handle's side
+LIP_AZ = 30.0            # ... running this many degrees either side of the handle, less the card's notch
 FIT = 0.25               # generic clearance between printed parts
 XU = 46.2                # the USB / Ethernet sockets look out of a flat wall: its outer face is at x = XU
 YB = 30.8                # ... and the back sockets out of one whose outer face is at y = -YB
@@ -82,6 +84,13 @@ PI_SCREW_PILOT = 2.15    # M2.5 screws self-tap into the posts
 USB_FACE_INSET = 1.0     # USB faces sit this far inside the flat wall's outer face
 PORT_GAP = 0.4           # PCB port edge -> inner face of the back wall
 USB_HALF, ETH_HALF = 7.5, 8.4
+SD_PROUD = 2.4           # the microSD card's end stands this far past the board's edge (under the handle)
+
+# ---- microSD card: reached through a notch under the handle, up through the base and into the body ----
+SD_NOTCH_W = 24.0        # width of the notch, centred on the card (0 = no notch)
+SD_NOTCH_TOP = 13.0      # its top, above the base's underside.  The handle's lower arm comes down to 12
+SD_NOTCH_IN = 4.0        # how far it reaches in under the card's end, through the base's floor
+SD_NOTCH_R = 3.0         # radius of its corners
 
 # ---- fasteners -----------------------------------------------------------------
 M3_CLEAR = 3.4
@@ -354,6 +363,21 @@ def usb_dividers():
     return ((y + 9.0 + USB_HALF, y + 27.0 - USB_HALF), (y + 27.0 + USB_HALF, y + 45.75 - ETH_HALF))
 
 
+def sd_notch():
+    """The notch the microSD card is reached through, under the handle.  It runs up through
+    the base from its underside and on into the body's lower edge, and in under the card's
+    end, so a fingertip slid along the table under the handle meets the card.  Neither part
+    has a roof over it as it prints: the base prints standing, the body upside-down."""
+    x0, x1 = -(R_MAX + 30.0), PI_X0 - SD_PROUD + SD_NOTCH_IN
+    w, r, z0, z1 = SD_NOTCH_W, SD_NOTCH_R, -5.0, SD_NOTCH_TOP
+    # seen from the handle: upright sides and round top corners
+    end = extrude(Plane.YZ.offset((x0 + x1) / 2) * Pos(0, (z0 + z1) / 2) * RectangleRounded(w, z1 - z0, r),
+                  amount=(x1 - x0) / 2, both=True)
+    # seen from above: round corners where it stops under the card
+    plan = Pos((x0 + x1) / 2, 0, z0) * extrude(RectangleRounded(x1 - x0, w, r), z1 - z0)
+    return end & plan
+
+
 def radial_block(az, z0, z1, grow=0.0):
     """Block against the inside of the body's side at angle `az`, that a base screw threads
     into.  It is drawn right through the side: cut it to the body's outside afterwards."""
@@ -413,9 +437,9 @@ def make_base():
         pit -= radial_block(az, FLOOR - 1, Z_RIM + 2, grow=0.6)
     base -= pit
 
-    # a lip inside the body on the handle's side, where no screw is
+    # a lip inside the body on the handle's side, where no screw is (the card's notch splits it in two)
     lip = cyl_z(0, 0, R_IN0 - FIT, Z_RIM - 0.01, Z_RIM + LIP_H) - cyl_z(0, 0, RB - g, Z_RIM - 1, Z_RIM + LIP_H + 1)
-    c, s = 120 * cos(radians(160)), 120 * sin(radians(160))
+    c, s = 120 * cos(radians(180 - LIP_AZ)), 120 * sin(radians(180 - LIP_AZ))
     base += lip & extrude(Polygon((0, 0), (c, s), (-140, 0), (c, -s), align=None), 99)
 
     # the floor of the recess at the back is lower: the moulding of a plug wants to be there
@@ -435,6 +459,8 @@ def make_base():
     for k in range(4):
         a = radians(45 + 90 * k)
         base -= cyl_z(FOOT_R * cos(a), FOOT_R * sin(a), FOOT_D / 2, -0.01, FOOT_RECESS)
+    if SD_NOTCH_W > 0:
+        base -= sd_notch()
     return base
 
 
@@ -538,6 +564,8 @@ def make_body():
     body -= box_between(XU, 140, UY0, UY1, Z_BOX0 - 1, ZU)
     for c in port_cutters():
         body -= c
+    if SD_NOTCH_W > 0:
+        body -= sd_notch()
 
     # the face's bed, and the body's lower edge raised a little so the face's hook goes under it
     body -= face_prism(FIT) - inside(-POCKET)
@@ -758,7 +786,7 @@ def place_beak(v):
 # ============================================================================
 # REFERENCE MODELS (fit checking and the preview only - not printed)
 # ============================================================================
-def make_pi():
+def make_pi(card=True):
     def blk(x0, x1, y0, y1, z0, z1):          # box given in Pi board coordinates
         (cx0, cy0), (cx1, cy1) = pi_xy(x0, y0), pi_xy(x1, y1)
         return box_between(cx0, cx1, cy0, cy1, PI_TOP + z0, PI_TOP + z1)
@@ -776,8 +804,15 @@ def make_pi():
     parts.append(blk(7.2, 57.8, 50.0, 55.0, 0, 8.5))                # GPIO header
     parts.append(blk(2.0, 5.0, 17.0, 39.0, 0, 5.5))                 # display connector
     parts.append(blk(43.5, 46.5, 0.5, 22.5, 0, 5.5))                # camera connector
-    parts.append(blk(-2.4, 12.0, 22.0, 34.0, -PI_T - 1.5, -PI_T))   # microSD + card
+    if card:
+        parts.append(make_sd_card())
     return union(parts)
+
+
+def make_sd_card():
+    """The microSD card and its socket, under the board's end toward the handle."""
+    (x0, y0), (x1, y1) = pi_xy(-SD_PROUD, 22.0), pi_xy(12.0, 34.0)
+    return box_between(x0, x1, y0, y1, PI_Z - 1.5, PI_Z)
 
 
 def make_fan(thick=FAN_T):
@@ -1003,6 +1038,7 @@ if __name__ == "__main__":
         shapes["eye_2"] = make_eye(-1)
         for name, shape, _ in reference_parts():
             shapes[name] = shape
+        shapes["ref_raspberry_pi_4"], shapes["ref_sd_card"] = make_pi(card=False), make_sd_card()   # the card in a colour of its own
         shapes["ref_feet"], shapes["ref_screws"] = make_hardware()
         for name, shape in shapes.items():
             export_stl(shape, str(dst / f"{name}.stl"), tolerance=0.02, angular_tolerance=0.15)

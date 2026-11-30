@@ -167,6 +167,15 @@ if want("rear"):
     camera((-300, -370, 190), (0, 0, 30), lens=85)
     render("rear")
 
+if want("card"):
+    # the button's end, low down, looking in through the way to the microSD card
+    reset()
+    for part in CASE + ["ref_feet"] + INSIDE:
+        load(ASSEMBLED, part)
+    floor()
+    camera((-470, -150, 110), (-40, -4, 26), lens=85)
+    render("card")
+
 if want("top"):
     reset()
     for part in CASE:

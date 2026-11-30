@@ -11,7 +11,8 @@ Regenerate every output file with:
     uv run grimoire_case.py
 
 Printed parts (all print without supports):
-    base        navy   bottom cover + spine, Pi posts, fan shelf.  Printed as it stands
+    base        navy   bottom cover + spine, Pi posts, fan shelf, the opening under the
+                       microSD card.  Printed as it stands
     lid         navy   top cover with three screw posts.  Printed face-down
     pages       cream  the page block: a ring of four walls with every opening.
                        Printed upside-down
@@ -116,6 +117,15 @@ SIDE_VENT_N = 4          # how many of the slots (from the top) the right wall g
 SWITCH_HOLE_D = 12.4     # 0 = no hole
 SWITCH_X, SWITCH_Z = 18.0, 26.0
 
+# ---- microSD card: reached from underneath --------------------------------------
+# The card's end is 17 mm inside the spine but only 6 mm above the underside, and a
+# path in through the spine would cut the middle band.  So the opening is in the
+# floor, beside the spine, with a slot in the bottom of the pages' spine wall
+SD_HOLE_W = 18.0         # width of the opening in the floor, across the card (0 = none)
+SD_HOLE_L = 14.5         # its length, from under the spine to under the Pi's board
+SD_HOLE_UNDER = 2.0      # how far it runs in under the board, past the card's end
+SD_SLOT_TOP = 1.0        # the slot in the pages reaches this far above the board's underside
+
 # ---- clasp ----------------------------------------------------------------------
 CLASP_X = 32.5           # centre
 CLASP_W = 20.0
@@ -154,6 +164,10 @@ PI_TOP = PI_Z + PI_T                     # top of the PCB (port heights are from
 FAN_Z0 = Z_RIM + 0.1                     # the shelf the fan stands on
 FAN_Y1 = IN_Y                            # the fan's outer face lies against the back wall
 FAN_Y0 = FAN_Y1 - FAN_SLOT
+
+SD_Y = PI_Y0 + PI_W / 2                  # the microSD card is centred on the board's short edge
+SD_X1 = PI_X0 + SD_HOLE_UNDER            # the opening under it, from SD_X0 to SD_X1
+SD_X0 = SD_X1 - SD_HOLE_L
 
 
 def pi_xy(x, y):
@@ -346,6 +360,11 @@ def make_base():
     cx, cy = pi_xy(29.25, 32.5)
     for i in range(-2, 3):
         base -= Pos(cx + i * 7.0, cy, -1) * extrude(SlotOverall(28, 3.0, rotation=90), FLOOR + 2)
+
+    # opening under the microSD card, through the floor and the foot of the spine into
+    # the spine's hollow.  It stops short of the spine's outer face and the middle band
+    if SD_HOLE_W > 0:
+        base -= box_between(SD_X0, SD_X1, SD_Y - SD_HOLE_W / 2, SD_Y + SD_HOLE_W / 2, -1, FLOOR + 0.01)
     return base
 
 
@@ -405,6 +424,12 @@ def make_pages():
 
     if SWITCH_HOLE_D > 0:
         pages -= cyl_y(SWITCH_X, SWITCH_Z, SWITCH_HOLE_D / 2, IN_Y - 1.0, PAGE_Y + 1.0)
+
+    # slot in the spine wall over the opening under the microSD card, open at the
+    # bottom like the socket openings, for the card to pass in and out of the spine
+    if SD_HOLE_W > 0:
+        pages -= box_between(PAGE_X0 - 1.0, IN_X0 + 1.0, SD_Y - SD_HOLE_W / 2, SD_Y + SD_HOLE_W / 2,
+                             FLOOR - 1.0, PI_Z + SD_SLOT_TOP)
     return pages
 
 

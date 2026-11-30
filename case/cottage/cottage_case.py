@@ -12,7 +12,8 @@ Regenerate every output file with:
     uv run cottage_case.py
 
 Printed parts (all print without supports):
-    base      black   floor, Pi posts, the slots along the front
+    base      black   floor, Pi posts, the slots along the front, the way in to the
+                      microSD card at the -X end
     walls     white   the four walls and the ceiling, with every socket opening.
                       Printed upside-down, standing on the ceiling
     attic     white   the block under the roof: both gables and their vents, the fan's
@@ -124,6 +125,16 @@ WIRE_W, WIRE_L = 3.5, 12.0                       # room round one corner of the 
 # ---- power button: 12 mm momentary push button in the -X wall ------------------
 SWITCH_HOLE_D = 12.4     # hole for an M12-thread panel button (0 = no hole)
 BTN_Y, BTN_Z = 0.0, 24.0
+
+# ---- the microSD card: an opening at the foot of the -X wall, under the button ----
+# The card's end is 9 mm inside the wall's face, under the edge of the board.  The
+# opening runs from the table up past the card, and the base's floor is cut away behind
+# it, so a fingertip slides in along the table, under the board, to the card's face
+SD_HOLE_W = 24.0         # width of the opening (0 = none)
+SD_HOLE_Y = 0.0          # its middle, under the button.  The card's middle is 3.7 mm toward the back
+SD_HOLE_TOP = 14.0       # its top.  The button's rim starts at 16.5
+SD_HOLE_R = 4.0          # its rounded top corners
+SD_FLOOR_IN = 13.0       # the floor is cut away this far in from the wall's face (the card's end is at 9)
 
 # ---- the front -----------------------------------------------------------------
 DOOR_W, DOOR_STRAIGHT, DOOR_T = 24.0, 9.0, 2.0   # the door: width, height below its round top, thickness
@@ -290,6 +301,23 @@ def port_cutters():
     return cuts
 
 
+def sd_hole(z0, x1):
+    """The opening for the microSD card: from z0 up to SD_HOLE_TOP, its top corners
+    rounded, from outside the -X wall in to x1."""
+    w, r, z1, x0 = SD_HOLE_W / 2, SD_HOLE_R, SD_HOLE_TOP, -HL - 1.0
+    ya, yb = SD_HOLE_Y - w, SD_HOLE_Y + w
+    return (box_between(x0, x1, ya, yb, z0, z1 - r) + box_between(x0, x1, ya + r, yb - r, z1 - r - 0.01, z1)
+            + cyl_x(ya + r, z1 - r, r, x0, x1) + cyl_x(yb - r, z1 - r, r, x0, x1))
+
+
+def sd_floor_cut():
+    """The floor taken away behind the opening, its inner corners rounded."""
+    w, r, x0, x1 = SD_HOLE_W / 2, SD_HOLE_R, -HL - 1.0, -HL + SD_FLOOR_IN
+    ya, yb = SD_HOLE_Y - w, SD_HOLE_Y + w
+    return (box_between(x0, x1 - r, ya, yb, -1, FLOOR + 0.5) + box_between(x1 - r - 0.01, x1, ya + r, yb - r, -1, FLOOR + 0.5)
+            + cyl_z(x1 - r, ya + r, r, -1, FLOOR + 0.5) + cyl_z(x1 - r, yb - r, r, -1, FLOOR + 0.5))
+
+
 def usb_dividers():
     """(y0, y1) of the two strips of wall left between the end sockets."""
     y = PI_Y0
@@ -340,6 +368,13 @@ def make_base():
         h = SLOT_L / 2 - r
         base -= box_between(x - h, x + h, ya, yb, SLOT_Z0, SLOT_Z1)
         base -= cyl_y(x - h, zm, r, ya, yb) + cyl_y(x + h, zm, r, ya, yb)
+
+    # the way in to the microSD card: through the end wall and the lip, and the floor
+    # behind them, so a fingertip on the table gets under the card
+    if SD_HOLE_W > 0:
+        base -= sd_hole(-1.0, -HL + g + 0.5)
+        if SD_FLOOR_IN > 0:
+            base -= sd_floor_cut()
 
     for fx, fy in FEET:
         base -= cyl_z(fx, fy, FOOT_D / 2, -0.01, FOOT_RECESS)
@@ -422,6 +457,10 @@ def make_walls():
 
     if SWITCH_HOLE_D > 0:
         walls -= cyl_x(BTN_Y, BTN_Z, SWITCH_HOLE_D / 2, -HL - 1, -HL + WALL + 1)
+    # the top of the way in to the microSD card: open at the walls' lower edge, so it
+    # is open at the top as they print
+    if SD_HOLE_W > 0:
+        walls -= sd_hole(Z_BOX0 - 1.0, -HL + WALL + 1.0)
 
     # ceiling: the fan's hole, the way down for its lead, four screws up into the attic
     # block.  This flat face is what the walls stand on while they print

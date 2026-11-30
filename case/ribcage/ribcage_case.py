@@ -11,7 +11,8 @@ Regenerate every output file with:
     uv run ribcage_case.py
 
 Printed parts (all print without supports):
-    base     purple  floor, rim, Pi posts, the chin under the skull, the fan's spring
+    base     purple  floor, rim, Pi posts, the chin under the skull (with the slot the
+                     microSD card goes in by), the fan's spring
     shell    purple  the body: walls with every socket opening, sloped roof, fan rails.
                      Printed upside-down, standing on the flat strip of its roof
     cage     bone    skull, spine, six ribs, the two rails and a bar along each side that
@@ -119,6 +120,15 @@ VENT_W, VENT_PITCH = 2.6, 4.4                    # slots in the front wall
 VENT_TIE, VENT_TIE_Z = 1.6, 4.6                  # two cross-ties: their height / distance from the middle
 ROOF_VENT_W, ROOF_VENT_Z0, ROOF_VENT_Z1 = 3.2, 44.0, 55.0   # one slot between each pair of ribs
 
+# ---- microSD card: a slot through the chin -----------------------------------------
+# The card's end is 30 mm in from the front of the chin, too deep for a finger, so the
+# slot is sized for a card pushed in with a flat stick and pulled out with tweezers.
+# SD_SLOT_W = 0 leaves it out
+SD_SLOT_W, SD_SLOT_H = 14.0, 8.0   # the slot through the chin and the shell's front wall
+SD_SLOT_CH = 2.0         # 45 deg corners along the top of the slot, which shorten the bridge over it
+SD_FLOOR = 1.5           # the slot's floor is this far below the Pi's board: the underside of its socket as drawn
+SD_SHELF_GAP = 3.0       # the floor that carries the card stops this far short of its end
+
 # ---- power button: 12 mm momentary push button under an orange cap -------------
 BTN_X = RIB_X[3]
 SWITCH_HOLE_D = 12.4
@@ -151,6 +161,14 @@ PI_X0 = XS1 - USB_FACE_INSET - PI_USB_OVERHANG - PI_L
 PI_Y0 = -(WS - WALL) + PORT_GAP
 PI_Z = FLOOR + POST_H                            # underside of the PCB
 PI_TOP = PI_Z + PI_T                             # top of the PCB (port heights are from here)
+
+# microSD card, in its socket under the board
+SD_X = PI_X0 - 2.4                               # the card's end
+SD_Z0 = PI_Z - SD_FLOOR                          # floor of the slot
+SD_Y0 = max(PI_Y0 + 28.0 - SD_SLOT_W / 2,        # the slot is centred on the card, but its -Y side
+            -SPRING_SPAN / 2)                    # is no further out than the fan spring's tower
+SD_Y1 = SD_Y0 + SD_SLOT_W
+SD_Z1 = SD_Z0 + SD_SLOT_H                        # top of the slot
 
 # power button stack-up, from the roof
 Z_CAP0 = ZT + BTN_HEAD_H + CAP_PIN               # underside of the cap's body, button released
@@ -313,6 +331,13 @@ def usb_dividers():
     return ((y + 9.0 + USB_HALF, y + 27.0 - USB_HALF), (y + 27.0 + USB_HALF, y + 45.75 - ETH_HALF))
 
 
+def sd_slot(x0, x1, z0, grow=0.0):
+    """The microSD card's slot from x0 to x1, from z0 up, `grow` bigger at the sides and
+    top.  Its top corners are cut at 45 deg, so the bridge over it is shorter."""
+    ya, yb, zt, ch = SD_Y0 - grow, SD_Y1 + grow, SD_Z1 + grow, SD_SLOT_CH
+    return yz_prism([(ya, z0), (yb, z0), (yb, zt - ch), (yb - ch, zt), (ya + ch, zt), (ya, zt - ch)], x0, x1)
+
+
 def boss_box(x, y, z0, z1, grow=0.0):
     """Block against the side wall that one base screw threads into."""
     s = 1 if y > 0 else -1
@@ -355,6 +380,14 @@ def make_base():
     for x, y in BASE_SCREWS:                             # ... but not under the screw blocks
         floor_cut -= boss_box(x, y, FLOOR - 1, Z_LEDGE + 2, grow=0.6)
     base -= floor_cut
+
+    # microSD card: a slot through the chin, then a floor level with the underside of the
+    # socket that carries the card on to it.  The floor stops short of the card's end and
+    # slopes down at 45 deg, which leaves room under the end for the tips of tweezers
+    if SD_SLOT_W > 0:
+        base -= sd_slot(XS0 - FIT - CHIN_A - 1, X_WALL + 0.5, SD_Z0)   # and the ledge, if the floor is set below it
+        xa, xb, drop = XS0 - FIT - 0.01, SD_X - SD_SHELF_GAP, SD_Z0 - FLOOR
+        base += xz_prism([(xa, FLOOR - 0.01), (xb + drop, FLOOR - 0.01), (xb, SD_Z0), (xa, SD_Z0)], SD_Y0, SD_Y1)
 
     # Pi standoffs
     for hx, hy in PI_HOLES:
@@ -431,6 +464,11 @@ def make_shell():
 
     for c in port_cutters():
         shell -= c
+
+    # the microSD card's way in, open at the lower edge like the socket openings, a little
+    # bigger than the slot in the chin in front of it
+    if SD_SLOT_W > 0:
+        shell -= sd_slot(XS0 - 1, X_WALL + 1, Z_SHELL0 - 1, grow=FIT)
 
     # slots in the front wall, in front of the fan's blades
     zc = FAN_Z0 + FAN_SIZE / 2
