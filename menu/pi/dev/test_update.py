@@ -242,13 +242,25 @@ class UpdateTest(unittest.TestCase):
         self.release("0.2.0")
         answer = self.console.run("check")
         self.assertEqual(answer, {"ok": True, "installed": "0.1.0", "latest": "0.2.0", "newer": True,
-                                  "size": (self.served / "console-0.2.0.tar.gz").stat().st_size, "ready": ""})
+                                  "size": (self.served / "console-0.2.0.tar.gz").stat().st_size, "ready": "",
+                                  "taken_back": False})
         for version, is_newer in (("0.1.0", False), ("0.0.9", False), ("0.10.0", True), ("1.0", True)):
             self.release(version)
             answer = self.console.run("check")
             self.assertTrue(answer["ok"], answer)
             self.assertEqual((answer["latest"], answer["newer"]), (version, is_newer))
         self.assertEqual(self.host.archive_asked(), [], "check downloaded the archive")
+
+    def test_check_says_when_the_newest_version_is_one_this_console_took_back(self) -> None:
+        # What update-check.sh keeps of an update whose menu would not start.
+        (self.console.home / "console.bad").mkdir()
+        (self.console.home / "console.bad/VERSION").write_text("0.2.0\n")
+        self.release("0.2.0")
+        answer = self.console.run("check")
+        self.assertEqual((answer["newer"], answer["taken_back"]), (True, True))
+        self.release("0.2.1")  # the release that mends it is asked about as any other
+        answer = self.console.run("check")
+        self.assertEqual((answer["newer"], answer["taken_back"]), (True, False))
 
     def test_the_address_comes_from_the_file_and_the_variable_over_it(self) -> None:
         self.release("0.2.0")
@@ -444,7 +456,7 @@ class UpdateTest(unittest.TestCase):
             self.assertEqual(self.console.run("apply")["why"], "busy")
         self.assertTrue(self.console.run("fetch")["ok"])
 
-    @unittest.skipUnless(sys.platform == "darwin", "release.sh runs on the Mac")
+    @unittest.skipUnless(RELEASE_SH.is_file(), "release.sh is in the repo, not on a console")
     def test_a_release_made_by_release_sh(self) -> None:
         """release.sh and update.py agree on what a release is."""
         version = (HERE.parent / "VERSION").read_text().strip()

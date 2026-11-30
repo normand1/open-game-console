@@ -1,0 +1,101 @@
+name: Release
+
+# Makes a release of the console's software from main and publishes it as a GitHub
+# release: what every console looks for as it starts, and what its Update screen fetches
+# (menu/README.md, "Updates").
+#
+# To run it: raise menu/pi/VERSION on main, then Actions, Release, Run workflow, or
+# `gh workflow run release.yml`. A version is released once: with the version of the
+# newest release still in the file, this stops before it makes anything.
+#
+# It signs with a key of its own, the secret RELEASE_SIGNING_KEY, which
+# menu/pi/release-signers names for releases only. A console takes nothing that is not
+# signed by a key in its copy of that file, whoever serves it. menu/README.md has how
+# the secret was set, and how to take the key's trust away.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # the release and its tag
+
+# One at a time: two runs would both find the version free.
+concurrency: release
+
+jobs:
+  release:
+    name: Release from main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The secret can be kept to this environment, and the environment to main, so that a
+    # workflow on another branch cannot read the key.
+    environment: release
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::A release is made from main. This was run from $GITHUB_REF_NAME."
+          exit 1
+
+      # Pinned to a commit: this job holds the key every console trusts.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the version, and check it is new
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAVE_KEY: ${{ secrets.RELEASE_SIGNING_KEY != '' }}
+        run: sh .github/release-version.sh
+
+      - name: Test the updater and release.sh
+        run: |
+          python3 menu/pi/dev/test_update.py
+          sh menu/pi/dev/test_release.sh
+
+      - name: Make the release and sign it
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          key=$RUNNER_TEMP/release_key
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$RELEASE_SIGNING_KEY" >"$key")
+          RELEASE_KEY=$key sh menu/release.sh "$RUNNER_TEMP/release"
+
+      - name: Publish it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # gh uploads the three files to a draft and only then publishes it, so a
+          # console never finds a newest release with a file missing.
+          gh release create "v$VERSION" "$RUNNER_TEMP"/release/* \
+              --target "$GITHUB_SHA" --title "$VERSION" --generate-notes --latest
+
+      - name: Look for it where the consoles look
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The address in the release itself, read as update.py reads it.
+          url=$(grep -v '^[[:space:]]*#' menu/pi/update-url | grep . | head -n 1 | tr -d '[:space:]')
+          url=${url%/}
+          found=
+          for _ in 1 2 3 4 5 6; do  # GitHub takes a moment to serve a release as the newest
+              found=$(curl -fsSL --max-time 20 "$url/manifest.json" |
+                  python3 -c 'import json, sys; print(json.load(sys.stdin)["version"])' 2>/dev/null || true)
+              [ "$found" = "$VERSION" ] && break
+              sleep 10
+          done
+          {
+              echo "### Released $VERSION"
+              echo
+              echo "From \`$GITHUB_SHA\`: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/v$VERSION"
+              echo
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$found" != "$VERSION" ]; then
+              echo "::error::The release is published, but $url/manifest.json does not serve it (it gave \"$found\"). Consoles look there (menu/pi/update-url)."
+              echo "Consoles will not find it: \`$url\` does not serve it." >>"$GITHUB_STEP_SUMMARY"
+              exit 1
+          fi
+          echo "Each console looks at \`$url\` as it next starts, and asks before it fetches." >>"$GITHUB_STEP_SUMMARY"

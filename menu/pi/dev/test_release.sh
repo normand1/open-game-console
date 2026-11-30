@@ -1,6 +1,7 @@
 #!/bin/sh
-# Tests for ../../release.sh, on the Mac. It makes a release with a throwaway key and
-# checks it as a console does: the manifest's signature, then the archive's hash.
+# Tests for ../../release.sh, on the Mac or on Linux (the Release action runs it before
+# it makes a release). It makes a release with a throwaway key and checks it as a
+# console does: the manifest's signature, then the archive's hash.
 #
 #   sh dev/test_release.sh
 #
@@ -35,6 +36,9 @@ key() {  # a throwaway key at $1, trusted in $1.signers
     ssh-keygen -q -t ed25519 -N "" -C throwaway -f "$1"
     echo "$SIGNER namespaces=\"$NAMESPACE\" $(cut -d ' ' -f 1,2 "$1.pub")" >"$1.signers"
 }
+sha() {  # a file's SHA-256, with whichever of the two tools this computer has
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
+}
 field() {  # a manifest's field: field FOLDER NAME
     python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$1/manifest.json" "$2"
 }
@@ -44,7 +48,7 @@ signed() {  # signed FOLDER SIGNERS: the manifest's signature alone
 # A console's check: the signature on the manifest, then the archive against it.
 check() {  # check FOLDER SIGNERS
     signed "$1" "$2" &&
-        [ "$(shasum -a 256 "$1/$(field "$1" archive)" | cut -d ' ' -f 1)" = "$(field "$1" sha256)" ] &&
+        [ "$(sha "$1/$(field "$1" archive)")" = "$(field "$1" sha256)" ] &&
         [ "$(wc -c <"$1/$(field "$1" archive)" | tr -d ' ')" = "$(field "$1" size)" ]
 }
 flip() {  # changes the byte at offset $2 of file $1
@@ -75,8 +79,9 @@ for path in console/VERSION console/session.py console/update.py console/release
 done
 refuse "it leaves out __pycache__, .godot, console.log, .DS_Store and ._ files" \
     sh -c "echo \"\$1\" | grep -E '(^|/)(__pycache__|\.godot|console\.log|\.DS_Store|\._[^/]*)(/|$)'" - "$listing"
+# The Mac's tar lists the owner and group in two columns, Linux's as owner/group in one.
 expect "everything in it belongs to root" \
-    sh -c "tar -tvzf \"\$1\" | awk '\$3 != \"root\" || \$4 != \"root\" { exit 1 }'" - "$r/$archive"
+    sh -c "tar -tvzf \"\$1\" | awk '\$2 != \"root/root\" && (\$3 != \"root\" || \$4 != \"root\") { exit 1 }'" - "$r/$archive"
 
 # One changed byte anywhere in the manifest or the archive, and the check fails.
 size=$(wc -c <"$r/manifest.json" | tr -d ' ')

@@ -5,6 +5,9 @@ extends RefCounted
 ## launcher.gd draws it (_draw_update) and, once the swap is done, hands session.py the
 ## choice {"action": "update"}, which runs the root steps and restarts the console.
 ##
+## The menu also makes one of these as the console starts, and draws nothing of it until
+## it has found a newer version: then it shows it as a question (offer()).
+##
 ## CONSOLE_UPDATE_FAKE=FILE stands in for update.py and its host, for pictures on a
 ## computer: FILE holds {"check": answer, "fetch": answer, "apply": answer}, each given
 ## after a second (a fetch's progress counts up meanwhile).
@@ -18,6 +21,9 @@ const DONE := 5  # swapped in: the menu leaves for session.py
 const FAILED := 6
 
 const LOOK_EVERY := 0.2
+## An offer takes no press for this long, in seconds: it comes up unasked, and a press
+## meant for the games list must not start an update.
+const DEAF_FOR := 0.7
 
 var state := CHECKING
 var installed := ""
@@ -25,6 +31,8 @@ var latest := ""
 var size := 0
 var done_bytes := 0
 var why := ""  # update.py's reason, when FAILED or not READY
+var offered := false  # shown unasked as the console started, as a question
+var taken_back := false  # the newest version is one this console took back (update-check.sh)
 
 var _script := ""
 var _job := ""
@@ -34,6 +42,7 @@ var _progress := ""
 var _looked := 0.0
 var _fake := {}
 var _fake_at := 0.0
+var _offered_at := 0.0
 
 
 func _init() -> void:
@@ -50,6 +59,12 @@ func title() -> String:
 	return "Update"
 
 
+## Shown from now on as a question the console asks, not a screen the player opened.
+func offer() -> void:
+	offered = true
+	_offered_at = Time.get_ticks_msec() / 1000.0
+
+
 ## The big line, and the smaller one under it.
 func words() -> Array:
 	match state:
@@ -58,6 +73,9 @@ func words() -> Array:
 		UP_TO_DATE:
 			return ["Up to date", "This console has the newest version, %s." % installed]
 		READY:
+			if offered:
+				return ["Update to version %s?" % latest, "OK fetches it (%s) and restarts the console. Back keeps %s." % [
+					_size(size), _or(installed, "this one")]]
 			return ["Version %s is ready" % latest, "OK fetches it (%s) and restarts the console. This one has %s." % [_size(size), installed]]
 		FETCHING:
 			return ["Fetching %s" % latest, "%s of %s" % [_size(done_bytes), _size(size)]]
@@ -81,6 +99,8 @@ func busy() -> bool:
 
 ## A press. True when the screen should close.
 func press(what: String) -> bool:
+	if offered and state == READY and Time.get_ticks_msec() / 1000.0 - _offered_at < DEAF_FOR:
+		return false
 	if what in ["back", "menu"]:
 		return not busy() or state == CHECKING
 	if what == "accept":
@@ -148,6 +168,7 @@ func _take(job: String, answer: Dictionary) -> void:
 			installed = str(answer.get("installed", ""))
 			latest = str(answer.get("latest", ""))
 			size = int(answer.get("size", 0))
+			taken_back = bool(answer.get("taken_back", false))
 			state = READY if answer.get("newer", false) else UP_TO_DATE
 		"fetch":
 			latest = str(answer.get("version", latest))

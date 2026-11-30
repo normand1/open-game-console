@@ -4,6 +4,7 @@
 #
 # GitHub Releases of the console's repo (TASK-15): GitHub sends each name under
 # latest/download/ to that file of the newest release, so the newest release must carry
-# all three (gh release create, menu/README.md, "Updates"). Until the repo has a release,
-# this answers 404 and the Update screen says it could not look.
+# all three (the Release action publishes them: menu/README.md, "Updates"). Until the
+# repo has a release, this answers 404: a console that looks as it starts shows nothing,
+# and its Update screen says it could not look.
 https://github.com/normand1/open-game-console/releases/latest/download

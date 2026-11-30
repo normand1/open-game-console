@@ -5,6 +5,7 @@ The menu starts one command at a time and reads its answer from a JSON file when
 command ends, as it does wifi.py's:
 
     python3 update.py check --out=FILE     is there a newer version than ~/console/VERSION
+                                           (and is it one this console took back)
     python3 update.py fetch --out=FILE [--progress=FILE]
                                            downloads it, checks it, and unpacks it beside
                                            the running copy, as ~/console.new
@@ -50,6 +51,8 @@ from pathlib import Path
 HOME = Path(os.environ.get("CONSOLE_HOME") or Path.home())
 GAMES = Path(os.environ.get("GAMES_DIR") or HOME / "games")
 LIVE, NEW, OLD = HOME / "console", HOME / "console.new", HOME / "console.old"
+# An update whose menu would not start, kept when it was taken back (update-check.sh).
+BAD = HOME / "console.bad"
 STORE_LIVE, STORE_NEW, STORE_OLD = GAMES / "get-games", GAMES / ".get-games.new", GAMES / ".get-games.old"
 # What fetch keeps of the release it took: the manifest, its signature and the archive.
 RELEASE = HOME / "console.release"
@@ -289,7 +292,9 @@ def check() -> dict:
     installed = read_version(LIVE)
     return {"ok": True, "installed": installed, "latest": manifest["version"],
             "newer": newer(manifest["version"], installed), "size": manifest["size"],
-            "ready": read_version(NEW) if NEW.is_dir() else ""}
+            "ready": read_version(NEW) if NEW.is_dir() else "",
+            # The menu does not ask at a start for a version that already failed here.
+            "taken_back": BAD.is_dir() and read_version(BAD) == manifest["version"]}
 
 
 def fetch(progress_path: str) -> dict:

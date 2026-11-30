@@ -1,6 +1,7 @@
 #!/bin/sh
 # Makes a release of the console's software: what a console's Update fetches. Run on
-# the Mac:
+# the Mac, or by the Release action on GitHub (../.github/workflows/release.yml), which
+# then publishes what this makes:
 #
 #   ./release.sh                     into ~/console-releases/VERSION
 #   ./release.sh FOLDER
@@ -17,9 +18,10 @@
 # version above its own, so raise pi/VERSION first. A version once released is never
 # made again: release.sh will not write over a folder that holds a manifest.
 #
-# The key is ~/.config/open-game-console/release_ed25519, or RELEASE_KEY. It must be
-# outside this repo, and release.sh refuses one inside it. To make a new one, then put
-# its .pub in pi/release-signers as the line there shows:
+# The key is ~/.config/open-game-console/release_ed25519, or RELEASE_KEY: the Release
+# action has a key of its own, from a secret. It must be outside this repo, and
+# release.sh refuses one inside it. To make a new one, then put its .pub in
+# pi/release-signers as the line there shows:
 #   ssh-keygen -t ed25519 -C "open game console release" -f ~/.config/open-game-console/release_ed25519
 
 set -eu
@@ -66,11 +68,21 @@ rsync -a --exclude .godot --exclude __pycache__ --exclude .DS_Store \
 
 # Owned by root, with no Mac metadata: a console unpacks it as its own user, and the
 # root helper to come must not hand files to whoever had this Mac's user number there.
+# The Mac's tar and Linux's ask for that in different words.
 name=console-$VERSION.tar.gz
-COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata --uid 0 --gid 0 --uname root --gname root \
-    -czf "$stage/$name" -C "$stage" console get-games
+case $(tar --version 2>/dev/null) in
+    *bsdtar*) owned="--no-xattrs --uid 0 --gid 0 --uname root --gname root"
+        [ "$(uname)" = Darwin ] && owned="--no-mac-metadata $owned" ;;
+    *) owned="--owner=root:0 --group=root:0" ;;
+esac
+# shellcheck disable=SC2086  # $owned is several words
+COPYFILE_DISABLE=1 tar $owned -czf "$stage/$name" -C "$stage" console get-games
 size=$(wc -c <"$stage/$name" | tr -d ' ')
-sha=$(shasum -a 256 "$stage/$name" | cut -d ' ' -f 1)
+if command -v sha256sum >/dev/null 2>&1; then
+    sha=$(sha256sum "$stage/$name" | cut -d ' ' -f 1)
+else
+    sha=$(shasum -a 256 "$stage/$name" | cut -d ' ' -f 1)
+fi
 # The room it takes unpacked, counted in the disk's blocks: a console refuses to fetch
 # without room for this and the archive.
 unpacked=$(du -sk "$stage/console" "$stage/get-games" | awk '{ kb += $1 } END { print kb * 1024 }')
@@ -96,4 +108,4 @@ ssh-keygen -Y verify -f "$SIGNERS" -I "$SIGNER" -n "$NAMESPACE" \
 mkdir -p "$OUT"
 mv "$stage/$name" "$stage/manifest.json" "$stage/manifest.json.sig" "$OUT/"
 echo "Release $VERSION is in $OUT: $name, $((size / 1048576)) MB, with manifest.json and manifest.json.sig."
-echo "Put those three files in the folder the consoles fetch from (pi/update-url)."
+echo "Publish those three files as one GitHub release (README.md, \"Updates\"): the consoles look at pi/update-url."
