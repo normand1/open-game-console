@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Virtual game controllers and keyboards, made through /dev/uinput.
+"""Virtual game controllers, keyboards and a mouse, made through /dev/uinput.
 
 The kernel shows each one as a real device in /dev/input, so the menu and every game
 read it as they read a controller on a cable. pad_host.py makes one for each phone on
@@ -22,12 +22,13 @@ import time
 UINPUT = "/dev/uinput"
 
 # linux/uinput.h
-UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045567
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_RELBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045566, 0x40045567
 UI_DEV_SETUP, UI_ABS_SETUP = 0x405C5503, 0x401C5504
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 UI_GET_SYSNAME_64 = 0x8040552C  # the device's name under /sys/devices/virtual/input
 # linux/input-event-codes.h
-EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+EV_SYN, EV_KEY, EV_REL, EV_ABS = 0, 1, 2, 3
+REL_X, REL_Y, REL_WHEEL = 0, 1, 8
 ABS_HAT0X, ABS_HAT0Y = 16, 17
 BUS_USB = 3
 INPUT_EVENT = struct.Struct("llHHi")
@@ -54,6 +55,13 @@ KEYS.update(zip("asdfghjkl", range(30, 39)))
 KEYS.update(zip("zxcvbnm", range(44, 51)))
 KEYS.update({"minus": 12, "equal": 13, "leftbrace": 26, "rightbrace": 27, "semicolon": 39, "apostrophe": 40,
              "grave": 41, "backslash": 43, "comma": 51, "dot": 52, "slash": 53})
+# The keys a DOS game asks for that a phone's own keyboard has not: its function keys
+# and the block above the arrows.
+KEYS.update({f"f{n}": 58 + n for n in range(1, 11)})
+KEYS.update({"f11": 87, "f12": 88, "home": 102, "pageup": 104, "end": 107, "pagedown": 109,
+             "insert": 110, "delete": 111})
+# A mouse's buttons.
+MOUSE_BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}
 
 # Text typed on a phone, as keys on a US keyboard (the layout cage and Xwayland start
 # with): each character, the key that makes it, and whether Shift is held for it.
@@ -95,12 +103,17 @@ class Device:
     """One virtual input device. It is there from when this is made until close()."""
 
     def __init__(self, name: str, vendor: int, product: int, version: int,
-                 keys: list[int], axes: dict[int, tuple[int, int]] | None = None) -> None:
+                 keys: list[int], axes: dict[int, tuple[int, int]] | None = None,
+                 rels: list[int] | None = None) -> None:
         self.fd = os.open(UINPUT, os.O_WRONLY | os.O_NONBLOCK)
         try:
             fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_KEY)
             for code in keys:
                 fcntl.ioctl(self.fd, UI_SET_KEYBIT, code)
+            if rels:
+                fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_REL)
+                for code in rels:
+                    fcntl.ioctl(self.fd, UI_SET_RELBIT, code)
             if axes:
                 fcntl.ioctl(self.fd, UI_SET_EVBIT, EV_ABS)
                 for code, (low, high) in axes.items():
@@ -275,6 +288,44 @@ class Keyboard(Device):
         for _ in range(times):
             self.change({name: True})
             self.change({name: False})
+
+
+class Mouse(Device):
+    """A virtual mouse: phones' touchpads move its pointer and press its buttons
+    (pad_host.py). The compositor gives it the pointer as it would a mouse on a cable;
+    seen in DOSBox on wizardbox, 2026-11-26."""
+
+    NAME = "Console virtual mouse"
+
+    def __init__(self) -> None:
+        super().__init__(self.NAME, 0x1234, 0x5679, 1, list(MOUSE_BUTTONS.values()),
+                         rels=[REL_X, REL_Y, REL_WHEEL])
+        self._held: set[str] = set()
+
+    def move(self, dx: int, dy: int) -> None:
+        if dx:
+            self.emit(EV_REL, REL_X, dx)
+        if dy:
+            self.emit(EV_REL, REL_Y, dy)
+        if dx or dy:
+            self.sync()
+
+    def wheel(self, notches: int) -> None:
+        """Notches up (more than 0) or down."""
+        if notches:
+            self.emit(EV_REL, REL_WHEEL, notches)
+            self.sync()
+
+    def button(self, name: str, down: bool) -> None:
+        if name not in MOUSE_BUTTONS:
+            return
+        (self._held.add if down else self._held.discard)(name)
+        self.emit(EV_KEY, MOUSE_BUTTONS[name], 1 if down else 0)
+        self.sync()
+
+    def release_all(self) -> None:
+        for name in list(self._held):
+            self.button(name, False)
 
 
 def _listed(sysname: str) -> bool:

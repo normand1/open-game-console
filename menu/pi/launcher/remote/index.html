@@ -14,6 +14,12 @@
   it asks, and the page shows a box for it over the keys. The box is not turned with the
   rest: it follows the way the phone is held, so the phone's keyboard comes up the right
   way. A search is sent letter by letter, so the TV's list follows the typing.
+
+  TV, at the top right, opens a menu for the TV itself, also the way the phone is held:
+  the volume (a soundbar's, or the console's own), the console brought to its screen,
+  the TV turned on and off, and two settings: the TV off as the console shuts down, and
+  woken when a phone opens this remote. The menu does them (tv_remote.py) and says how
+  each went. The console's gamepad and Get Games have the same menu.
 -->
 <html lang="en">
 <head>
@@ -63,6 +69,13 @@ body { position: fixed; inset: 0; }
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #line { font-size: calc(var(--u) * 22); color: var(--mist); margin-top: calc(var(--u) * 5);
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A page the TV offers to open on the phone, under the heading (Make a game's): sent with no line, as
+   there is room above the keys for only two of the three. */
+#open { display: none; flex-shrink: 0; font-size: calc(var(--u) * 22); color: var(--shell); background: var(--bone);
+  text-decoration: none; margin-top: calc(var(--u) * 8); padding: calc(var(--u) * 4) calc(var(--u) * 12);
+  box-shadow: 0 calc(var(--u) * 4) 0 var(--shade); max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+#open.on { display: block; }
 .corner { position: absolute; top: calc(var(--it) + var(--u) * 12); font-size: calc(var(--u) * 18);
   color: var(--mist); max-width: calc(var(--u) * 140); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #name { left: calc(var(--il) + var(--u) * 16); }
@@ -127,6 +140,30 @@ body { position: fixed; inset: 0; }
 #askkeys button:active { transform: translateY(5px); box-shadow: none; }
 #askyes { background: var(--bezel) !important; }
 #askkeys button:disabled { opacity: 0.5; }
+
+/* TV, and the menu it opens: over everything, the way up the phone is held. */
+#tvkey { position: absolute; right: calc(var(--ir) + var(--u) * 16); top: calc(var(--it) + var(--u) * 40);
+  height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 14); font-size: calc(var(--u) * 20); }
+#tv { position: fixed; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center;
+  background: rgba(10, 75, 80, 0.94); overflow-y: auto; touch-action: manipulation;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 10px calc(env(safe-area-inset-left) + 12px); }
+#tv.on { display: flex; }
+#tv .box { width: 100%; max-width: 460px; margin: auto; background: var(--shell); border: solid var(--bezel);
+  border-width: 5px 0; padding: 10px 14px 16px; }
+#tv .top { display: flex; align-items: baseline; justify-content: space-between; }
+#tv .head { font: 400 30px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#tvsay { color: var(--mist); font-size: 19px; min-height: 2.3em; margin: 4px 0 8px; }
+#tv .row { display: flex; gap: 12px; margin-bottom: 12px; }
+#tv .row:last-child { margin-bottom: 0; }
+#tv button[data-set] { font: 400 17px/1.05 "Jersey 10", ui-monospace, monospace; padding: 0 6px; }
+#tv button { flex: 1 1 0; height: 48px; border: 0; border-radius: 0; margin: 0; padding: 0; cursor: pointer;
+  font: 400 24px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; color: var(--shell); background: var(--bone);
+  box-shadow: 0 5px 0 var(--shade); touch-action: manipulation; }
+#tv button.down { transform: translateY(5px); box-shadow: none; background: var(--bone-down); }
+#tv button.main { background: var(--bezel); }
+#tv button.main.down { background: var(--bezel-down); }
+#tv #tvclose { flex: 0 0 auto; height: auto; background: transparent; color: var(--mist); box-shadow: none;
+  font: 400 20px/1 "Jersey 10", ui-monospace, monospace; text-decoration: underline; padding: 4px 0; }
 </style>
 </head>
 <body>
@@ -142,8 +179,10 @@ body { position: fixed; inset: 0; }
   <div id="say">
     <div id="name" class="corner"></div>
     <div id="link" class="corner"><span id="lamp"></span><span id="linkword">finding</span></div>
+    <button class="key" id="tvkey" aria-label="The TV: volume, on and off">TV</button>
     <div id="head"></div>
     <div id="line"></div>
+    <a id="open" target="_blank" rel="noopener"></a>
   </div>
   <div id="band">
     <div id="dpad">
@@ -180,6 +219,26 @@ body { position: fixed; inset: 0; }
     <button type="submit" id="askyes">Join</button>
   </div>
 </form>
+<div id="tv" role="dialog" aria-label="The TV">
+  <div class="box">
+    <div class="top"><div class="head">TV</div><button id="tvclose">Close</button></div>
+    <div id="tvsay"></div>
+    <div class="row">
+      <button data-tv="volume-down" data-hold aria-label="Volume down">Vol &minus;</button>
+      <button data-tv="mute">Mute</button>
+      <button data-tv="volume-up" data-hold aria-label="Volume up">Vol +</button>
+    </div>
+    <div class="row"><button data-tv="show" class="main">Show the console</button></div>
+    <div class="row">
+      <button data-tv="on">TV on</button>
+      <button data-tv="off">TV off</button>
+    </div>
+    <div class="row">
+      <button data-set="off_with_console"></button>
+      <button data-set="wake_with_phones"></button>
+    </div>
+  </div>
+</div>
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -222,6 +281,21 @@ function layout() {
 
 // --- The line to the menu --------------------------------------------------
 function send(message) { if (linked) socket.send(JSON.stringify(message)); }
+// A page on the internet the TV offers under its words, opened in a tab of its own so
+// the remote stays open in this one.
+function showLink(url) {
+  const open = $('open');
+  const ok = typeof url === 'string' && /^https:\/\//.test(url);
+  open.classList.toggle('on', ok);
+  if (ok) {
+    open.href = url;
+    open.textContent = 'Open ' + url.replace(/^https:\/\//, '');
+  } else {
+    open.removeAttribute('href');
+    open.textContent = '';
+  }
+}
+
 function veil(head, line = '', still = false) {
   $('veilhead').textContent = head;
   $('veilline').textContent = line;
@@ -256,6 +330,7 @@ function connect() {
     lamp();
     letGo();
     unask(false);
+    closeTv();
     if (!parting) veil(everLinked ? 'Lost touch with the console' : 'Finding the console', everLinked ? 'Trying again.' : '');
     retry = setTimeout(seek, 700);
   };
@@ -312,6 +387,7 @@ function take(m) {
       parting = '';
       $('head').textContent = m.head || '';
       $('line').textContent = m.line || '';
+      showLink(m.url);
       veil('');
       break;
     case 'ask':
@@ -322,17 +398,81 @@ function take(m) {
       break;
     case 'starting':
       unask(true);
+      closeTv();
       parting = 'starting';
       partedAt = Date.now();
       veil('Starting ' + (m.title || 'the game'), 'Its controller opens here, if it has one.');
       break;
     case 'bye':
       unask(true);
+      closeTv();
       parting = 'bye';
       veil(m.say || 'The menu has closed', '', true);
       break;
+    case 'tv':
+      if (m.say) $('tvsay').textContent = m.say;
+      if (m.settings && typeof m.settings === 'object') drawSettings(m.settings);
+      break;
   }
 }
+
+// --- The TV -----------------------------------------------------------------
+// Its volume, the console brought to its screen, and the TV on and off: each press is
+// sent, and the menu says how it went. Volume held goes on, as the TV's own remote does.
+const TV_HOLD = 450, TV_AGAIN = 300;
+const TV_ASKING = {status: 'Asking the TV…', show: 'Asking the TV to show the console…',
+  on: 'Turning the TV on…', off: 'Turning the TV off…'};
+let tvHeld = null, tvAgain = 0;
+function tvSend(what) {
+  if (!linked) { $('tvsay').textContent = 'Not connected to the console.'; return; }
+  if (TV_ASKING[what]) $('tvsay').textContent = TV_ASKING[what];
+  send({t: 'tv', do: what});
+}
+function openTv() {
+  letGo();
+  $('tv').classList.add('on');
+  tvSend('status');
+}
+function tvLetGo() {
+  clearTimeout(tvAgain);
+  if (tvHeld) tvHeld.classList.remove('down');
+  tvHeld = null;
+}
+function closeTv() { tvLetGo(); $('tv').classList.remove('on'); }
+// The two settings, each a key that shows its state and turns it over.
+const SETTING_NAMES = {off_with_console: 'TV off at shut-down', wake_with_phones: 'A phone wakes the TV'};
+let tvSettings = null;
+function drawSettings(settings) {
+  tvSettings = settings;
+  for (const key of document.querySelectorAll('#tv [data-set]')) {
+    const name = key.dataset.set;
+    key.textContent = SETTING_NAMES[name] + ': ' + (!(name in settings) ? '…' : settings[name] ? 'On' : 'Off');
+  }
+}
+drawSettings({});
+for (const key of document.querySelectorAll('#tv [data-set]')) {
+  key.addEventListener('click', () => {
+    if (!tvSettings || !(key.dataset.set in tvSettings) || !linked) return;
+    send({t: 'tv', do: 'set', arg: key.dataset.set + '=' + (tvSettings[key.dataset.set] ? 'off' : 'on')});
+  });
+}
+$('tvkey').addEventListener('click', openTv);
+$('tvclose').addEventListener('click', closeTv);
+$('tv').addEventListener('click', (e) => { if (e.target === $('tv')) closeTv(); });
+$('tv').addEventListener('pointerdown', (e) => {
+  const key = e.target.closest ? e.target.closest('[data-tv]') : null;
+  if (!key) return;
+  e.preventDefault();
+  tvLetGo();
+  tvHeld = key;
+  key.classList.add('down');
+  tvSend(key.dataset.tv);
+  if (key.hasAttribute('data-hold')) {
+    const more = () => { tvSend(key.dataset.tv); tvAgain = setTimeout(more, TV_AGAIN); };
+    tvAgain = setTimeout(more, TV_HOLD);
+  }
+});
+for (const kind of ['pointerup', 'pointercancel', 'pointerleave']) $('tv').addEventListener(kind, tvLetGo);
 
 // --- The box for typing -------------------------------------------------------
 // The box empties once an answer is sent. Asked again because that answer was wrong,
@@ -414,7 +554,7 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // A keyboard works too, for trying the page on a computer.
 const KEYS = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'accept', Backspace: 'back', Escape: 'menu'};
 document.addEventListener('keydown', (e) => {
-  if ($('ask').classList.contains('on')) return;  // typing in the box
+  if ($('ask').classList.contains('on') || $('tv').classList.contains('on')) return;  // typing, or the TV
   if (KEYS[e.key]) { e.preventDefault(); press(KEYS[e.key]); }
 });
 document.addEventListener('keyup', (e) => {

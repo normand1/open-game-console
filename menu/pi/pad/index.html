@@ -15,6 +15,33 @@
   words: what is typed goes to the game as keys, as it changes (type, key), and Enter
   sends Enter. Its box is drawn the way the phone is held, not turned.
 
+  A game played with a mouse gets a touchpad here as well as the gamepad (the console
+  says so as the phone joins: "mouse"), and a key on each to switch to the other. Dragging moves the pointer, a tap clicks and a
+  two-finger tap right-clicks, and Left and Right are the mouse's buttons, held for as
+  long as a finger holds them, so a drag is Left held while the other thumb moves.
+  Its keyboard has the keys a DOS game asks for that a phone's has not: Esc, Tab, the
+  arrows, F1 to F12, and Ctrl, Alt and Shift, which stay down until tapped again.
+
+  A game may have custom gamepads too, made for it (gamepads/, one JSON file each:
+  custom_gamepads.py has their form). The console sends them as the phone joins
+  ("layouts"); the phone asks once which to use, the standard gamepad among them, keeps
+  the choice for that game, and Gamepads at the top left changes it. A custom gamepad's
+  controls sit where its layout puts them, as shares of the space below the top strip,
+  and send what the gamepad's do ("d", "u") or hold keys ("kd", "ku").
+
+  TV, at the top right (beside the touchpad's keys, or a custom gamepad's), opens a menu
+  for the TV itself, as the menu's remote has: the volume (a soundbar's, or the
+  console's own), the console brought to its screen, the TV turned on and off, and two
+  settings. The console does them (tv_remote.py) and says how each went. It is drawn
+  the way the phone is held.
+
+  Remap, beside it on the gamepad (not the touchpad), lets the players make any of the
+  gamepad's buttons press a key of a keyboard or a mouse button instead: a button
+  chosen, then what it presses. The console keeps them for the game, for every phone
+  and its next start, and says what they are as a phone joins ("remaps") and whenever
+  they change. "As it was" is the gamepad's own button, or the key the game's entry
+  gives it ("keys").
+
   When the game ends, the menu answers at this same address with its remote. This page
   watches for that, and opens it.
 -->
@@ -109,6 +136,101 @@ body { position: fixed; inset: 0; }
 
 #kbd { font-size: calc(var(--u) * 20); }
 
+/* The touchpad, for a game played with a mouse: its buttons under the left thumb,
+   the pad under the right, and the keyboard and Home at the right edge. */
+#touch { display: none; flex: 1 1 0; min-height: 0; gap: calc(var(--u) * 12); background: var(--shell);
+  border: solid var(--bezel); border-width: calc(var(--u) * 5) 0;
+  padding: calc(var(--u) * 14) calc(var(--ir) + var(--u) * 18) calc(var(--u) * 16) calc(var(--il) + var(--u) * 18);
+  margin-bottom: calc(var(--ib) + var(--u) * 8); }
+.mouse #band { display: none; }
+.mouse #touch { display: flex; }
+.mouse #say { flex: 0 0 auto; padding-top: calc(var(--it) + var(--u) * 10); padding-bottom: calc(var(--u) * 8); }
+.mouse #head { font-size: calc(var(--u) * 24); }
+.mouse #line { font-size: calc(var(--u) * 16); }
+#clicks, #tools { display: flex; flex-direction: column; gap: calc(var(--u) * 12); }
+#clicks { width: calc(var(--u) * 128); }
+#clicks .key { font: 400 calc(var(--u) * 30)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#mleft { flex: 3 1 0; background: var(--bezel); }
+#mleft.down { background: var(--bezel-down); }
+#mright { flex: 2 1 0; }
+#tools { width: calc(var(--u) * 104); justify-content: space-between; }
+/* The switch between the gamepad and the touchpad, for a game played with a mouse. */
+#topad { position: absolute; left: calc(var(--il) + var(--u) * 16); top: calc(var(--it) + var(--u) * 40);
+  height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 12); font-size: calc(var(--u) * 18); display: none; }
+.both #topad { display: flex; }
+.mouse #topad { display: none; }
+#togame { display: none; }
+.both #togame { display: flex; }
+
+/* Custom gamepads: Gamepads, at the top left, chooses among them; the choice and the
+   view of one. */
+#pick { position: absolute; left: calc(var(--il) + var(--u) * 14); top: calc(var(--it) + var(--u) * 8);
+  height: calc(var(--u) * 38); padding: 0 calc(var(--u) * 12); font-size: calc(var(--u) * 18); display: none; }
+.choices #pick { display: flex; }
+.choices #seat, .choices #topad, .choices #togame { display: none; }
+.ctop { position: absolute; top: calc(var(--it) + var(--u) * 8); height: calc(var(--u) * 38);
+  padding: 0 calc(var(--u) * 12); font-size: calc(var(--u) * 18); display: none; }
+#chome { right: calc(var(--ir) + var(--u) * 14); }
+#ckbd { right: calc(var(--ir) + var(--u) * 104); }
+#chome::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bezel); }
+#chome.down::before { width: 100%; transition: width 1s linear; }
+#chome span { position: relative; }
+.custom .ctop { display: flex; }
+.custom #link { display: none; }
+#custom { display: none; flex: 1 1 0; min-height: 0; position: relative; background: var(--shell);
+  border: solid var(--bezel); border-width: calc(var(--u) * 5) 0; margin-bottom: calc(var(--ib) + var(--u) * 8); }
+.custom #band, .custom #touch { display: none; }
+.custom #custom { display: block; }
+.custom #say { flex: 0 0 auto; padding-top: calc(var(--it) + var(--u) * 52); padding-bottom: calc(var(--u) * 6); }
+.custom #head { font-size: calc(var(--u) * 22); }
+.custom #line { font-size: calc(var(--u) * 15); }
+#area { position: absolute; top: calc(var(--u) * 10); bottom: calc(var(--u) * 10);
+  left: calc(var(--il) + var(--u) * 14); right: calc(var(--ir) + var(--u) * 14); }
+#area .ck { position: absolute; transform: translate(-50%, -50%); text-align: center; line-height: 1;
+  font: 400 calc(var(--u) * 24)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#area .ck.down { transform: translate(-50%, calc(-50% + var(--u) * 5)); }
+#area .ck.coral { background: var(--bezel); } #area .ck.coral.down, #area .ck.coral.on { background: var(--bezel-down); }
+#area .ck.teal { background: var(--mist); }
+#area .ck.dark { background: #43464c; color: var(--bone); }
+#area .ck.on { box-shadow: none; transform: translate(-50%, calc(-50% + var(--u) * 5)); outline: calc(var(--u) * 3) solid var(--bone); }
+#area .cpad { position: absolute; transform: translate(-50%, -50%); aspect-ratio: 1; display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: calc(var(--u) * 3); }
+#area .cpad .hub { grid-area: 2 / 2; background: var(--bone); opacity: 0.25; }
+#area .cpad [data-d=dup] { grid-area: 1 / 2; } #area .cpad [data-d=dleft] { grid-area: 2 / 1; }
+#area .cpad [data-d=dright] { grid-area: 2 / 3; } #area .cpad [data-d=ddown] { grid-area: 3 / 2; }
+#area .cpad [data-d=dup] svg { transform: rotate(-90deg); } #area .cpad [data-d=dleft] svg { transform: rotate(180deg); }
+#area .cpad [data-d=ddown] svg { transform: rotate(90deg); }
+
+/* The choice of gamepads: over the pad, the way the phone is held. */
+#chooser { position: fixed; inset: 0; z-index: 11; display: none; align-items: center; justify-content: center;
+  background: rgba(10, 75, 80, 0.94); padding: 12px; touch-action: pan-y; }
+#chooser.on { display: flex; }
+#chooser .box { width: 100%; max-width: 560px; max-height: 100%; overflow-y: auto; background: var(--shell);
+  border: solid var(--bezel); border-width: 5px 0; padding: 12px 14px 14px; }
+#chooser .head { font: 400 26px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; margin-bottom: 10px; }
+#choicelist button { display: block; width: 100%; text-align: left; font: inherit; border: 0; border-radius: 0;
+  color: var(--shell); background: var(--bone); box-shadow: 0 5px 0 var(--shade); padding: 10px 12px 12px; margin: 0 0 14px; }
+#choicelist button:active { box-shadow: none; transform: translateY(5px); }
+#choicelist button.now { background: var(--bezel); }
+#choicelist b { display: block; font: 400 24px/1.05 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#choicelist span { display: block; font-size: 17px; margin-top: 4px; }
+#chooser .note { color: var(--mist); font-size: 17px; margin: 4px 0 0; }
+#tools .key { height: calc(var(--u) * 52); font-size: calc(var(--u) * 20); }
+#mhome::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--bezel); }
+#mhome.down::before { width: 100%; transition: width 1s linear; }
+#mhome span { position: relative; }
+#pad { flex: 1 1 0; min-width: 0; position: relative; background: var(--field);
+  border: calc(var(--u) * 3) dashed var(--mist); display: flex; align-items: flex-end; justify-content: center;
+  color: var(--mist); font-size: calc(var(--u) * 18); padding-bottom: calc(var(--u) * 8); }
+#pad.down { border-style: solid; border-color: var(--bone); }
+
+/* The keys a phone's keyboard has not, on the touchpad's keyboard. */
+#extra { display: none; margin-top: 12px; }
+.mouse-typing #extra { display: block; }
+#extra .keys { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#extra button { font-size: 20px; padding: 8px 11px 10px; min-width: 46px; }
+#extra button.on { background: var(--bezel); box-shadow: none; transform: translateY(5px); }
+
 /* Typing into the game: over the pad, the way the phone is held, at the top so the
    phone's keyboard leaves it in sight. */
 #typing { position: fixed; inset: 0; z-index: 10; display: none; align-items: flex-start; justify-content: center;
@@ -126,6 +248,62 @@ body { position: fixed; inset: 0; }
 #typing button:active { box-shadow: none; transform: translateY(5px); }
 #typing button.main { background: var(--bezel); }
 #typing button.quiet { background: transparent; color: var(--mist); box-shadow: none; text-decoration: underline; margin-left: auto; }
+
+/* TV, in each view, and the menu it opens: over the pad, the way the phone is held. */
+#tv { position: absolute; right: calc(var(--ir) + var(--u) * 16); top: calc(var(--it) + var(--u) * 40);
+  height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 14); font-size: calc(var(--u) * 20); }
+.mouse #tv, .custom #tv { display: none; }
+#ctv { right: calc(var(--ir) + var(--u) * 204); }
+#remap { position: absolute; right: calc(var(--ir) + var(--u) * 74); top: calc(var(--it) + var(--u) * 40);
+  height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 14); font-size: calc(var(--u) * 20); }
+.mouse #remap, .custom #remap { display: none; }
+#cremap { right: calc(var(--ir) + var(--u) * 256); }
+#tvmenu { position: fixed; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center;
+  background: rgba(10, 75, 80, 0.94); overflow-y: auto; touch-action: manipulation;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 10px calc(env(safe-area-inset-left) + 12px); }
+#tvmenu.on { display: flex; }
+#tvmenu .box { width: 100%; max-width: 460px; margin: auto; background: var(--shell); border: solid var(--bezel);
+  border-width: 5px 0; padding: 10px 14px 16px; }
+#tvmenu .top { display: flex; align-items: baseline; justify-content: space-between; }
+#tvmenu .head { font: 400 30px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#tvsay { color: var(--mist); font-size: 19px; min-height: 2.3em; margin: 4px 0 8px; }
+#tvmenu .row { display: flex; gap: 12px; margin-bottom: 12px; }
+#tvmenu .row:last-child { margin-bottom: 0; }
+#tvmenu button[data-set] { font: 400 17px/1.05 "Jersey 10", ui-monospace, monospace; padding: 0 6px; }
+#tvmenu button { flex: 1 1 0; height: 48px; border: 0; border-radius: 0; margin: 0; padding: 0; cursor: pointer;
+  font: 400 24px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; color: var(--shell); background: var(--bone);
+  box-shadow: 0 5px 0 var(--shade); touch-action: manipulation; }
+#tvmenu button.down { transform: translateY(5px); box-shadow: none; background: var(--bone-down); }
+#tvmenu button.main { background: var(--bezel); }
+#tvmenu button.main.down { background: var(--bezel-down); }
+#tvmenu #tvclose { flex: 0 0 auto; height: auto; background: transparent; color: var(--mist); box-shadow: none;
+  font: 400 20px/1 "Jersey 10", ui-monospace, monospace; text-decoration: underline; padding: 4px 0; }
+
+/* Remapping: the gamepad's buttons, each to what it presses; then the choice for one. */
+#remapmenu { position: fixed; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center;
+  background: rgba(10, 75, 80, 0.94); overflow-y: auto; touch-action: pan-y;
+  padding: calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 12px) 10px calc(env(safe-area-inset-left) + 12px); }
+#remapmenu.on { display: flex; }
+#remapmenu .box { width: 100%; max-width: 620px; margin: auto; background: var(--shell); border: solid var(--bezel);
+  border-width: 5px 0; padding: 10px 14px 16px; }
+#remapmenu .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#remapmenu .head { font: 400 28px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#remapsay { color: var(--mist); font-size: 18px; margin: 4px 0 10px; }
+#remapmenu button { font: 400 20px/1.05 "Jersey 10", ui-monospace, monospace; border: 0; border-radius: 0; margin: 0;
+  color: var(--shell); background: var(--bone); box-shadow: 0 4px 0 var(--shade); cursor: pointer; touch-action: manipulation; }
+#remapmenu button:active { transform: translateY(4px); box-shadow: none; }
+#remapmenu .quiet { background: transparent; color: var(--mist); box-shadow: none; text-decoration: underline; padding: 4px 0; }
+#remaplist { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; }
+#remaplist button { text-align: left; padding: 7px 9px 9px; min-height: 52px; }
+#remaplist button b { display: block; font: 400 24px/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+#remaplist button span { display: block; font-size: 16px; margin-top: 2px; }
+#remaplist button.changed { background: var(--bezel); }
+#remappick h3 { font: 400 18px/1 "Jersey 10", ui-monospace, monospace; color: var(--mist); margin: 12px 0 6px; font-weight: 400; }
+#remappick .keys { display: flex; flex-wrap: wrap; gap: 8px; }
+#remappick .keys button { min-width: 44px; height: 40px; padding: 0 9px; }
+#remappick .keys button.now { background: var(--bezel); }
+#remappick .keys button.wide { min-width: 0; flex: 1 1 auto; }
+#remapfoot { display: flex; justify-content: flex-end; margin-top: 14px; }
 
 /* Over everything while there is no game to press: finding it, or it has ended. */
 #veil { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -151,6 +329,14 @@ body { position: fixed; inset: 0; }
 <div id="stage">
   <div id="say">
     <div id="seat" class="corner"></div>
+    <div class="key" id="topad" role="button" aria-label="Switch to the touchpad">Touchpad</div>
+    <div class="key" id="pick" role="button" aria-label="Choose another gamepad">Gamepads</div>
+    <div class="key ctop" id="ckbd" role="button" aria-label="Keyboard: type into the game">Keyboard</div>
+    <div class="key ctop" id="ctv" role="button" aria-label="The TV: volume, on and off">TV</div>
+    <div class="key ctop" id="cremap" role="button" aria-label="Remap the buttons to keys or mouse buttons">Remap</div>
+    <div class="key" id="tv" role="button" aria-label="The TV: volume, on and off">TV</div>
+    <div class="key" id="remap" role="button" aria-label="Remap the buttons to keys or mouse buttons">Remap</div>
+    <div class="key ctop" id="chome" data-b="home" role="button" aria-label="Home: hold to go back to the menu"><span>Home</span></div>
     <div id="link" class="corner"><span id="lamp"></span><span id="linkword">finding</span></div>
     <div id="head"></div>
     <div id="line"></div>
@@ -176,10 +362,60 @@ body { position: fixed; inset: 0; }
       <div class="key" id="a" data-b="a" role="button">A</div>
     </div>
   </div>
+  <div id="touch" role="group" aria-label="Touchpad">
+    <div id="clicks">
+      <div class="key" id="mleft" data-m="left" role="button">Left</div>
+      <div class="key" id="mright" data-m="right" role="button">Right</div>
+    </div>
+    <div id="pad">drag to move &middot; tap to click</div>
+    <div id="tools">
+      <div class="key" id="mtv" role="button" aria-label="The TV: volume, on and off">TV</div>
+      <div class="key" id="mkbd" role="button" aria-label="Keyboard: type into the game">Keyboard</div>
+      <div class="key" id="togame" role="button" aria-label="Switch to the gamepad">Gamepad</div>
+      <div class="key" id="mhome" data-b="home" role="button" aria-label="Home: hold to go back to the menu"><span>Home</span></div>
+    </div>
+  </div>
+  <div id="custom" role="group" aria-label="This game's own gamepad"><div id="area"></div></div>
   <div id="veil" class="on">
     <div id="veilhead">Finding the console</div>
     <div id="veilline"></div>
     <div class="dots"><i></i><i></i><i></i></div>
+  </div>
+</div>
+<div id="tvmenu" role="dialog" aria-label="The TV">
+  <div class="box">
+    <div class="top"><div class="head">TV</div><button id="tvclose">Close</button></div>
+    <div id="tvsay"></div>
+    <div class="row">
+      <button data-tv="volume-down" data-hold aria-label="Volume down">Vol &minus;</button>
+      <button data-tv="mute">Mute</button>
+      <button data-tv="volume-up" data-hold aria-label="Volume up">Vol +</button>
+    </div>
+    <div class="row"><button data-tv="show" class="main">Show the console</button></div>
+    <div class="row">
+      <button data-tv="on">TV on</button>
+      <button data-tv="off">TV off</button>
+    </div>
+    <div class="row">
+      <button data-set="off_with_console"></button>
+      <button data-set="wake_with_phones"></button>
+    </div>
+  </div>
+</div>
+<div id="remapmenu" role="dialog" aria-label="Remap the buttons">
+  <div class="box">
+    <div class="top"><div class="head" id="remaphead">Remap</div><button class="quiet" id="remapclose">Close</button></div>
+    <div id="remapsay"></div>
+    <div id="remaplist"></div>
+    <div id="remappick"></div>
+    <div id="remapfoot"><button class="quiet" id="remapreset">Every button as it was</button></div>
+  </div>
+</div>
+<div id="chooser" role="dialog" aria-label="Choose a gamepad">
+  <div class="box">
+    <div class="head">Choose a gamepad</div>
+    <div id="choicelist"></div>
+    <p class="note">Gamepads, at the top left, changes it later.</p>
   </div>
 </div>
 <div id="typing" role="dialog" aria-label="Type into the game">
@@ -190,6 +426,18 @@ body { position: fixed; inset: 0; }
       <button id="tenter" class="main">Enter</button>
       <button id="tback" aria-label="Backspace">&#9003;</button>
       <button id="tclose" class="quiet">Close</button>
+    </div>
+    <div id="extra">
+      <div class="keys">
+        <button data-k="esc">Esc</button><button data-k="tab">Tab</button><button data-k="space">Space</button>
+        <button data-k="left" aria-label="Left arrow">&larr;</button><button data-k="up" aria-label="Up arrow">&uarr;</button>
+        <button data-k="down" aria-label="Down arrow">&darr;</button><button data-k="right" aria-label="Right arrow">&rarr;</button>
+      </div>
+      <div class="keys">
+        <button data-k="ctrl" data-latch>Ctrl</button><button data-k="alt" data-latch>Alt</button><button data-k="shift" data-latch>Shift</button>
+        <button data-k="pageup">PgUp</button><button data-k="pagedown">PgDn</button>
+      </div>
+      <div class="keys" id="fkeys"></div>
     </div>
   </div>
 </div>
@@ -206,6 +454,13 @@ const HINT = 'Hold Home to go back to the menu.';
 let socket = null, linked = false, retry = 0, heard = 0, seated = false, turned = false;
 let parting = false;   // the console has said the game is ending
 let crowded = false;   // all four controllers are taken: this phone waits for one
+let mouseMode = false; // the touchpad is shown, for a game played with a mouse
+let mouseGame = false; // the game is played with a mouse: the touchpad's keys on the keyboard
+let layouts = [];      // the game's custom gamepads, as the console sent them
+let custom = null;     // the one shown, or null
+let gameId = '', canPad = true, canTouch = false;
+const CHOICE = 'console-pad-choice:';  // + the game: the gamepad this phone chose for it
+const MOUSE_HINT = 'Hold Home to go back to the menu.';
 
 // --- The stage -------------------------------------------------------------
 function layout() {
@@ -283,10 +538,31 @@ function take(m) {
       parting = false;
       crowded = false;
       if (m.token) { try { localStorage.setItem(TOKEN, m.token); } catch (e) {} }
+      mouseGame = !!m.mouse;
+      // Both, a key apart, when the console made both; otherwise the one there is.
+      stage.classList.toggle('both', mouseGame && m.pad !== false && m.touchpad !== false);
+      showTouchpad(mouseGame && (m.start === 'touchpad' || m.pad === false) && m.touchpad !== false);
       $('seat').textContent = 'Player ' + (m.seat || 1);
       $('head').textContent = m.title || '';
-      $('line').textContent = m.pad === false ? 'No controller could be made. Home still works.' : HINT;
+      $('line').textContent = m.pad === false && !mouseMode ? 'No controller could be made. Home still works.'
+        : mouseGame && m.touchpad === false ? 'No mouse could be made. Home still works.' : (mouseMode ? MOUSE_HINT : HINT);
       veil('');
+      // Custom gamepads: the one chosen on this phone before, or the choice now.
+      layouts = Array.isArray(m.layouts) ? m.layouts : [];
+      gameId = m.game || m.title || '';
+      canPad = m.pad !== false;
+      canTouch = mouseGame && m.touchpad !== false;
+      stage.classList.toggle('choices', layouts.length > 0);
+      remaps = m.remaps && typeof m.remaps === 'object' ? m.remaps : {};
+      gameKeys = m.keys && typeof m.keys === 'object' ? m.keys : {};
+      if (layouts.length) {
+        const kept = remembered();
+        if (kept && choiceList().some((c) => c.id === kept)) useGamepad(kept);
+        else { useGamepad(mouseMode ? 'touchpad' : 'standard'); openChooser(); }
+      } else if (custom) {
+        custom = null;
+        stage.classList.remove('custom');
+      }
       break;
     case 'full':
       crowded = true;
@@ -297,12 +573,24 @@ function take(m) {
     case 'ending':
       parting = true;
       letGoAll();
+      closeTv();
+      closeRemap();
       veil('Back to the menu');
       break;
     case 'bye':
       parting = true;
       letGoAll();
+      closeTv();
+      closeRemap();
       veil('The game has ended', 'Finding the menu.');
+      break;
+    case 'tv':
+      if (m.say) $('tvsay').textContent = m.say;
+      if (m.settings && typeof m.settings === 'object') drawSettings(m.settings);
+      break;
+    case 'remaps':
+      remaps = m.map && typeof m.map === 'object' ? m.map : {};
+      if (remapOpen()) drawRemap();
       break;
   }
 }
@@ -312,10 +600,17 @@ function take(m) {
 // down for as long as any finger holds it.
 const fingers = new Map();   // pointer id -> {kind: 'dpad' | 'key' | 'home', on: Set of button names}
 const holders = {};          // button name -> how many fingers hold it
+function showTouchpad(on) {
+  letGoAll();
+  mouseMode = on;
+  stage.classList.toggle('mouse', on);
+}
+// A button's element: the touchpad's own Home, in its mode.
+function keyOf(name) { return (custom && $('c' + name)) || (mouseMode && $('m' + name)) || $(name); }
 function hold(name) {
   holders[name] = (holders[name] || 0) + 1;
   if (holders[name] > 1) return;
-  $(name).classList.add('down');
+  keyOf(name).classList.add('down');
   send({t: 'd', b: name});
   if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
 }
@@ -323,7 +618,7 @@ function drop(name) {
   if (!holders[name]) return;
   holders[name] -= 1;
   if (holders[name] > 0) return;
-  $(name).classList.remove('down');
+  keyOf(name).classList.remove('down');
   send({t: 'u', b: name});
 }
 function put(finger, names) {
@@ -332,13 +627,20 @@ function put(finger, names) {
   finger.on = names;
 }
 function letGoAll() {
-  for (const finger of fingers.values()) put(finger, new Set());
+  for (const finger of fingers.values()) {
+    put(finger, new Set());
+    if (finger.kind === 'click') click(finger.button, false);
+  }
   fingers.clear();
+  padFingers.clear();
+  $('pad').classList.remove('down');
+  letGoCustom();
 }
 // The directions a thumb at (x, y) asks of the D-pad: none at its middle, one along
 // an arm, two between arms.
-function directions(x, y) {
-  const box = $('dpad').getBoundingClientRect();
+function directions(x, y) { return directionsOf($('dpad'), x, y); }
+function directionsOf(element, x, y) {
+  const box = element.getBoundingClientRect();
   let dx = x - (box.left + box.width / 2), dy = y - (box.top + box.height / 2);
   if (turned) [dx, dy] = [dy, -dx];   // the page is drawn a quarter turned
   const far = Math.hypot(dx, dy), names = new Set();
@@ -366,7 +668,17 @@ stage.addEventListener('pointerdown', (e) => {
   if (!at) return;
   const key = at.closest('[data-b]');
   let finger = null;
-  if (at.closest('#kbd')) finger = {kind: 'kbd', on: new Set()};
+  const button = at.closest('[data-m]');
+  const ck = custom && at.closest('.ck'), cpad = custom && at.closest('.cpad');
+  if (at.closest('#pick')) finger = {kind: 'pick', on: new Set()};
+  else if (ck) { finger = {kind: 'ck', on: new Set(), el: ck, control: custom.controls[+ck.dataset.n]}; ckPress(finger, true); }
+  else if (cpad) { finger = {kind: 'cpad', on: new Set(), el: cpad, control: custom.controls[+cpad.dataset.n], dirs: new Set()}; }
+  else if (at.closest('#topad') || at.closest('#togame')) finger = {kind: 'swap', on: new Set()};
+  else if (at.closest('#kbd') || at.closest('#mkbd') || at.closest('#ckbd')) finger = {kind: 'kbd', on: new Set()};
+  else if (at.closest('#tv') || at.closest('#mtv') || at.closest('#ctv')) finger = {kind: 'tv', on: new Set()};
+  else if (at.closest('#remap') || at.closest('#cremap')) finger = {kind: 'remap', on: new Set()};
+  else if (button) { finger = {kind: 'click', on: new Set(), button: button.dataset.m}; click(finger.button, true); }
+  else if (at.closest('#pad')) { finger = {kind: 'pad', on: new Set()}; touchDown(e); }
   else if (at.closest('#dpad')) finger = {kind: 'dpad', on: new Set()};
   else if (key && key.dataset.b === 'home') finger = {kind: 'home', on: new Set()};
   else if (key) finger = {kind: 'key', on: new Set()};
@@ -377,11 +689,14 @@ stage.addEventListener('pointerdown', (e) => {
   // A finger may leave the button it began on and still be this page's to follow.
   try { e.target.releasePointerCapture(e.pointerId); } catch (x) {}
   if (finger.kind === 'home') put(finger, new Set(['home']));
+  else if (finger.kind === 'cpad') cpadFollow(finger, e.clientX, e.clientY);
   else follow(finger, e.clientX, e.clientY);
 });
 window.addEventListener('pointermove', (e) => {
   const finger = fingers.get(e.pointerId);
-  if (finger) follow(finger, e.clientX, e.clientY);
+  if (finger && finger.kind === 'pad') touchMove(e);
+  else if (finger && finger.kind === 'cpad') cpadFollow(finger, e.clientX, e.clientY);
+  else if (finger) follow(finger, e.clientX, e.clientY);
 });
 for (const kind of ['pointerup', 'pointercancel']) {
   window.addEventListener(kind, (e) => {
@@ -389,8 +704,16 @@ for (const kind of ['pointerup', 'pointercancel']) {
     if (!finger) return;
     put(finger, new Set());
     fingers.delete(e.pointerId);
+    if (finger.kind === 'click') click(finger.button, false);
+    if (finger.kind === 'pad') touchUp(e, kind === 'pointerup');
     // The phone shows its keyboard only for a box focused in the tap itself.
     if (finger.kind === 'kbd' && kind === 'pointerup') openTyping();
+    if (finger.kind === 'swap' && kind === 'pointerup') showTouchpad(!mouseMode);
+    if (finger.kind === 'ck') ckPress(finger, false);
+    if (finger.kind === 'cpad') cpadLetGo(finger);
+    if (finger.kind === 'pick' && kind === 'pointerup') openChooser();
+    if (finger.kind === 'tv' && kind === 'pointerup') openTv();
+    if (finger.kind === 'remap' && kind === 'pointerup') openRemap();
   });
 }
 window.addEventListener('blur', letGoAll);
@@ -398,7 +721,8 @@ window.addEventListener('blur', letGoAll);
 // Typing's box is the exception: it takes taps, and its text can be chosen.
 for (const kind of ['touchstart', 'touchmove', 'gesturestart', 'dblclick', 'contextmenu', 'selectstart'])
   document.addEventListener(kind, (e) => {
-    if (e.target && e.target.closest && e.target.closest('#typing')) return;
+    if (e.target && e.target.closest && (e.target.closest('#typing') || e.target.closest('#chooser')
+      || e.target.closest('#tvmenu') || e.target.closest('#remapmenu'))) return;
     e.preventDefault();
   }, {passive: false});
 
@@ -407,7 +731,7 @@ const KEYS = {ArrowLeft: 'dleft', ArrowRight: 'dright', ArrowUp: 'dup', ArrowDow
   z: 'a', x: 'b', a: 'x', s: 'y', Enter: 'start', Shift: 'select', Escape: 'home'};
 const typed = {kind: 'keys', on: new Set()};
 document.addEventListener('keydown', (e) => {
-  if (typingOpen()) return;
+  if (typingOpen() || $('tvmenu').classList.contains('on') || remapOpen()) return;
   const name = KEYS[e.key];
   if (!name) return;
   e.preventDefault();
@@ -421,6 +745,179 @@ document.addEventListener('keyup', (e) => {
   put(typed, new Set([...typed.on].filter((held) => held !== name)));
 });
 
+// --- The touchpad ----------------------------------------------------------------
+// A finger's moves on the pad move the pointer, sent at most once a frame, in whole
+// steps (what is left over waits for the next). The console's system speeds a fast
+// stroke up, as it does a mouse's, so the pad only scales what it measures.
+const GAIN = 1.5;
+const TAP_TIME = 250, TAP_MOVE = 10;  // a tap: shorter and stiller than these (ms, px)
+const CLICK_HELD = 70;  // a tap's click is held this long: some games only look now and then
+const padFingers = new Map();  // pointer id -> {x, y, t, moved, many}
+let owedX = 0, owedY = 0, frameAsked = false;
+function click(name, down) { send({t: down ? 'md' : 'mu', b: name}); }
+function touchDown(e) {
+  const many = padFingers.size > 0;
+  for (const other of padFingers.values()) other.many = true;
+  padFingers.set(e.pointerId, {x: e.clientX, y: e.clientY, t: Date.now(), moved: 0, many: many});
+  $('pad').classList.add('down');
+}
+function touchMove(e) {
+  const touch = padFingers.get(e.pointerId);
+  if (!touch) return;
+  let dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+  touch.x = e.clientX; touch.y = e.clientY;
+  touch.moved += Math.hypot(dx, dy);
+  if (padFingers.size > 1) return;  // two fingers on the pad: a right-click coming, not a move
+  if (turned) [dx, dy] = [dy, -dx];  // the page is drawn a quarter turned
+  owedX += dx * GAIN; owedY += dy * GAIN;
+  if (!frameAsked) { frameAsked = true; requestAnimationFrame(sendMove); }
+}
+function sendMove() {
+  frameAsked = false;
+  const x = Math.trunc(owedX), y = Math.trunc(owedY);
+  if (!x && !y) return;
+  owedX -= x; owedY -= y;
+  send({t: 'mm', x: x, y: y});
+}
+function touchUp(e, lifted) {
+  const touch = padFingers.get(e.pointerId);
+  padFingers.delete(e.pointerId);
+  if (!padFingers.size) $('pad').classList.remove('down');
+  if (!touch || !lifted || touch.done || touch.moved > TAP_MOVE || Date.now() - touch.t > TAP_TIME) return;
+  // A tap clicks. Two fingers on the pad together right-click, once, as the first
+  // lifts: the other is then done.
+  for (const other of padFingers.values()) other.done = true;
+  const name = touch.many ? 'right' : 'left';
+  click(name, true);
+  setTimeout(() => click(name, false), CLICK_HELD);
+  if (navigator.vibrate) { try { navigator.vibrate(8); } catch (x) {} }
+}
+
+// --- Custom gamepads ----------------------------------------------------------------
+// The choices: the game's own gamepads, then the standard one, and the touchpad for a
+// game played with a mouse.
+function choiceList() {
+  const out = layouts.map((l) => ({id: 'layout:' + l.id, name: l.name, about: l.about || ''}));
+  if (canPad) out.push({id: 'standard', name: 'Standard gamepad', about: 'D-pad, A, B, X, Y, Start and Select.'});
+  if (canTouch) out.push({id: 'touchpad', name: 'Touchpad', about: 'Drag to move the pointer; Left and Right click.'});
+  return out;
+}
+function remembered() { try { return localStorage.getItem(CHOICE + gameId) || ''; } catch (e) { return ''; } }
+function chosen() { return custom ? 'layout:' + custom.id : (mouseMode ? 'touchpad' : 'standard'); }
+function useGamepad(id) {
+  letGoAll();
+  custom = id.startsWith('layout:') ? layouts.find((l) => 'layout:' + l.id === id) || null : null;
+  if (custom) buildCustom(custom);
+  stage.classList.toggle('custom', !!custom);
+  mouseMode = !custom && id === 'touchpad';
+  stage.classList.toggle('mouse', mouseMode);
+  if (custom) $('line').textContent = custom.name + '. ' + HINT;
+  else $('line').textContent = mouseMode ? MOUSE_HINT : HINT;
+}
+function openChooser() {
+  const list = $('choicelist');
+  list.textContent = '';
+  for (const choice of choiceList()) {
+    const go = document.createElement('button');
+    if (choice.id === chosen()) go.className = 'now';
+    const name = document.createElement('b'), about = document.createElement('span');
+    name.textContent = choice.name; about.textContent = choice.about;
+    go.append(name, about);
+    go.addEventListener('click', () => {
+      try { localStorage.setItem(CHOICE + gameId, choice.id); } catch (e) {}
+      useGamepad(choice.id);
+      $('chooser').classList.remove('on');
+    });
+    list.append(go);
+  }
+  letGoAll();
+  $('chooser').classList.add('on');
+}
+// A layout's controls, where it puts them: x and y their middles as shares of the area,
+// size their height as a share of its height, w how many times wider than tall.
+function buildCustom(layout) {
+  const area = $('area');
+  area.textContent = '';
+  layout.controls.forEach((c, n) => {
+    const box = document.createElement('div');
+    box.dataset.n = n;
+    box.style.left = (c.x * 100) + '%';
+    box.style.top = (c.y * 100) + '%';
+    box.style.height = (c.size * 100) + '%';
+    if (c.type === 'dpad') {
+      box.className = 'cpad';
+      for (const d of ['dup', 'dleft', 'dright', 'ddown']) {
+        const arm = document.createElement('div');
+        arm.className = 'key';
+        arm.dataset.d = d;
+        arm.innerHTML = '<svg><use href="#arrow"/></svg>';
+        box.append(arm);
+      }
+      const hub = document.createElement('div');
+      hub.className = 'hub';
+      box.append(hub);
+    } else {
+      box.className = 'key ck ' + (c.color || 'bone');
+      box.style.aspectRatio = String(c.w || 1);
+      box.textContent = c.label;
+      box.setAttribute('role', 'button');
+    }
+    area.append(box);
+  });
+}
+// What a control sends: a key held ("kd", "ku") or the gamepad's button ("d", "u"),
+// down for as long as any finger holds it.
+const cheld = {};
+function cpress(action, down) {
+  const id = action.key ? 'k:' + action.key : 'b:' + action.button;
+  const was = cheld[id] || 0;
+  cheld[id] = Math.max(0, was + (down ? 1 : -1));
+  if (down && was === 0) {
+    send(action.key ? {t: 'kd', k: action.key} : {t: 'd', b: action.button});
+    if (navigator.vibrate) { try { navigator.vibrate(8); } catch (e) {} }
+  }
+  if (!down && was === 1) send(action.key ? {t: 'ku', k: action.key} : {t: 'u', b: action.button});
+}
+const latched = new Set();  // controls ("toggle") kept down from one tap to the next
+function ckPress(finger, down) {
+  const c = finger.control;
+  if (c.toggle) {
+    if (down) return;
+    const on = !latched.has(c);
+    (on ? latched.add(c) : latched.delete(c));
+    finger.el.classList.toggle('on', on);
+    cpress(c, on);
+    return;
+  }
+  finger.el.classList.toggle('down', down);
+  cpress(c, down);
+}
+const ARMS = {dup: 'up', ddown: 'down', dleft: 'left', dright: 'right'};
+function armAction(c, d) { return c.pad ? {button: d} : {key: c.keys[ARMS[d]]}; }
+function cpadFollow(finger, x, y) {
+  const want = directionsOf(finger.el, x, y);
+  for (const d of finger.dirs) if (!want.has(d)) { cpress(armAction(finger.control, d), false); finger.el.querySelector(`[data-d=${d}]`).classList.remove('down'); }
+  for (const d of want) if (!finger.dirs.has(d)) { cpress(armAction(finger.control, d), true); finger.el.querySelector(`[data-d=${d}]`).classList.add('down'); }
+  finger.dirs = want;
+}
+function cpadLetGo(finger) {
+  for (const d of finger.dirs) {
+    cpress(armAction(finger.control, d), false);
+    finger.el.querySelector(`[data-d=${d}]`).classList.remove('down');
+  }
+  finger.dirs = new Set();
+}
+function letGoCustom() {
+  for (const c of latched) cpress(c, false);
+  latched.clear();
+  for (const id of Object.keys(cheld)) {
+    if (!cheld[id]) continue;
+    cheld[id] = 0;
+    send(id.startsWith('k:') ? {t: 'ku', k: id.slice(2)} : {t: 'u', b: id.slice(2)});
+  }
+  for (const el of document.querySelectorAll('#area .down, #area .on')) el.classList.remove('down', 'on');
+}
+
 // --- Typing ----------------------------------------------------------------------
 // What the box held when it was last sent: a change is sent as backspaces for what
 // went and the text that came, so a word the phone corrects is corrected in the game.
@@ -432,12 +929,36 @@ function openTyping() {
   sentText = '';
   $('typed').value = '';
   $('typing').classList.add('on');
+  $('typing').classList.toggle('mouse-typing', mouseGame);
   $('typed').focus();
   send({t: 'typing'});
 }
 function closeTyping() {
   $('typing').classList.remove('on');
   $('typed').blur();
+  for (const latched of document.querySelectorAll('#extra [data-latch].on')) latch(latched, false);
+}
+
+// The touchpad's keys: held for as long as a finger is on them; Ctrl, Alt and Shift
+// stay down from one tap to the next, for Ctrl and a click, or Alt and a letter.
+for (let n = 1; n <= 12; n += 1) {
+  const key = document.createElement('button');
+  key.dataset.k = 'f' + n;
+  key.textContent = 'F' + n;
+  $('fkeys').append(key);
+}
+function latch(button, on) {
+  button.classList.toggle('on', on);
+  send({t: on ? 'kd' : 'ku', k: button.dataset.k});
+}
+for (const button of document.querySelectorAll('#extra [data-k]')) {
+  if (button.hasAttribute('data-latch')) {
+    button.addEventListener('click', () => latch(button, !button.classList.contains('on')));
+    continue;
+  }
+  button.addEventListener('pointerdown', (e) => { e.preventDefault(); send({t: 'kd', k: button.dataset.k}); });
+  for (const kind of ['pointerup', 'pointercancel', 'pointerleave'])
+    button.addEventListener(kind, () => send({t: 'ku', k: button.dataset.k}));
 }
 $('typed').addEventListener('input', () => {
   const was = Array.from(sentText), now = Array.from($('typed').value);
@@ -466,6 +987,170 @@ $('tback').addEventListener('click', () => {
   $('typed').focus();
 });
 $('tclose').addEventListener('click', closeTyping);
+
+// --- The TV -----------------------------------------------------------------
+// Its volume, the console brought to its screen, and the TV on and off: each press is
+// sent, and the console says how it went. Volume held goes on, as the TV's own remote does.
+const TV_HOLD = 450, TV_AGAIN = 300;
+const TV_ASKING = {status: 'Asking the TV…', show: 'Asking the TV to show the console…',
+  on: 'Turning the TV on…', off: 'Turning the TV off…'};
+let tvHeld = null, tvAgain = 0, tvOpened = 0;
+function tvSend(what) {
+  if (!linked) { $('tvsay').textContent = 'Not connected to the console.'; return; }
+  if (TV_ASKING[what]) $('tvsay').textContent = TV_ASKING[what];
+  send({t: 'tv', do: what});
+}
+function openTv() {
+  letGoAll();
+  tvOpened = Date.now();
+  $('tvmenu').classList.add('on');
+  tvSend('status');
+}
+function tvLetGo() {
+  clearTimeout(tvAgain);
+  if (tvHeld) tvHeld.classList.remove('down');
+  tvHeld = null;
+}
+function closeTv() { tvLetGo(); $('tvmenu').classList.remove('on'); }
+$('tvclose').addEventListener('click', closeTv);
+// A tap around the menu closes it, but not the tap that opened it: it opens as the finger
+// lifts, and Chrome then sends that tap's click to what is under it now.
+$('tvmenu').addEventListener('click', (e) => { if (e.target === $('tvmenu') && Date.now() - tvOpened > 500) closeTv(); });
+$('tvmenu').addEventListener('pointerdown', (e) => {
+  const key = e.target.closest ? e.target.closest('[data-tv]') : null;
+  if (!key) return;
+  e.preventDefault();
+  tvLetGo();
+  tvHeld = key;
+  key.classList.add('down');
+  tvSend(key.dataset.tv);
+  if (key.hasAttribute('data-hold')) {
+    const more = () => { tvSend(key.dataset.tv); tvAgain = setTimeout(more, TV_AGAIN); };
+    tvAgain = setTimeout(more, TV_HOLD);
+  }
+});
+for (const kind of ['pointerup', 'pointercancel', 'pointerleave']) $('tvmenu').addEventListener(kind, tvLetGo);
+// The two settings, each a key that shows its state and turns it over.
+const SETTING_NAMES = {off_with_console: 'TV off at shut-down', wake_with_phones: 'A phone wakes the TV'};
+let tvSettings = {};
+function drawSettings(settings) {
+  tvSettings = settings;
+  for (const key of document.querySelectorAll('#tvmenu [data-set]')) {
+    const name = key.dataset.set;
+    key.textContent = SETTING_NAMES[name] + ': ' + (!(name in settings) ? '…' : settings[name] ? 'On' : 'Off');
+  }
+}
+drawSettings({});
+for (const key of document.querySelectorAll('#tvmenu [data-set]')) {
+  key.addEventListener('click', () => {
+    if (!(key.dataset.set in tvSettings) || !linked) return;
+    send({t: 'tv', do: 'set', arg: key.dataset.set + '=' + (tvSettings[key.dataset.set] ? 'off' : 'on')});
+  });
+}
+
+// --- Remapping ---------------------------------------------------------------
+// The gamepad's buttons, each pressing a key or a mouse button in its place if the
+// players chose one. The console keeps the choices for the game; this only shows them
+// and sends what was chosen. "As it was" is the button, or the key the game gives it.
+const PAD_NAMES = {a: 'A', b: 'B', x: 'X', y: 'Y', start: 'Start', select: 'Select', dup: 'Up', ddown: 'Down',
+  dleft: 'Left', dright: 'Right', lb: 'LB', rb: 'RB'};
+const KEY_NAMES = {esc: 'Esc', enter: 'Enter', space: 'Space', tab: 'Tab', backspace: 'Backspace', shift: 'Shift',
+  ctrl: 'Ctrl', alt: 'Alt', up: '↑', down: '↓', left: '←', right: '→', minus: '-', equal: '=', leftbrace: '[',
+  rightbrace: ']', semicolon: ';', apostrophe: "'", grave: '`', backslash: '\\', comma: ',', dot: '.', slash: '/',
+  home: 'Home', end: 'End', pageup: 'PgUp', pagedown: 'PgDn', insert: 'Ins', delete: 'Del'};
+const MOUSE_NAMES = {left: 'Left click', right: 'Right click', middle: 'Middle click'};
+const KEY_GROUPS = [
+  ['Keys', ['esc', 'enter', 'space', 'tab', 'backspace', 'shift', 'ctrl', 'alt']],
+  ['Arrows', ['up', 'down', 'left', 'right']],
+  ['Letters', 'abcdefghijklmnopqrstuvwxyz'.split('')],
+  ['Numbers', '1234567890'.split('')],
+  ['Function keys', Array.from({length: 12}, (_, n) => 'f' + (n + 1))],
+  ['More keys', ['minus', 'equal', 'leftbrace', 'rightbrace', 'semicolon', 'apostrophe', 'grave', 'backslash',
+    'comma', 'dot', 'slash', 'home', 'end', 'pageup', 'pagedown', 'insert', 'delete']],
+];
+let remaps = {}, gameKeys = {}, picking = '', remapOpened = 0;
+function remapOpen() { return $('remapmenu').classList.contains('on'); }
+function keyName(key) { return KEY_NAMES[key] || key.toUpperCase(); }
+function targetWords(to) {
+  const [kind, name] = String(to).split(':');
+  return kind === 'mouse' ? 'Mouse: ' + (MOUSE_NAMES[name] || name) : 'Key: ' + keyName(name || '');
+}
+function asItWas(button) { return gameKeys[button] ? 'Key: ' + keyName(gameKeys[button]) : 'Gamepad ' + PAD_NAMES[button]; }
+// The buttons there are to remap: the standard gamepad's, and LB and RB if one of the
+// game's own gamepads has them.
+function remapButtons() {
+  const buttons = ['a', 'b', 'x', 'y', 'start', 'select', 'dup', 'ddown', 'dleft', 'dright'];
+  for (const layout of layouts) {
+    for (const control of layout.controls || []) {
+      if ((control.button === 'lb' || control.button === 'rb') && !buttons.includes(control.button)) buttons.push(control.button);
+    }
+  }
+  return buttons;
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function drawRemap() {
+  const list = $('remaplist'), choices = $('remappick');
+  list.textContent = '';
+  choices.textContent = '';
+  list.style.display = picking ? 'none' : '';
+  choices.style.display = picking ? '' : 'none';
+  $('remapfoot').style.display = picking || !Object.keys(remaps).length ? 'none' : '';
+  if (!picking) {
+    $('remaphead').textContent = 'Remap';
+    $('remapsay').textContent = 'Choose a button, then the key or mouse button it presses instead. '
+      + 'Kept for this game, on every phone.';
+    for (const button of remapButtons()) {
+      const go = el('button', remaps[button] ? 'changed' : '');
+      go.append(el('b', '', PAD_NAMES[button]), el('span', '', remaps[button] ? targetWords(remaps[button]) : asItWas(button)));
+      go.addEventListener('click', () => { picking = button; drawRemap(); $('remapmenu').scrollTop = 0; });
+      list.append(go);
+    }
+    return;
+  }
+  $('remaphead').textContent = PAD_NAMES[picking] + ' presses';
+  $('remapsay').textContent = 'Now: ' + (remaps[picking] ? targetWords(remaps[picking]) : asItWas(picking)) + '.';
+  const now = remaps[picking] || '';
+  const group = (title, entries) => {
+    choices.append(el('h3', '', title));
+    const row = el('div', 'keys');
+    for (const [to, words, wide] of entries) {
+      const go = el('button', (to === now ? 'now' : '') + (wide ? ' wide' : ''), words);
+      go.addEventListener('click', () => choose(to));
+      row.append(go);
+    }
+    choices.append(row);
+  };
+  group('As it was', [['', asItWas(picking), true]]);
+  group('Mouse', Object.entries(MOUSE_NAMES).map(([name, words]) => ['mouse:' + name, words, true]));
+  for (const [title, keys] of KEY_GROUPS) group(title, keys.map((key) => ['key:' + key, keyName(key)]));
+  const back = el('button', 'quiet', '‹ Every button');
+  back.addEventListener('click', () => { picking = ''; drawRemap(); });
+  choices.append(el('div', 'keys'), back);
+}
+function choose(to) {
+  if (!linked || !picking) return;
+  send({t: 'remap', b: picking, to});
+  if (to) remaps[picking] = to; else delete remaps[picking];  // the console's word follows
+  picking = '';
+  drawRemap();
+}
+function openRemap() {
+  letGoAll();
+  picking = '';
+  remapOpened = Date.now();
+  drawRemap();
+  $('remapmenu').classList.add('on');
+}
+function closeRemap() { picking = ''; $('remapmenu').classList.remove('on'); }
+$('remapclose').addEventListener('click', closeRemap);
+$('remapreset').addEventListener('click', () => { if (linked) { send({t: 'remap-reset'}); remaps = {}; drawRemap(); } });
+// As the TV menu: not the tap that opened it, which Chrome sends on as a click.
+$('remapmenu').addEventListener('click', (e) => { if (e.target === $('remapmenu') && Date.now() - remapOpened > 500) closeRemap(); });
 
 window.addEventListener('resize', layout);
 window.addEventListener('orientationchange', () => setTimeout(layout, 200));

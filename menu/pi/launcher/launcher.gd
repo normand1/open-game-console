@@ -34,6 +34,10 @@ const Cartridges := preload("res://cartridges.gd")
 ## start, for checking it. "Theme" opens the Theme screen (theme.gd), which changes the
 ## colours everything is drawn in; --theme opens it at the start.
 ##
+## With --look-for-update the menu looks once for a newer version of the console's
+## software and, if there is one, asks whether to fetch it (_look_for_update). session.py
+## passes it to the menus of a start until one of them has looked.
+##
 ## Everything sits on a 640 x 360 grid of 3-pixel squares (1920 x 1080) and is drawn with
 ## rectangles, textures and text only: the Pi's graphics driver is slow at circles and
 ## polygons. The one thing in 3D is the games list's row of cartridges, drawn under the
@@ -168,6 +172,18 @@ const INPUT_ROWS := {
 		"#k#kkkkkkkkk#k#",
 		"###############",
 	],
+	"mouse": [
+		".#######.",
+		"####k####",
+		"####k####",
+		"####k####",
+		"#########",
+		"#########",
+		"#########",
+		"#########",
+		".#######.",
+		"..#####..",
+	],
 	"hands": [
 		"...#.#.....",
 		".#.#.#.#...",
@@ -181,8 +197,9 @@ const INPUT_ROWS := {
 		"..#####....",
 	],
 }
-## What to plug in for a way of playing that is not there. Phones and pads always are:
-## a phone is a gamepad on the console's own page (session.py).
+## What to plug in for a way of playing that is not there. Phones, pads and a mouse
+## always are: a phone is a gamepad, or a touchpad, on the console's own page
+## (session.py).
 const INPUT_NEEDS := {"keyboard": "a keyboard", "hands": "a camera"}
 
 # Intro. ICON_Y and NAME_BASELINE match boot-logo/gameconsole.script, so the icon is
@@ -213,12 +230,19 @@ const UP := -2
 const DOWN := 2
 
 # What the player is holding, which decides the names the hints give the buttons.
-enum { KEYS, PAD, PHONE }
+enum { KEYS, PAD, PHONE, REMOTE }
+# REMOTE is the TV's own remote, over HDMI-CEC (../tv_remote.py): its OK, Back, and
+# Play for Menu. It has nothing for a favourite, the apps or a search: the phone's
+# keys are named for those.
 const BUTTON_NAMES := {
 	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "clear": "Bksp"},
 	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "clear": "B"},
 	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "clear": "Back"},
+	REMOTE: {"accept": "OK", "back": "Back", "menu": "Play", "fav": "Fav", "apps": "Apps", "search": "Find", "clear": "Back"},
 }
+# The presses the TV's remote shares with a keyboard: they leave the hints worded for
+# the remote, where its own keys put them.
+const REMOTE_AND_KEYS := ["left", "right", "up", "down", "accept"]
 
 ## The system menu's rows, in order: what each says, what choosing it does, and when it
 ## shows ("keyboard": only while a keyboard is plugged in, for whoever is developing on
@@ -232,6 +256,7 @@ const MENU_ROWS := [
 	{"name": "Theme", "action": "theme"},
 	{"name": "Sound", "action": "sound"},
 	{"name": "Camera", "action": "camera", "shows": "camera"},
+	{"name": "Make a game", "action": "make"},
 	{"name": "About", "action": "about"},
 	{"name": "Update", "action": "update"},
 	{"name": "USB stick", "action": "usb", "shows": "usb"},
@@ -255,6 +280,12 @@ const SAVER_NAMES := {"logo": "Dim logo", "bounce": "Bounce", "warp": "Warp", "s
 	"bricks": "Bricks", "maze": "Maze", "dogfight": "Dogfight", "town": "Town",
 	"shuffle": "All seven, shuffled"}
 const RESET_HOLD := 3.0  # seconds OK is held to erase the console
+## The look for a newer version as the console starts (--look-for-update): it waits for
+## a network, and looks again while the network is still coming up.
+const LOOK_AGAIN_AFTER := 10.0  # seconds between looks that found no network
+const LOOK_TRIES := 6
+## Left in the session's runtime folder once this start's look is done, for session.py.
+const LOOKED_FILE := "console-update-looked"
 ## Where sound can go (session.py's names), and what the Sound screen calls each.
 const SOUND_OUTPUTS := ["auto", "hdmi1", "hdmi2", "headphones"]
 const SOUND_NAMES := {"auto": "Auto", "hdmi1": "HDMI 1", "hdmi2": "HDMI 2", "headphones": "Headphones"}
@@ -266,6 +297,10 @@ const LICENCE_LINE := 18.0
 const LICENCE_CHARS := 80  # characters a line, about the band's width in the small font
 ## Rows that change the console: a phone must first type a code shown on the TV, to
 ## show its owner can see it. Moving, playing, the guide and About are open to all.
+## The Make a game screen's page: how to make a game for the console with an AI agent,
+## and the skill for the agent (skills/open-game-console in the console's repo, served by
+## the website). In its QR code, and on the phones as a link.
+const MAKE_ADDRESS := "https://opengameconsole.org/make-a-game"
 const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit"]
 const CODE_TRIES := 5  # wrong codes before that phone must wait
 const CODE_WAIT := 60.0  # seconds it waits
@@ -277,8 +312,8 @@ const SSH_HELPER := "/usr/local/sbin/console-ssh"
 const ZONE_HELPER := "/usr/local/sbin/console-timezone"
 
 ## What a game.json's "input" list may hold: how the game is played. "phones" means the
-## game serves its own page for phones on port 8080.
-const INPUTS := ["phones", "pad", "keyboard", "hands"]
+## game serves its own page for phones on port 8080; "mouse" that phones get a touchpad.
+const INPUTS := ["phones", "pad", "mouse", "keyboard", "hands"]
 ## Get Games' folder: it is listed last, after every game.
 const STORE_ID := "get-games"
 ## Where the menu writes its order of games as it opens, one id a line, for scripts
@@ -307,6 +342,9 @@ var _cover_made := {}  # what that thread makes of it (_make_cover)
 var _idle := 0.0  # seconds since the last press
 var _rest_after := 300.0  # CONSOLE_IDLE, in seconds
 var _resting := false  # the menu has gone dark, to spare the TV
+var _tv_away := false  # the TV is not showing the console (tv_remote.py's console-tv-away)
+var _rested_for_tv := false  # the menu is resting because of it
+var _tv_looked := 0.0  # seconds since the last look for it
 var _rest_moved := 0.0  # seconds since the resting logo last moved
 var _rest_step := 0  # where on its path the resting logo is
 var _saver: RefCounted  # the screen saver playing (savers.gd), while the menu rests with one
@@ -329,6 +367,10 @@ var _guide: RefCounted  # the controller guide (guide.gd), while it is showing
 var _wifi: RefCounted  # the Wi-Fi screen (wifi.gd), while it is showing
 var _about: RefCounted  # the About screen (about.gd), while it is showing
 var _update: RefCounted  # the Update screen (update.gd), while it is showing
+var _update_wanted := false  # this start's look for a newer version is still to do, or to ask about
+var _update_look: RefCounted  # that look (update.gd), with nothing of it on the screen
+var _update_looks := 0  # looks begun
+var _update_wait := 0.0  # seconds until the next
 var _usb: RefCounted  # the USB screen (usb.gd), while it is showing
 var _camera: RefCounted  # the Camera screen (camera.gd), while it is showing
 var _usb_look: RefCounted  # a look at a stick just plugged in, before its screen shows
@@ -339,6 +381,7 @@ var _licences := PackedStringArray()  # the Licences screen's lines, while it sh
 var _licence_top := 0  # the first line on the screen
 var _sound_settings := {}  # sound.json: {"output", "blips"} (session.py)
 var _sound_open := false  # the Sound screen shows
+var _make_open := false  # the Make a game screen shows
 var _sound_row := 0  # 0 the output, 1 the blips, 2 the test sound
 var _blips := false  # the menu makes its sounds (they are on, and there is a sound driver)
 var _bluetooth: RefCounted  # the Bluetooth screen (bluetooth.gd), while it shows
@@ -408,6 +451,7 @@ func _ready() -> void:
 	var guide_wanted := not Guide.seen()
 	var wifi_wanted := false
 	var about_wanted := false
+	var make_wanted := false
 	var theme_wanted := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--next="):
@@ -426,10 +470,14 @@ func _ready() -> void:
 			wifi_wanted = true
 		elif arg == "--about":
 			about_wanted = true
+		elif arg == "--make":
+			make_wanted = true
 		elif arg == "--theme":
 			theme_wanted = true
 		elif arg == "--update":
 			_update = Update.new()
+		elif arg == "--look-for-update":
+			_update_wanted = true
 		elif arg == "--keep-screen":
 			_keep_left = KEEP_FOR
 
@@ -561,6 +609,8 @@ func _ready() -> void:
 		_open_wifi()
 	elif about_wanted:
 		_open_about()
+	elif make_wanted:
+		_open_make()
 	elif theme_wanted:
 		_open_theme()
 	_power_check = About.new(false)
@@ -601,10 +651,10 @@ static func read_version() -> String:
 ## line under the file's name. "" when it is a list of INPUTS.
 static func _wrong_input(value: Variant) -> String:
 	if not value is Array:
-		return "\"input\" must be a list of phones, pad, keyboard or hands."
+		return "\"input\" must be a list of phones, pad, mouse, keyboard or hands."
 	for item: Variant in value:
 		if not item is String or not item in INPUTS:
-			return "\"input\" has %s, not phones, pad, keyboard or hands." % JSON.stringify(item)
+			return "\"input\" has %s, not phones, pad, mouse, keyboard or hands." % JSON.stringify(item)
 	return ""
 
 
@@ -866,11 +916,15 @@ func _use(what: int) -> void:
 		_canvas.queue_redraw()
 
 
-## What to word the hints for before anything is pressed: what is plugged in.
+## What to word the hints for before anything is pressed: what is plugged in. Last of
+## all the TV's remote, where the TV answered the console (tv_remote.py leaves a mark).
 func _plugged_in() -> int:
 	if not Input.get_connected_joypads().is_empty():
 		return PAD
-	return PHONE if _remote.phones() > 0 else KEYS
+	if _remote.phones() > 0:
+		return PHONE
+	var mark := OS.get_environment("XDG_RUNTIME_DIR").path_join("console-tv-remote")
+	return REMOTE if FileAccess.file_exists(mark) else KEYS
 
 
 func _button(what: String) -> String:
@@ -906,6 +960,8 @@ func _tell_phones() -> void:
 	elif _about != null:
 		var words: Array = _about.phone_words()
 		_remote.show(words[0], words[1])
+	elif _make_open:
+		_remote.show("Make a game", "", MAKE_ADDRESS)  # the page's link, under the heading
 	elif _update != null:
 		var words: Array = _update.words()
 		_remote.show(words[0], words[1])
@@ -976,6 +1032,11 @@ func _open_wifi() -> void:
 func _open_about() -> void:
 	_warm_letters()
 	_about = About.new()
+
+
+func _open_make() -> void:
+	_warm_letters()
+	_make_open = true
 
 
 func _close_wifi() -> void:
@@ -1063,7 +1124,15 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "" if event.echo else "apps"
 			KEY_SLASH:
 				press = "" if event.echo else "search"
-		if not press.is_empty():
+			# The TV's remote: tv_remote.py gives its Back and Play these keys, and its
+			# OK Enter.
+			KEY_BACK:
+				press = "" if event.echo else "back"
+			KEY_MEDIAPLAY:
+				press = "" if event.echo else "menu"
+		if event.keycode in [KEY_BACK, KEY_MEDIAPLAY]:
+			_use(REMOTE)
+		elif not press.is_empty() and not (_using == REMOTE and press in REMOTE_AND_KEYS):
 			_use(KEYS)
 	elif event is InputEventKey and not event.pressed and event.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		_release("accept")
@@ -1169,8 +1238,16 @@ func _press(what: String) -> void:
 	elif _about != null:
 		if what in ["accept", "back", "menu"]:
 			_about = null
+	elif _make_open:
+		if what in ["accept", "back", "menu"]:
+			_make_open = false
 	elif _update != null:
-		if _update.press(what):
+		# The system menu asks a phone for the TV's code before this screen opens. Shown
+		# unasked, it asks before it fetches.
+		if what == "accept" and _update.state == Update.READY and _press_pad >= 0 \
+				and not _remote.trusted(_press_pad):
+			_ask_code(_press_pad, {"name": "Update", "action": "fetch-update"})
+		elif _update.press(what):
 			_update = null
 	elif _camera != null:
 		if _camera.press(what):
@@ -1447,18 +1524,21 @@ func _set_zone_once() -> void:
 ## saver chosen on the Screen screen plays (savers.gd). The backdrop goes, and nothing
 ## covers the whole screen: on this Pi each full-screen draw costs. `asked` is the
 ## Screen screen showing the saver because OK was pressed there.
-func _rest(asked := false) -> void:
+func _rest(asked := false, away := false) -> void:
 	_resting = true
+	_rested_for_tv = away
 	_rest_moved = 0.0
 	_awake_sleep = OS.low_processor_usage_mode_sleep_usec
-	if _screen.saver == "logo":
+	if _screen.saver == "logo" or away:  # nobody sees a saver on a TV showing something else
 		# The loop itself is most of what an idle menu costs: tick ten times a second.
 		OS.low_processor_usage_mode_sleep_usec = 100000
 	else:
 		_saver = Savers.new(_screen.saver, _small, SMALL)
 		OS.low_processor_usage_mode_sleep_usec = _saver_sleep()
 	RenderingServer.set_default_clear_color(Color.BLACK)
-	if asked:
+	if away:
+		print("[menu] resting: the TV is not showing the console")
+	elif asked:
 		print("[menu] showing the screen saver: %s" % _screen.saver)
 	else:
 		print("[menu] resting after %d s with nothing pressed (%s)" % [int(_rest_after), _screen.saver])
@@ -1471,8 +1551,39 @@ func _saver_sleep() -> int:
 	return int(1000000.0 / _saver.frame_rate())
 
 
+## Whether nothing is under way that resting would cut short: the intro, a screen of
+## the system menu, a choice being made, the menu leaving.
+func _restful() -> bool:
+	return _intro < 0.0 and _guide == null and _wifi == null and _about == null and not _make_open and _update == null \
+		and _usb == null and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
+		and not _screen_open and _theme == null and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0
+
+
+## The TV showing something else, or off (tv_remote.py and cec_watch.py leave
+## console-tv-away while it is): the menu rests at once, with no saver, and wakes when
+## the TV shows it again. A press wakes it as at any rest, so a wrong word costs nothing.
+func _watch_tv(delta: float) -> void:
+	_tv_looked += delta
+	if _tv_looked < 1.0:
+		return
+	_tv_looked = 0.0
+	var away := FileAccess.file_exists(OS.get_environment("XDG_RUNTIME_DIR").path_join("console-tv-away"))
+	if away == _tv_away:
+		return
+	_tv_away = away
+	if away and _restful():
+		if _resting:
+			_wake()  # from a saver to the plain rest
+		_rest(false, true)
+	elif not away and _resting and _rested_for_tv:
+		print("[menu] the TV is showing the console again")
+		_wake()
+		_idle = 0.0
+
+
 func _wake() -> void:
 	_resting = false
+	_rested_for_tv = false
 	_saver = null
 	OS.low_processor_usage_mode_sleep_usec = _awake_sleep
 	RenderingServer.set_default_clear_color(FIELD)
@@ -1571,10 +1682,16 @@ func _choose_row(row: Dictionary) -> void:
 		"about":
 			_menu_open = false
 			_open_about()
+		"make":
+			_menu_open = false
+			_open_make()
 		"update":
 			_menu_open = false
 			_warm_letters()
 			_update = Update.new()
+		"fetch-update":  # a phone's OK on the Update screen, now that it has typed the code
+			if _update != null:
+				_update.press("accept")
 		"camera":
 			_menu_open = false
 			if _camera == null:
@@ -1855,6 +1972,7 @@ func _finish() -> void:
 	if _cover_job >= 0:  # a cover half loaded is let finish, so its thread is not left behind
 		WorkerThreadPool.wait_for_task_completion(_cover_job)
 		_cover_job = -1
+	_remote.close_tv()  # so is a press of a phone's TV menu
 	var text := JSON.stringify(_choice)
 	if _next_path.is_empty():
 		print(text)
@@ -1876,7 +1994,7 @@ func _leave_for() -> float:
 ## be over it): the shelf is drawn then, and at no other time.
 func _list_showing() -> bool:
 	return not _resting and _pad_setup == null and _licences.is_empty() and not _sound_open \
-		and _bluetooth == null and _guide == null and _wifi == null and _about == null \
+		and _bluetooth == null and _guide == null and _wifi == null and _about == null and not _make_open \
 		and not _screen_open and _reset_step == 0 and _update == null and _usb == null \
 		and _camera == null and _theme == null \
 		and (_intro < 0.0 or _intro - _logo_at >= GROW_AT + GROW_FOR)
@@ -2019,6 +2137,7 @@ func _process(delta: float) -> void:
 			_leave({"action": "update", "version": _update.latest})
 		_tell_phones()
 		_canvas.queue_redraw()
+	_look_for_update(delta)
 	if _about != null and _about.poll(delta):
 		_tell_phones()
 		_canvas.queue_redraw()
@@ -2056,6 +2175,7 @@ func _process(delta: float) -> void:
 
 	_load_some_covers()
 
+	_watch_tv(delta)
 	if _resting:
 		if _saver != null:
 			_saver.step(delta)
@@ -2068,10 +2188,7 @@ func _process(delta: float) -> void:
 			_rest_step += 1
 			_canvas.queue_redraw()
 		return
-	if _intro < 0.0 and _guide == null and _wifi == null and _about == null and _update == null and _usb == null \
-			and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
-			and not _screen_open and _theme == null \
-			and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0:
+	if _restful():
 		_idle += delta
 		if _idle >= _rest_after:
 			_rest()
@@ -2206,6 +2323,8 @@ func _draw_screen() -> void:
 		_draw_wifi(bleed, band)
 	elif _about != null:
 		_draw_about(bleed, band)
+	elif _make_open:
+		_draw_make(bleed, band)
 	elif _screen_open:
 		_draw_screen_settings(bleed)
 	elif _reset_step > 0:
@@ -2466,7 +2585,7 @@ func _needs(game: Dictionary) -> String:
 ## Looks at what the console has to play with now. True if that changed.
 ## CONSOLE_HAS=keyboard,hands says instead, for pictures and tests ("" for neither).
 func _look_for_inputs() -> bool:
-	var now := {"phones": true, "pad": true}
+	var now := {"phones": true, "pad": true, "mouse": true}
 	if OS.has_environment("CONSOLE_HAS"):
 		var said := OS.get_environment("CONSOLE_HAS").split(",", false)
 		now.keyboard = "keyboard" in said
@@ -2656,13 +2775,27 @@ func _draw_guide(bleed: Rect2, band: float) -> void:
 		return
 	_text(_big, BIG, _guide.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	_draw_guide_picture(_guide.picture())
+	_draw_steps(_guide.steps(_button("accept")), _guide.note())
+	_draw_status(_guide.status())
 
-	# The steps and the smaller words under them, as one block level with the picture.
+	var x := 24.0
+	var last: bool = _guide.page == Guide.PAGES - 1
+	x = _hint(x, [_button("accept")], "Done" if last else "Next")
+	if _guide.page > 0:
+		x = _hint(x, [LEFT], "Back")
+	if not last:
+		_hint(x, [_button("menu")], "Skip" if _guide.first_run else "Close")
+	_text(_small, SMALL, "%d of %d" % [_guide.page + 1, Guide.PAGES], 616.0, FOOT_BASELINE, MIST, 1)
+
+
+## Numbered steps and the smaller words under them, right of the guide's picture and as
+## one block level with it, as the guide and the Make a game screen show them.
+func _draw_steps(texts: Array, under: String) -> void:
 	var text_left := GUIDE_TEXT_LEFT + 24.0
 	var steps: Array = []
-	for step: String in _guide.steps(_button("accept")):
+	for step: String in texts:
 		steps.append(_wrap(step, GUIDE_TEXT_LEFT + GUIDE_TEXT_WIDTH - text_left, 2))
-	var note := _wrap(_guide.note(), GUIDE_TEXT_WIDTH, 4)
+	var note := _wrap(under, GUIDE_TEXT_WIDTH, 4)
 	var height := note.size() * TEXT_LINE
 	for lines: Array in steps:
 		height += lines.size() * TEXT_LINE + GUIDE_STEP_GAP
@@ -2681,17 +2814,6 @@ func _draw_guide(bleed: Rect2, band: float) -> void:
 	for line in note:
 		_text(_small, SMALL, line, GUIDE_TEXT_LEFT, y + 14.0, MIST)
 		y += TEXT_LINE
-
-	_draw_status(_guide.status())
-
-	var x := 24.0
-	var last: bool = _guide.page == Guide.PAGES - 1
-	x = _hint(x, [_button("accept")], "Done" if last else "Next")
-	if _guide.page > 0:
-		x = _hint(x, [LEFT], "Back")
-	if not last:
-		_hint(x, [_button("menu")], "Skip" if _guide.first_run else "Close")
-	_text(_small, SMALL, "%d of %d" % [_guide.page + 1, Guide.PAGES], 616.0, FOOT_BASELINE, MIST, 1)
 
 
 ## What has been seen so far, under the band, with a mark before it: a tick, a square
@@ -2745,15 +2867,7 @@ func _draw_guide_picture(what: String) -> void:
 ## why inside it. `where` names the place it is drawn, which keeps its code (_code_for).
 func _draw_scan(what: String, square: Rect2, where: String) -> void:
 	if what == "code" or what == "join":
-		var art := _code_for(where, _code_text(what), square.size.x)
-		if art == null:
-			return
-		var side := art.get_width() / U
-		var at := (square.get_center() - Vector2(side, side) / 2.0).round()
-		# Its shadow, down and to the right: only the two strips that show past the code.
-		_box(at.x + side, at.y + 4.0, 4.0, side, Color(0, 0, 0, 0.35))
-		_box(at.x + 4.0, at.y + side, side - 4.0, 4.0, Color(0, 0, 0, 0.35))
-		_canvas.draw_texture(art, at * U)
+		_draw_code_art(_code_for(where, _code_text(what), square.size.x), square)
 		return
 	var dash := Color(BONE, 0.3)
 	for k in range(0, int(square.size.x), 12):
@@ -2766,6 +2880,19 @@ func _draw_scan(what: String, square: Rect2, where: String) -> void:
 	var baseline := square.get_center().y + 5.0 - (words.size() - 1) * TEXT_LINE / 2.0
 	for i in words.size():
 		_text(_small, SMALL, words[i], square.get_center().x, baseline + i * TEXT_LINE, MIST, 0)
+
+
+## A QR code made by _code_for, in the middle of `square`, with its shadow. Nothing
+## while it is still being made.
+func _draw_code_art(art: ImageTexture, square: Rect2) -> void:
+	if art == null:
+		return
+	var side := art.get_width() / U
+	var at := (square.get_center() - Vector2(side, side) / 2.0).round()
+	# Its shadow, down and to the right: only the two strips that show past the code.
+	_box(at.x + side, at.y + 4.0, 4.0, side, Color(0, 0, 0, 0.35))
+	_box(at.x + 4.0, at.y + side, side - 4.0, 4.0, Color(0, 0, 0, 0.35))
+	_canvas.draw_texture(art, at * U)
 
 
 ## What the TV's code says: the remote's address ("code"), on the console's own Wi-Fi
@@ -3485,7 +3612,7 @@ func _draw_camera(bleed: Rect2) -> void:
 
 
 func _nothing_open() -> bool:
-	return _guide == null and _wifi == null and _about == null and _update == null and not _screen_open \
+	return _guide == null and _wifi == null and _about == null and not _make_open and _update == null and not _screen_open \
 		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
 		and not _searching and _intro < 0.0 and _leaving < 0.0
 
@@ -3533,14 +3660,79 @@ func _draw_update(bleed: Rect2) -> void:
 		var bar := Rect2(170.0, GUIDE_BAND_TOP + 160.0, 300.0, 12.0)
 		_box(bar.position.x, bar.position.y, bar.size.x, bar.size.y, FIELD_DARK)
 		_box(bar.position.x, bar.position.y, roundf(bar.size.x * done), bar.size.y, BEZEL)
+	if not _phone_code.is_empty():  # a phone is typing the TV's code: that box has its own hint here
+		return
 	var x := 24.0
 	match _update.state:
 		Update.READY:
-			x = _hint(x, [_button("accept")], "Fetch it")
+			x = _hint(x, [_button("accept")], "Update" if _update.offered else "Fetch it")
 		Update.FAILED:
 			x = _hint(x, [_button("accept")], "Look again")
 	if not _update.busy() or _update.state == Update.CHECKING:
-		_hint(x, [_button("back")], "Back")
+		_hint(x, [_button("back")], "Not now" if _update.offered and _update.state == Update.READY else "Back")
+
+
+## The look for a newer version as the console starts, once a start. It waits for a
+## network, looks, and looks again a few times if the network was not up yet. A newer
+## version is shown as a question once nothing else is on the screen, and Back leaves
+## it until the next start. Whatever else it finds it keeps to itself: Update in the
+## system menu says why. It does not ask about a version this console took back.
+func _look_for_update(delta: float) -> void:
+	if not _update_wanted or _leaving >= 0.0:
+		return
+	if _update_look == null:
+		_update_wait -= delta
+		if _update_wait > 0.0:
+			return
+		_update_wait = 1.0
+		# The console's own Wi-Fi (the setup hotspot, 10.42.0.x) reaches nothing.
+		var host := Remote.lan_address()
+		if (host.is_empty() or host.begins_with("10.42.0.")) and not OS.has_environment("CONSOLE_UPDATE_FAKE"):
+			return
+		_update_looks += 1
+		_update_look = Update.new()
+		return
+	if _update_look.state == Update.CHECKING:
+		_update_look.poll(delta)
+		return
+	if _update_look.state == Update.FAILED and _update_look.why == "offline" and _update_looks < LOOK_TRIES:
+		_update_look = null
+		_update_wait = LOOK_AGAIN_AFTER
+		return
+	if _update_look.state != Update.READY or _update_look.taken_back or _update != null:
+		var found := "up to date"
+		if _update_look.state == Update.FAILED:
+			found = "could not look (%s)" % _update_look.why
+		elif _update_look.state == Update.READY:
+			# With the Update screen open, the player has the answer in front of them.
+			found = "%s was taken back here before" % _update_look.latest if _update_look.taken_back \
+				else "%s, and Update is open" % _update_look.latest
+		_update_looked(found)
+		return
+	# A newer version: asked about once the opening run, a screen, the system menu or a
+	# rest is out of the way.
+	if not _nothing_open() or _resting or _usb != null or _bluetooth != null or _sound_open \
+			or not _licences.is_empty() or _pad_setup != null:
+		return
+	_update = _update_look
+	_update.offer()
+	_update_looked("%s, asked about" % _update.latest)
+	_idle = 0.0
+	_warm_letters()
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## This start's look is done: no later menu looks, until the console starts again.
+func _update_looked(found: String) -> void:
+	print("[menu] looked for an update: %s" % found)
+	_update_wanted = false
+	_update_look = null
+	var folder := OS.get_environment("XDG_RUNTIME_DIR")
+	if not folder.is_empty():
+		var mark := FileAccess.open(folder.path_join(LOOKED_FILE), FileAccess.WRITE)
+		if mark != null:
+			mark.close()
 
 
 ## The first press in a menu just updated says it works: update-check.sh then has
@@ -3659,6 +3851,25 @@ func _draw_about(bleed: Rect2, band: float) -> void:
 	var warning: String = _about.warning()
 	if not warning.is_empty():
 		_text(_small, SMALL, warning, 320.0, GUIDE_STATUS_BASELINE, BEZEL, 0)
+	_hint(24.0, [_button("back")], "Back")
+
+
+# --------------------------------------------------------------- the Make a game screen
+
+## How to make a game for the console: a code for the page that says how (MAKE_ADDRESS),
+## the steps, and the page's address in words, for a computer with no camera.
+func _draw_make(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, "Make a game", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	_draw_code_art(_code_for("make", MAKE_ADDRESS, GUIDE_PICTURE.size.x), GUIDE_PICTURE)
+	_draw_steps([
+		"Scan the code with a phone, or type the address below on a computer.",
+		"Give your AI coding agent the skill on that page, and tell it your game.",
+		"Put the game it makes on a USB stick, and plug the stick in here.",
+	], "It says how to make, pack, install and check a game.")
+	_text(_small, SMALL, MAKE_ADDRESS.trim_prefix("https://"), 320.0, GUIDE_STATUS_BASELINE, BONE, 0)
 	_hint(24.0, [_button("back")], "Back")
 
 

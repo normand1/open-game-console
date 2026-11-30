@@ -7,7 +7,7 @@ extends RefCounted
 ## The choice is kept in camera.json beside guide-seen, {"camera": ID, "name": NAME}, and
 ## session.py hands it to a game in CONSOLE_CAMERA: "auto", "ribbon", or a camera's name
 ## under /dev/v4l/by-id, which stays the same when it is unplugged, as /dev/videoN does
-## not. motion-tracking's tracker opens that camera, or Automatic's if it is not there.
+## not. The motion library's tracker opens that camera, or Automatic's if it is not there.
 
 const Guide := preload("res://guide.gd")
 

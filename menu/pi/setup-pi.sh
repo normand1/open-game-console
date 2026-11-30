@@ -16,7 +16,10 @@
 #   /boot/firmware/config.txt                 no rainbow square at power-on
 #   /etc/systemd/system/console.service       starts the menu on the TV when the logo is done
 #   /etc/systemd/system/console-preload.service   loads the menu's programs while the logo shows
-#   ~/.profile                                shows the text cursor again in a terminal on the TV
+#   /etc/systemd/system/console-standby.service   a button on header pins 5 and 6 as a standby
+#                                             switch (standby.py), if config.txt makes it a key
+#   /usr/local/sbin/console-standby           root's copy of standby.py, which that unit runs
+#   ~/.profile                               shows the text cursor again in a terminal on the TV
 #   /etc/polkit-1/rules.d/50-console-wifi.rules   lets the menu scan for and join Wi-Fi networks,
 #                                             and raise its own (the setup hotspot)
 #   /usr/local/sbin/console-wifi-country      sets the Wi-Fi country (wifi-country.sh), run as root
@@ -79,6 +82,7 @@ APT_RULES=/etc/apt/apt.conf.d/52console-unattended
 APT_DAILY=/etc/apt/apt.conf.d/20auto-upgrades
 APT_HOLD=/etc/systemd/system/apt-daily-upgrade.service.d/console.conf
 UINPUT_RULE=/etc/udev/rules.d/70-console-uinput.rules
+STANDBY_HELPER=/usr/local/sbin/console-standby
 BEGIN='# >>> game console >>>'
 END='# <<< game console <<<'
 
@@ -88,8 +92,10 @@ strip_profile_block() {
 }
 
 if [ "${1:-}" = undo ]; then
+    sudo systemctl disable --now console-standby.service 2>/dev/null || true
     sudo systemctl disable console.service console-preload.service 2>/dev/null || true
-    sudo rm -f "$UNITS/console.service" "$UNITS/console-preload.service"
+    sudo rm -f "$UNITS/console.service" "$UNITS/console-preload.service" \
+        "$UNITS/console-standby.service" "$STANDBY_HELPER"
     sudo rm -f "$POLKIT_RULE" "$COUNTRY_HELPER" "$SUDOERS" "$SSH_HELPER" "$SSH_SUDOERS" \
         "$ZONE_HELPER" "$ZONE_SUDOERS" "$UPDATE_HELPER" "$UPDATE_SUDOERS" "$UPDATE_SIGNERS" \
         "$UPDATE_CHECK" "$APT_RULES" "$APT_DAILY" "$APT_HOLD" "$BT_HELPER" "$BT_SUDOERS"
@@ -208,8 +214,29 @@ ExecStart=$LIVE/preload.sh
 WantedBy=sysinit.target
 EOF
 
+# A button on header pins 5 and 6 as a standby switch (standby.py). It does nothing
+# until /boot/firmware/config.txt makes the button a key, which is the owner's to add
+# (menu/README.md, "A power button"): GPIO3 is also I2C's clock. It runs as root, from
+# root's own copy, so the menu's user cannot change what it does.
+$SUDO install -o root -g root -m 755 "$HERE/standby.py" "$STANDBY_HELPER"
+$SUDO tee "$UNITS/console-standby.service" >/dev/null <<EOF
+[Unit]
+Description=Game console: a button on header pins 5 and 6 as a standby switch
+
+[Service]
+Environment=CONSOLE_USER=$USER CONSOLE_LIVE=$LIVE
+ExecStart=/usr/bin/python3 $STANDBY_HELPER
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
 live $SUDO systemctl daemon-reload
-$SUDO systemctl enable console.service console-preload.service >/dev/null 2>&1
+$SUDO systemctl enable console.service console-preload.service console-standby.service >/dev/null 2>&1
+# Restarted, so a new standby.py takes effect (on an image it starts with the first boot).
+live $SUDO systemctl restart console-standby.service
 
 # --- Wi-Fi, from the menu's Wi-Fi screen (wifi.py) ----------------------------------
 # NetworkManager asks for a password before an ordinary user may scan or join a network.

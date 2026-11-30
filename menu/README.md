@@ -17,9 +17,11 @@ the end of the opening run is from the Mac recording below.
 
 The opening run plays when the menu first opens. It is a first-person dash through the
 eight paintings in `../gen-images`, about a second each, diving into each one's far
-point where the next is waiting. Each painting is cut into five layers by distance, so
-running in, the near walls, pillars and vines rush past while the far ones hardly move,
-and in a dive everything nearer than the doorway flies past the camera. It ends with the
+point where the next is waiting. Each painting is cut into four layers by distance,
+along the edges of the things in it, and what each layer hides behind the nearer ones
+is painted in as pixel art, so running in, the near walls, arches and vines rush past
+while the far ones hardly move, and in a dive everything nearer than the doorway flies
+past the camera. It ends with the
 console's box rising over the last world's horizon into the logo intro above. [docs/opening.mp4](docs/opening.mp4) is a
 recording of it, made on a Mac with Godot's movie writer (not on the Pi). It runs 9 s to
 the logo and 11.6 s to the menu. Any key or button skips it.
@@ -127,7 +129,24 @@ wizardbox (kernel 6.18):
   installed.
 - `joystick` (for `jstest`) and `evtest` show what a pad sends. They are in apt, not
   installed.
-- No real controller has been plugged in yet: [Known limits](#known-limits).
+- **Real pads tried**, both by cable, on wizardbox (2026-11-23 and 24):
+  - An Xbox Series X|S pad (045e:0b12). It played Voidbeat through the keys it presses
+    ([Known limits](#known-limits)), and the owner played a game with it.
+  - A cheap SNES-style "USB Gamepad" (DragonRise, 0079:0011). Its driver
+    (`hid-generic`) gives its ten buttons a joystick's codes (`BTN_TRIGGER` to
+    `BTN_BASE4`), not a gamepad's, and its D-pad is two axes. Games read it through
+    SDL's layouts, which know it as "Retrolink SNES Controller": the owner played
+    Sonic Robo Blast 2 with it, with nothing set up. The console's own readers in
+    `session.py` read the kernel's codes, found no Start or Select on it, and Start +
+    Select held did not leave the game. Now `pi/pad_layout.py` asks SDL2 (the image's
+    `libsdl2-2.0-0`, in a process of its own, for a tenth of a second) for the layout
+    of each pad that comes through as a joystick, and `session.py` reads its buttons
+    through that: Start + Select then left SRB2, and its buttons press a keyboard
+    game's keys by their right names. The log says which pads it read that way
+    (`controller /dev/input/event5: read through SDL's layout for ...`). It has no
+    Home button.
+  - Not yet seen: the guide's second page naming either pad, the menu worked with the
+    SNES-style pad, and Home or Start + Select leaving a game on the Xbox pad (TASK-2).
 
 ## A gamepad for games with no page of their own
 
@@ -210,6 +229,103 @@ To measure again: `cp -r ~/console/dev/padprobe ~/games/padprobe` on the Pi,
 the probe from a phone page. `pad_host.py` then logs when each press arrived, and the
 probe when the game saw it, both in `~/console/console.log`. Afterwards remove the
 entry, `sudo systemctl unset-environment CONSOLE_PAD_TRACE`, and restart.
+
+### A touchpad for games played with a mouse
+
+A game whose `input` has `mouse` (Get Games' DOS games from GOG and the Internet
+Archive, and every ScummVM game) gets a touchpad on the same page and port as well as
+the gamepad, and each has a key to switch to the other (Touchpad, at the gamepad's top
+left; Gamepad, beside Keyboard). The console says so as the phone joins. A phone opens
+on whichever of `mouse` and `pad` the `input` names first: GOG's strategy and adventure
+games open on the touchpad, its action games and the Archive's games on the gamepad.
+
+- **Dragging** on the pad moves the pointer of one virtual mouse (`vpad.Mouse`), which
+  every phone moves between them. A quick, still **tap** clicks, and two fingers
+  tapped together right-click. A tap's click is held down 70 ms: some DOS games only
+  look at the mouse now and then, and miss a shorter one.
+- **Left** and **Right** are the mouse's buttons, down for as long as a finger holds
+  them, so a drag is Left held under one thumb while the other moves on the pad.
+- **Keyboard** opens the phone's keyboard as on the gamepad, with the keys a DOS game
+  asks for that a phone's keyboard has not: Esc, Tab, Space, the arrows, Page Up and
+  Down, F1 to F12 (each down as long as it is held), and Ctrl, Alt and Shift, which
+  stay down from one tap to the next (for Ctrl and a click), and are let go as the
+  keyboard closes.
+- **Home**, held, ends the game, as on the gamepad.
+- A phone that drops lets go of every button and key it held, unless another phone
+  holds the same one.
+- The page sends a move at most once a frame. The compositor speeds a fast stroke up,
+  as it does a real mouse's, and the page scales the finger's travel by 1.5.
+
+Checked: `dev/test_pad_mouse.py` (moves, clicks, the wheel, held keys, what a phone
+should not send, a phone dropping, which view a phone opens on, and `session.py` giving
+the touchpad). A phone played a DOS strategy game on it on wizardbox for three minutes,
+2026-11-26, keyboard and all; how it felt is not yet written down. The page in
+WebKit and Chrome at an iPhone's size, sideways and upright, with a drag, a tap, Left,
+F1 and Ctrl walked through `pad_host.py --fake --mouse`. On wizardbox, 2026-11-26, a
+virtual mouse made through `/dev/uinput` moved a DOS strategy game's pointer in DOSBox
+under `cage`. Not yet: a real phone's finger on the pad, and how the speed
+feels.
+
+### Custom gamepads
+
+A game can have gamepads of its own: a layout of buttons made for it, offered to its
+players beside the standard gamepad (and the touchpad, for a game played with a
+mouse). Each is one JSON file in `pi/gamepads/`, and that folder is the index: a layout
+lists the games it is for by their folder names in `~/games`, and as a game starts
+`session.py` hands the pad host every layout that lists it (`custom_gamepads.py`, whose
+docstring is the layout's form). Each phone is sent them as it joins, asks once which
+to use, keeps the choice for that game (in the browser's storage), and **Gamepads** at
+the top left changes it. A layout's controls sit where it puts them, as shares of the
+space below the top strip, and press keys on the console's virtual keyboard or the
+phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
+
+- **Adding one** is one file in a pull request, no code: the agent skill
+  [`.claude/skills/add-custom-gamepad/SKILL.md`](../.claude/skills/add-custom-gamepad/SKILL.md)
+  has the steps, from finding the game's id to the pull request.
+- `python3 pi/custom_gamepads.py` checks every layout (or the files it is given), and
+  `dev/test_custom_gamepads.py` checks them all with the rest of the tests. A layout
+  that fails its check is left out on the console, and the log says why.
+- `python3 pi/pad_host.py --fake --layout=gamepads/NAME.json` serves the page with a
+  layout to try in a browser, and prints each key it presses.
+- The first is Traffic Department 2192's, **Hoverskid**
+  (`pi/gamepads/traffic-department-2192.json`): the arrows on a D-pad, Fire, Boost
+  (its afterburner, Insert), IR (infrared, Alt), Ship (Tab), Radio (F6), Talk (Space),
+  Menu (Esc) and Yes (Y), all from the game's own words, but for Fire, which is Ctrl
+  and not yet confirmed in the game.
+
+Checked: `dev/test_custom_gamepads.py` (every layout in the index, a layout's mistakes
+refused with words, a game getting only its own, the pad host sending them and its
+keys pressed, `session.py` handing them over). Hoverskid in WebKit and Chrome at an
+iPhone's size through `--fake --layout`: the choice on joining, kept after a reload,
+its controls sideways and upright, and Fire, Boost and the D-pad pressing their keys.
+Not yet on a console with a real phone.
+
+### Remapping buttons
+
+**Remap**, at the top of the console's gamepad (beside TV, on the standard gamepad and on
+a game's own), lets the players make any of the gamepad's buttons press a key of a
+keyboard or a mouse button instead: for a game that wants a key the gamepad has not, or
+a click. A button is chosen (A, B, X, Y, Start, Select, the D-pad's four, and LB and RB
+when one of the game's own gamepads has them), then what it presses: Left, Right or
+Middle click, or a key (Esc, Enter, Space, Tab, Backspace, Shift, Ctrl, Alt, the arrows,
+A to Z, 0 to 9, F1 to F12, and the rest of `vpad.KEYS`), or "as it was". Remapped
+buttons show in coral; "Every button as it was" puts them all back.
+
+The remaps are the game's: for every phone at once, and kept for its next start in
+`~/.config/console/remaps.json` (`{"game id": {"a": "key:space", "x": "mouse:left"}}`),
+read by `pad_host.py` as the game starts. A remapped button presses its key on the
+virtual keyboard typing uses, or its button on the virtual mouse a touchpad moves (made
+for it, as the game starts or when first chosen); the rest press the controller's
+buttons as before. "As it was" is the gamepad's own button, or, for a game played as a
+keyboard, the key its entry gives it (`keys`). Everything held is let go as a remap
+changes, so no key is left down. They are the phones' gamepad's alone: a controller
+plugged into the console is not remapped. A factory reset forgets them.
+
+Checked: `dev/test_pad_host.py` (a press of each reaching the keyboard and the mouse,
+the remaps kept for the game's next start and for every phone, refused targets, taking
+them back), and the page walked in WebKit and Chrome, on the standard gamepad and a
+custom one, against `python3 pi/pad_host.py --fake --remaps=FILE`. Not yet tried in a
+real game on the TV.
 
 ## Wi-Fi
 
@@ -360,7 +476,7 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 | `title` | Shown under the row of cartridges, and what a search looks in. Favourites are listed first, then the rest: in each, the game played last, then the games never played in title order. Get Games is last of the rest. `session.py` notes each start in `~/.config/console/played.json`. |
 | `description` | One line; longer text is cut with an ellipsis. Optional. |
 | `info` | One short line under that, for players or controls. Optional. |
-| `input` | How the game is played: a list of any of the four values below. Optional, but see under them. |
+| `input` | How the game is played: a list of any of the five values below. Optional, but see under them. |
 | `command` | Run by `sh` inside the game's folder. `$GODOT` is the Godot binary. |
 | `keys` | For a game that reads only a keyboard: which key each button presses, on a phone's gamepad or on a controller plugged in (whose left stick steers as its D-pad), such as `{"a": "z", "b": "x", "dup": "up", "start": "esc"}`. Buttons are the gamepad page's (`a b x y lb rb select start dup ddown dleft dright`), keys are `vpad.py`'s names (letters, digits, `up down left right enter space esc tab shift ctrl alt backspace`). Optional. |
 | `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used, as the label of the game's cartridge. A game with no cover has its initial for a label. |
@@ -370,6 +486,7 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 |---|---|
 | `phones` | Phones, on a page the game serves itself on port 8080 ([CLAUDE.md](../CLAUDE.md) has what that page must do). |
 | `pad` | A game controller. |
+| `mouse` | A mouse: phones get [a touchpad](#a-touchpad-for-games-played-with-a-mouse) in place of the gamepad. |
 | `keyboard` | A keyboard, with or without a mouse. |
 | `hands` | The camera: the player's hands. |
 
@@ -395,6 +512,15 @@ keyboard"). It can still be started. The menu looks again every two seconds, so
 plugging one in clears it with the menu open. `CONSOLE_HAS=keyboard,hands` (or `""`)
 says what is there instead, for pictures on a computer.
 
+**A game may name the game to start after it.** Get Games does, for Play on a game it
+installed. As it ends by itself, it writes `{"id": "itch-cave-game"}` (the folder's
+name in `~/games`) to `$XDG_RUNTIME_DIR/console-play-next.json`, and `session.py`
+starts that game at once, with no menu between: read from its `game.json` by the menu's
+own rules (`read_entry`), served the gamepad as from the menu, and the menu after it
+opens on it. A game that cannot start is named in the next menu's notice. The file is
+taken once, cleared before every game, and ignored after a game stopped from Home.
+`python3 pi/dev/test_play_next.py` tests it (9 tests).
+
 A Godot game reads `override.cfg` from the folder its pack is in, so each game keeps
 its own settings. A game with a broken `game.json` still gets a tile, which says what is
 wrong. The menu looks at `~/games` each time it opens, so a new game shows up the next
@@ -407,24 +533,192 @@ can stay on the Pi alone: Wizard Siege's is 230 MB
 
 ## Controls
 
-| | Phone | Gamepad | Keyboard |
-|---|---|---|---|
-| Choose a game | ← → | D-pad or left stick, left and right | ← → |
-| Put it on another cartridge | ↑ ↓ | D-pad or left stick, up and down | ↑ ↓ |
-| Play | OK | A | Enter |
-| Mark it a favourite, or not | Fav | Y | F |
-| List only the console's apps | Apps | X | Tab |
-| Search by name | Find | Select | / |
-| List every game again | Back | B | Backspace |
-| System menu (see below) | Menu | Start | Esc |
-| Choose a row in it | ↑ ↓ | D-pad or left stick | ↑ ↓ |
-| Play a game with no page for phones | the console's gamepad | the controller | the keyboard |
-| Back to the menu from inside a game | hold Home on the console's gamepad for 1 second, or the game's own way out | Home, or hold Start + Select for 1 second | hold Esc for 2 seconds |
+| | Phone | Gamepad | Keyboard | TV remote |
+|---|---|---|---|---|
+| Choose a game | ← → | D-pad or left stick, left and right | ← → | ← → |
+| Put it on another cartridge | ↑ ↓ | D-pad or left stick, up and down | ↑ ↓ | ↑ ↓ |
+| Play | OK | A | Enter | OK |
+| Mark it a favourite, or not | Fav | Y | F | none |
+| List only the console's apps | Apps | X | Tab | none |
+| Search by name | Find | Select | / | none |
+| List every game again | Back | B | Backspace | Back, when the TV passes it on |
+| System menu (see below) | Menu | Start | Esc | Play or Pause |
+| Choose a row in it | ↑ ↓ | D-pad or left stick | ↑ ↓ | ↑ ↓ |
+| Play a game with no page for phones | the console's gamepad | the controller | the keyboard | the arrows and OK, as a keyboard's arrows and Enter |
+| Back to the menu from inside a game | hold Home on the console's gamepad for 1 second, or the game's own way out | Home, or hold Start + Select for 1 second | hold Esc for 2 seconds | press Play 3 times within 2 seconds |
+| The TV's volume, the console on its screen, the TV on and off | TV, on the remote, the console's gamepad and Get Games ([below](#the-tv-menu-on-phones)) | none | none | the TV's own buttons |
 
-The way back from a game with a gamepad or keyboard is handled by the console, not the
-game, so it works in games that have no quit button. So is Home on the console's
-gamepad page. A game that serves its own page for phones has only what that page
-gives.
+The way back from a game with a gamepad, keyboard or TV remote is handled by the
+console, not the game, so it works in games that have no quit button. So is Home on
+the console's gamepad page. A game that serves its own page for phones has only what
+that page gives.
+
+### The TV's remote
+
+A TV can pass its own remote's presses to what is plugged into it, over HDMI (CEC:
+Samsung calls it Anynet+, LG SimpLink, Sony Bravia Sync). As the console starts,
+`pi/tv_remote.py` (run by `session.py` beside the first menu, so nothing waits for it):
+
+- joins the TV's CEC bus as a player, named "Game Console" (or `CONSOLE_NAME`, if it
+  is 14 letters or fewer), with `cec-ctl` (from `v4l-utils`, which Raspberry Pi OS
+  Lite has);
+- gives the remote's OK, Back, and play and menu buttons keys the menu reads. The
+  kernel turns the presses into keys on an input device beside each HDMI port
+  (`vc4-hdmi-0`), and names OK `KEY_OK` and Back `KEY_EXIT`: under `cage` neither has
+  a name, and Godot never heard them. They become Enter, `KEY_BACK` and
+  `KEY_PLAYPAUSE` (`KEYMAP`, set with the `EVIOCSKEYCODE_V2` ioctl);
+- asks the TV to wake and show the console (Image View On, then Active Source);
+- if the TV answered, leaves `$XDG_RUNTIME_DIR/console-tv-remote`, and the menu words
+  its hints for the remote (OK, Back, Play) until something else is pressed. The
+  remote has nothing for a favourite, the Apps button or a search, so those hints
+  name the phone's keys.
+
+A TV that answers nothing costs nothing: the log says so (`TV remote: no TV answers
+on ...`), and the menu does not wait.
+
+Tried on wizardbox with a Samsung TV (CEC 1.4, its "Anynet+" on), on the evening of
+2026-11-24:
+
+| On the remote | The menu gets | Seen |
+|---|---|---|
+| Arrows | the arrow keys | every time; they moved the menu |
+| OK | Enter | every time; it started a game |
+| Back | Back | twice in the first trial, then never (below) |
+| Play, Pause | Play/Pause | every time, in a game; on the menu not yet tried |
+| Fast-forward | nothing the menu reads | every time |
+| Home, the coloured buttons | nothing | never: the TV keeps them |
+
+- The TV sends each press as one tap of about 80 ms, however long the button is held,
+  and no repeats. A hold means nothing from it, so the way out of a game is Play
+  pressed three times within two seconds (`TAPS_TO_LEAVE` in `session.py`); held for
+  two seconds works too, on a TV that repeats. Not yet tried by a person.
+- Back came twice in the first trial, with the menu on the TV, as CEC's Back (0x0d).
+  In the next two trials it never came: the TV sent the arrows, OK, Play and Pause,
+  and nothing at all for Back, once with a game on the TV. Why is not known. One
+  guess is that a Samsung sends its Return only to its own makes, as a vendor message
+  of its own (`libcec` reads one): told the console was a Samsung (`cec-ctl
+  --vendor-id 0x0000f0`), the TV sent nothing new in 90 seconds with nothing pressed.
+  Back has not been pressed since.
+- The TV switched to the console when asked from an app (Netflix), and not while its
+  own home screen was open: the console was listed there under "Now playing". The
+  console can put the TV on standby (`cec-ctl --to 0 --standby`) and wake it (Image
+  View On): both worked, by hand. The phones' TV menu sends both (next section).
+- Not yet seen: the TV switching to the console at start, after power-on, with nothing
+  else done; the hints in the remote's words; a TV of another make (TASK-31).
+
+### The TV menu on phones
+
+Every phone page the console serves has a TV key: the menu's remote (top right), the
+console's gamepad (top right; on the touchpad, above Keyboard; on a custom gamepad,
+beside Keyboard and Home), and Get Games (in its band). It opens a menu over the page,
+laid out the way the phone is held:
+
+- **Vol −, Mute, Vol +**: the console's own volume, in steps of 5 from 0 to 100, kept
+  in `~/.config/console/volume.json` and set again before the menu and each game.
+  Each sound card's default output on Raspberry Pi OS goes through a software volume,
+  "PCM", from −51 dB to 0 dB (`/usr/share/alsa/cards/vc4-hdmi.conf`), and the menu
+  and every game play through it: level 50 is −25.5 dB, and Mute is −51 dB. It cannot
+  go louder than the TV is set. With a soundbar or receiver on the TV (CEC's address 5
+  answering), the keys are its own volume keys instead, over CEC. A TV takes volume
+  keys only from one of those: wizardbox's Samsung acknowledged them from the console
+  and did nothing (2026-11-27). Held, Vol − and Vol + go on. Until a phone has changed
+  it, the console leaves the cards as they are.
+- **Show the console**: Image View On, then Active Source: the TV wakes if it must,
+  and switches to the console's input.
+- **TV on**: Image View On alone. **TV off**: Standby, to the TV alone.
+- Two settings, kept in `~/.config/console/tv.json`: **TV off at shut-down** (on
+  unless turned off): Shut down in the menu puts the TV in standby too (`session.py`'s
+  `power`); a restart leaves it. **A phone wakes the TV** (off unless turned on): a phone
+  opening the menu's remote, the first after none for two minutes, wakes the TV and
+  shows the console (`remote.gd`). It is off by default because it takes the TV from
+  whatever is on it.
+
+As it opens it asks the TV whether it is on, and says the console's volume and the
+settings; each press is answered in words on the phone ("The console's volume is 70%.",
+"The TV is turning off.", or why not). `pi/tv_remote.py ACTION [ARG]` does each one
+(`command()`, which prints `{"ok", "say", ...}`): the menu's remote runs it as a
+program on a thread (`remote.gd`), the gamepad's server calls it on a thread of its own
+(`pad_host.py`), and Get Games runs `~/console/tv_remote.py` (`POST /api/tv`). One
+press is done at a time, with up to three waiting. Any phone may.
+
+A TV in standby lets go of the console's HDMI port: the port reads as disconnected, and
+the console has no CEC address. TV on and Show the console then wake it from the
+unregistered address (15), which the kernel allows for Image View On alone, on every
+HDMI port, as the TV's is not known; Show the console waits up to 12 s for the port to
+come back before claiming the TV's input. The TV comes back at its own size, 4K on
+most, which runs games out of graphics memory. So `session.py` watches the HDMI ports
+(`watch_screens`) and puts a TV that comes back, turned on by any remote or plugged in
+again, at the console's size, and the console's volume back, 1, 3 and 6 s after.
+
+**The menu rests while the TV shows something else.** `pi/cec_watch.py`, on a thread of
+`session.py`, listens on each CEC adapter as a follower (which needs no root, where
+`cec-ctl`'s monitor does) and keeps `$XDG_RUNTIME_DIR/console-tv-away` there while the
+TV is not showing the console: off (it let go of the port, or said Standby), or on
+another input (another device's Active Source, or the TV routing to another address).
+Show and TV off from a phone set it too. While it is there the menu rests as it does
+after five idle minutes, with the dim logo and never a screen saver, ticking ten times
+a second (`_watch_tv` in `launcher.gd`), and it wakes when the TV shows the console
+again. Any press wakes it as at any rest, so a wrong word costs nothing. Running games
+are left alone. A follower also takes on what the kernel did for the console while there
+was none: a message sent to it that nothing handles gets Feature Abort, and asked for its
+path (Set Stream Path) it says it is the active source. Every message it hears is in
+the console's log (`CEC cec0: 0 to f: ...`), which is how to learn what a TV sends.
+
+Checked on the Mac: `python3 pi/dev/test_tv.py` (30 tests: the TV against a stand-in
+for `cec-ctl` written from what wizardbox's Samsung answered, the console's volume and
+the settings, shut-down, the port watcher, and the listener's decisions),
+`dev/test_pad_host.py`'s, Get Games' `dev/test_store.py`, and each page's TV menu
+walked in WebKit and Chrome, held sideways and upright, against stand-ins (`pad_host.py
+--fake` has a TV that takes everything). On wizardbox: Show, TV off and TV on worked from
+a phone (2026-11-27, the owner); the listener heard the TV's broadcasts as `pi`, with no
+root. Not yet seen on the TV: the console's own volume, the settings, the menu resting
+when the TV shows another input (what a Samsung says then is to be learned from the
+log), and the size put back after the TV comes back.
+
+### A power button
+
+A momentary push button on header pins 5 (GPIO3) and 6 (ground) can be the console's
+power button. The printed cases have a hole for one, and their READMEs have the wiring.
+There are two ways to set it up, each one line in `/boot/firmware/config.txt` and a
+restart:
+
+- **Off and on, on a Pi 4:** `dtoverlay=gpio-shutdown`. A press shuts the Pi down
+  cleanly (systemd-logind takes it as the power key), and the next press starts it: a
+  Pi 4 that has shut down starts when GPIO3 goes to ground. **Not on a Pi 5:** on
+  wizardbox's Pi 5 a press shut it down, and the next did nothing (2026-11-29). A Pi 5's
+  own power button, or one soldered to its J2 pads, does both.
+- **Standby, on either:** `dtoverlay=gpio-key,gpio=3,keycode=148,label=console-standby`.
+  The Pi stays on, and `console-standby.service` (`pi/standby.py`) makes the button a
+  standby switch:
+  - **A press** puts the TV in standby (unless a phone's TV menu turned off TV off at
+    shut-down), closes the menu and any game, turns the picture off, and blinks the
+    Pi's green light slowly. `/run/console-standby` is there meanwhile.
+  - **A press in standby** turns the picture on, wakes the TV and switches it to the
+    console (Show the console), and opens the menu, with its opening run.
+  - **Held for 3 s** it shuts the console down, the TV with it, as Shut down in the
+    menu does. A Pi 5 then starts only from its own button, or from the power plug.
+
+  The overlay makes the button key 148 (`KEY_PROG1`), which nothing else on the console
+  uses, and `standby.py` takes it for itself, so the menu and games never see it.
+  `setup-pi.sh` installs the service on every console. Without that line it finds no
+  button and does nothing. It runs as root, from root's own copy
+  (`/usr/local/sbin/console-standby`), and runs `tv_remote.py` as the console's user.
+  A press within 2 s of the last change is ignored. In standby a Pi 5 still draws a few
+  watts, where one shut down draws almost none.
+
+GPIO3 is also I2C's clock line, so neither way can share the header with an I2C device
+on pins 3 and 5, which is why `setup-pi.sh` leaves the line to the owner.
+
+Checked on the Mac and the Pi: `python3 pi/dev/test_standby.py` (14 tests: presses,
+holds and the quiet time, finding the button among the input devices, what standby,
+waking and a hold do, and the light put back by a restarted service). On wizardbox (a
+Pi 5, its Samsung TV on HDMI 1), 2026-11-29: the overlay made the button an input
+device of its own (`button@3`) that systemd-logind does not watch, and the service took
+it. A standby and a wake run from the service's own code (not yet from the button): the
+TV went into standby, the menu closed, the HDMI output went off (`dpms` Off) and the
+light blinked; then the TV came back showing the console, the menu opened and put the
+TV back at 1080p, and the light was as before. Not yet seen: a hold, a game running
+as standby comes, and what the TV does with no CEC.
 
 ### The games list
 
@@ -474,8 +768,8 @@ one line of its description, and its line of how it is played.
   thread, as the covers are: it takes 17 ms on a Mac, and was not timed on the Pi.
   Seen on wizardbox's own display (2026-11-24): a capture of the screen read back as
   the console's address and a secret, and a stand-in phone through a tunnel showed as
-  "1 connected". No real phone has scanned it yet, so how far from the TV it reads is
-  not known.
+  "1 connected". An iPhone scanned it on 2026-11-24 and opened the remote; from how far
+  away was not noted.
 
 What a player set is kept in `~/.config/console/shelf.json` (`pi/launcher/library.gd`):
 the favourites, and each game's cartridge, by the game's id. A factory reset takes it
@@ -524,8 +818,10 @@ for tests. With the dim logo the menu's loop ticks ten times a second while it r
 
 The system menu is a list: Back to games, Controllers (the guide again), Bluetooth
 controllers, Wi-Fi, Screen, Theme,
-Sound, Camera (only while a camera is plugged in), About, Update ([Updates](#updates)), Factory reset, Licences, Trust this phone,
-Restart and Shut down. Past nine rows it scrolls, with a tab on its frame saying how
+Sound, Camera (only while a camera is plugged in), Make a game, About, Update ([Updates](#updates)), Factory reset, Licences, Trust this phone,
+Restart and Shut down (run from a phone on 2026-11-24: the TV lost the picture, the
+Pi stopped answering `ping`, and with the power pulled and put back the menu came up
+as usual). Past nine rows it scrolls, with a tab on its frame saying how
 many rows are past each edge ("▼ 6 more"). A bare arrow there was missed: with a
 keyboard plugged in, Factory reset and Restart start below the fold, and were taken
 for not there. The phone's remote names the row it is on, with its setting
@@ -667,8 +963,9 @@ OK, a fall on Back, made by `art/make_sounds.py`). `session.py` sends the menu's
 every game's sound there by `ALSA_CARD`, which ALSA's default device follows. A change
 starts the menu again on its new card, back on the screen, with a test sound. The
 choice is kept in `~/.config/console/sound.json`. With the menu's sounds off, the menu
-runs with no sound driver (`--audio-driver Dummy`), as it always did. No one has
-listened to any of it yet.
+runs with no sound driver (`--audio-driver Dummy`), as it always did. Heard on the TV
+through HDMI 1 on 2026-11-24, with Auto chosen; HDMI 2 and the jack not listened to
+([Known limits](#known-limits)).
 
 **Camera** chooses the camera the games that follow hands use (Motion Tracking Test,
 Punch Quarry), and shows only while one is plugged in. It lists Automatic first (what
@@ -680,8 +977,9 @@ another. OK chooses it. The choice is kept in `~/.config/console/camera.json` by
 camera's name under `/dev/v4l/by-id` (else `by-path`), which stays the same when it is
 unplugged and plugged back in, as `/dev/videoN` does not. `session.py` hands it to a
 game in `CONSOLE_CAMERA` ("auto", "ribbon" or that name), and the tracker opens it
-(`motion-tracking/pi/tracker/camera_choice.py`). A chosen camera not plugged in stays
-in the list, marked so; a game then takes the first one found and says so in its log.
+(`camera_choice.py` in the motion library, a repo of its own). A chosen camera not
+plugged in stays in the list, marked so; a game then takes the first one found and says
+so in its log.
 
 `pi/camera.py` lists the cameras and streams the picture (320 by 240 YUYV through
 `v4l2-ctl`, or `rpicam-vid` for the ribbon camera, the brightness only). It stops
@@ -704,6 +1002,25 @@ weak now or was since power-on (the firmware's under-voltage flags, `vcgencmd
 get_throttled`) shows as a warning there, and as a notice across the top of the games
 list: the menu asks `about.py` once as it opens. wizardbox was once under-powered from
 a monitor's USB port, and nothing on the TV said so.
+
+**Make a game** is for a player who wants to make their own game for the console. It
+shows a QR code of `https://opengameconsole.org/make-a-game` (`MAKE_ADDRESS` in
+`launcher.gd`), three steps (scan the code or type the address, give an AI coding
+agent the skill on that page with the game you want, put what it makes on a USB stick)
+and the address in words, for a computer with no camera. Phones on the remote get the
+page as a button under the heading, which opens it in a tab of its own and leaves the
+remote open: `remote.gd`'s `show()` takes a link (`url`) beside its words, and the page
+shows any `https` one it is sent. The page is the website's, and the skill it gives
+agents is written in this repo, [`skills/open-game-console/SKILL.md`](../skills/open-game-console/SKILL.md):
+how a game is made for the console, packed, installed (from a USB stick, or over SSH)
+and checked on the TV, from the rules in [CLAUDE.md](../CLAUDE.md). OK or Back closes
+the screen, and `--make` opens the menu on it, for pictures. Seen on wizardbox's own
+display on 2026-11-27: a capture of the screen read back as the address (OpenCV's
+reader), with the driver's buffers at 225. The phone's button was seen in WebKit and
+Chrome on a Mac, sideways and upright, but not yet tapped on a real phone. A game made
+by following the skill (a square for each controller) was installed with `usb.py` from
+a stand-in stick and started from the menu: 60 frames a second, 103 buffers, a virtual
+Xbox 360 pad taken as player 2 after it had started, and Home back to the menu.
 
 A new row is a line in `MENU_ROWS` in `pi/launcher/launcher.gd` and its action in
 `_choose_row()`. `CONSOLE_MENU_TEST_ROWS=8` adds eight rows that do nothing, to see
@@ -762,8 +1079,8 @@ the margin, and in the printed case's colours whatever the theme.
 Town is the exception: a painting covers the screen
 (`gen-images/villages/willowbend.png`), in its own colours, with nothing kept from the
 margin but the painting's edges. It is not one to leave on a TV that keeps ghosts:
-only the light through the day and the view drifting up and down over the painting
-change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
+only its water, the mill's wheel, the light through the day and the view drifting up
+and down over the painting change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
 ([Change how it looks](#change-how-it-looks)). Its people are cut from four painted
 sprite sheets of villagers walking (`gen-images/villages/willowbend-sprites/`): an old
 angler, a woman with a basket, a girl from the well and a lad from the bridge, each
@@ -774,8 +1091,19 @@ sweeping, sitting) is a standing frame with its arms or legs taken off and new o
 drawn in that person's colours. The dog is the fifth sheet. Each finds its way over a
 grid of the ground they may stand on, and
 the parts of the painting that stand in front of them (the well, the bakery, two trees,
-the bridge, the grocer's counter) are cut out of it and drawn again over anyone behind
-them. On wizardbox's TV, started from the menu as a game with `pi/dev/saver_bench.gd`,
+the bridge's wall, the stalls) are cut out of it and drawn again over anyone behind
+them. Each is cut to its own shape, so a roof hides someone by its own edge, someone
+behind the well shows between its posts, and the grocer stands inside her stall, under
+its awning and behind her baskets.
+
+The river and the mill's wheel move. The water is the painting's own, with its ripples
+carried down the river, eight frames that go round in about a second; lily pads,
+petals, rocks and the dock stay as painted. The wheel turns once in twelve seconds, 24
+frames: its rim and spokes are drawn again for each, in the wood's painted colours,
+and the boards on its near side are one painted board, moved. Both are drawn over the
+painting and under everyone ([Change how it looks](#change-how-it-looks)).
+
+On wizardbox's TV, started from the menu as a game with `pi/dev/saver_bench.gd`,
 it drew 36 frames a second when asked for 60 (uneven against the TV's 60), with Godot
 taking 42% of a core, so it asks for 30, and holds them (300 or 301 in ten seconds)
 with its main thread at about a third of a core. That was with the first, flatter
@@ -784,7 +1112,13 @@ instead of 937 (about 7 MB of graphics memory, not 4), and cost the same: measur
 again the same way, it held 30 (300 or 301 in ten seconds), its script took 6 to 8 ms
 of each frame (1 ms on the Mac), its main thread 30% of a core, the driver 112 buffers
 (137 MB), and the bench 223 MB. The menu itself, resting on Town, took a quarter of a
-core and held 213 buffers (149 MB) with its own. No person has watched it for hours.
+core and held 213 buffers (149 MB) with its own. The water and the wheel are about a
+seventh of the screen drawn a second time: measured the same way, before and after,
+Town still held 30 (300 to 302 in ten seconds), its main thread went from 26% of a
+core to 31%, the driver from 107 buffers (131 MB) to 116 (150 MB), and the time to
+load its pictures from 0.3 s to 0.7 s. Asked for 60, it drew 34 to 36 frames a second
+where it had drawn 37 to 41. The menu resting on it then took a fifth of a core, and
+held 231 buffers (183 MB) with its own. No person has watched it for hours.
 
 Dogfight's cockpit is the one thing a saver keeps in place: it is dark, covers about a
 fifth of the screen, and sways a little with each turn, and its lamps and screens never
@@ -806,20 +1140,74 @@ least while it waits is left on.
 
 ## Updates
 
-A console updates its own software from a signed release, through **Update** in the
-system menu.
+A console updates its own software from a signed release. It looks for one each time
+it starts and asks before it fetches, and **Update** in the system menu looks whenever
+it is opened.
 
-**Making a release**, on the Mac: raise `pi/VERSION`, then run `./release.sh`. It packs
-`pi/` and the store (`store/pi/` with `store/index/`) into `~/console-releases/VERSION/`:
-`console-VERSION.tar.gz`, `manifest.json` (the version, the archive's size and SHA-256,
-the room it takes unpacked) and `manifest.json.sig`. Publish the three as one GitHub
-release of the console's repo: `gh release create vVERSION
-~/console-releases/VERSION/*`. `pi/update-url` names
+**Making a release**: raise `pi/VERSION` on main, then run the Release action on GitHub
+(Actions, Release, Run workflow, or `gh workflow run release.yml`). The action
+([.github/workflows/release.yml](../.github/workflows/release.yml)) runs the two tests
+named below, runs `./release.sh`, and publishes what that makes as the GitHub release
+`vVERSION` of the commit it was made from. `release.sh` packs `pi/` and the store
+(`store/pi/` with `store/index/`) into three files: `console-VERSION.tar.gz`,
+`manifest.json` (the version, the archive's size and SHA-256, the room it takes
+unpacked) and `manifest.json.sig`. `pi/update-url` names
 `https://github.com/normand1/open-game-console/releases/latest/download`, where GitHub
-serves each file of the newest release by name (TASK-15). Until the repo has a release
-that address answers 404, and Update says it could not look. It signs with
-`~/.config/open-game-console/release_ed25519`, which must stay out of this repo;
-`pi/release-signers` holds its public half.
+serves each file of the newest release by name (TASK-15), and the action ends by
+fetching the manifest from that address, to see that consoles are served the release
+it made. Until the repo has a release that address answers 404: a console that looks
+shows nothing as it starts, and its Update screen says it could not look.
+
+A version is released once. The action stops before it makes anything when
+`pi/VERSION` is released already, or is not above the newest release
+(`.github/release-version.sh`): a console takes only a version above its own.
+
+On the Mac, without the action: `./release.sh` makes the same three files in
+`~/console-releases/VERSION/`, and `gh release create vVERSION
+~/console-releases/VERSION/*` publishes them.
+
+**Who signs.** A console trusts the signature, not the host that serves it.
+`pi/release-signers` names two keys, and neither's private half is in this repo:
+
+- The Mac's, `~/.config/open-game-console/release_ed25519`. `release.sh` signs with it
+  there, and `store/publish-index.sh` signs the index of games.
+- The Release action's, the secret `RELEASE_SIGNING_KEY`, for releases only: an index
+  signed with it is refused. Whoever can run the action with that secret can publish a
+  release that consoles take. So the secret belongs to an environment, `release`, that
+  only main may use: a workflow on another branch cannot read it. The key was made on
+  the Mac (`~/.config/open-game-console/ci_release_ed25519`), and is set once from
+  there:
+
+  ```sh
+  R=normand1/open-game-console
+  echo '{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}' |
+      gh api -X PUT "repos/$R/environments/release" --input -
+  gh api -X POST "repos/$R/environments/release/deployment-branch-policies" -f name=main
+  gh secret set RELEASE_SIGNING_KEY --repo "$R" --env release <~/.config/open-game-console/ci_release_ed25519
+  ```
+
+A release carries `release-signers`, and a console has the new list once it has taken
+that release (`~/console/release-signers`, and root's copy in `/etc/console`). To take
+the action's key away, delete its line and its secret, and make the next release on
+the Mac. A console set up before a key was added does not know it: wizardbox has the
+Mac's key alone until it is next deployed to (`deploy.sh`), and refuses what the
+action signs until then, as does an image built before 29 Nov 2026.
+
+**As it starts.** `session.py` passes `--look-for-update` to the menus of a start until
+one of them has looked: the menu leaves `console-update-looked` in the session's
+runtime folder, and a factory reset starts it over. The menu waits for a home network
+(the console's own Wi-Fi reaches nothing), then runs `update.py check` with nothing on
+the screen. While the host's name cannot be looked up, as on a network still coming
+up, it looks again every ten seconds, six times in all. A newer version is asked about
+once the opening run, the guide or any other screen is out of the way: "Update to
+version 0.4.0?", with OK to fetch it as the Update screen does and Back for "Not now",
+which leaves it until the next start. So a new or erased console asks after the guide
+has put it on a network. The question takes no press in its first 0.7 s, so a press
+meant for the games list starts nothing, and a phone that is not trusted types the
+TV's code before its OK fetches. For anything else (up to date, no release, a host
+that fails) the menu shows nothing and `console.log` has a line: "looked for an update:
+could not look (network)". It does not ask about a version this console took back
+(`~/console.bad` holds it), which the Update screen still offers.
 
 **What the console does.** The Update screen runs `pi/update.py` (`check`, `fetch`,
 `apply`), one at a time in a process of its own. It shows the version it has, a newer
@@ -853,8 +1241,31 @@ whose launcher did not parse, taken back to 0.4.0 78 s after OK; 0.5.1, whose
 `session.py` did not parse, taken back in 19 s. The root helper refused a release with
 one byte of its archive changed, and one whose manifest had been changed to match a
 changed archive. On a computer, `CONSOLE_UPDATE_FAKE=/some/file.json` gives the screen
-made-up answers (`{"check": ..., "fetch": ..., "apply": ...}`), and `--update` opens it.
-Tests: `sh pi/dev/test_release.sh` and `python3 pi/dev/test_update.py`.
+made-up answers (`{"check": ..., "fetch": ..., "apply": ...}`), `--update` opens it, and
+`--look-for-update` looks as a console does when it starts.
+
+The look as it starts, and the Release action, were added on 29 Nov 2026:
+
+- Seen on the Mac with made-up answers: the question after the opening run and after
+  the guide, Back, OK through to the menu leaving with the update, a press in its
+  first moment ignored, and nothing shown for a console that is up to date, a host
+  that fails and a version taken back. A scripted phone that was not trusted was asked
+  for the TV's code, told its first try was wrong, and fetched on the right one.
+- On wizardbox (a Pi 5 by then) off-screen only, from a copy beside the console, which
+  was in standby: a real look ended in "could not look (network)", GitHub answering
+  404 for a repo with no release; a made-up newer version was asked about; and with a
+  host whose name cannot be looked up the menu gave up after six looks, 53 s in.
+- The action's steps ran in an Ubuntu 24.04 container on the Mac, with the action's
+  key and a stand-in for `gh`: both tests, `release.sh`, and its release checked
+  against `pi/release-signers`. `release.sh` and its test ran only on the Mac before.
+- Not seen: the question on a TV, a real phone answering it, a look as a console boots
+  (whether the network is up by then, and what a look costs the opening run), and the
+  action itself on GitHub, where the repo is not yet.
+
+Tests: `sh pi/dev/test_release.sh`, `python3 pi/dev/test_update.py`,
+`python3 pi/dev/test_update_look.py` (when `session.py` tells a menu to look), and
+`godot --headless --path pi/launcher -s "$PWD/pi/dev/test_update_screen.gd"` (the
+question's words and presses, 18 checks).
 
 ### The system's own updates
 
@@ -900,7 +1311,7 @@ and the card (not measured). A game started while an upgrade runs is not stopped
 - **Opening run.** The order of the worlds, where each one's far point is and what
   the player does there are in `SCENES` at the top of `pi/launcher/opening.gd`; the
   timings and how strong the depth is are under it. The pictures come from the
-  paintings in three steps:
+  paintings in four steps:
   - `python3 art/opening/cut.py` cuts the hand and gun out of each painting with
     Meta's SAM (needs torch and transformers, and downloads a 1.2 GB model the first
     time). It writes masks to `art/opening/masks/`. The points it is given are
@@ -908,20 +1319,56 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   - `python3 art/opening/depth.py` guesses how far away everything in each painting
     is, with Depth Anything V2 (torch and transformers again, a 1.3 GB model). It
     writes maps to `art/opening/depth/`.
-  - `python3 art/opening/make.py` (numpy and Pillow) shrinks the paintings to
-    960 x 540, paints the hand and gun out, cuts each painting into layers by
-    distance with what nearer layers hide painted in behind them, and writes the
-    layers, hands and the one gun to `pi/launcher/opening/` (36 MB).
+  - `python3 art/opening/paint.py` cuts each painting into four layers by distance
+    and paints anew what each layer hides behind the nearer ones and the hand and
+    gun, and the world 48 pixels past the frame (torch, diffusers, transformers and
+    scipy, and about 7 GB of models the first time). It paints in two steps.
+    `art/opening/fill.py` first fills each hole from the painting's own pixels
+    (PatchMatch, as in Content-Aware Fill), so nothing of the outline of what was
+    in front is left; Stable Diffusion XL's inpainting model then paints over that,
+    kept to its colours and layout, so the copied stone becomes the castle's walls
+    carrying on. On its own the model drew new spikes where the portcullis had been,
+    and pink flowers. Depth Anything says how far away what was painted is, so a
+    wall carried on behind an arch goes with the wall. What the model is told each
+    world looks like is `WORLDS` there. It writes these plates to
+    `art/opening/plates/` (7 MB), with the cuts they were painted for. On an M2 Mac
+    a plate takes about three minutes, the 32 of them under two hours;
+    `paint.py manor:0,1` paints two of one world's again.
+  - `python3 art/opening/make.py` (numpy, scipy and Pillow) makes each layer from the
+    painting's own pixels where they show and the plate's where they are hidden,
+    made pixel art again in the painting's own colours, with hard edges, and writes
+    the layers, hands and the one gun to `pi/launcher/opening/` (19 MB, in a
+    minute).
 
-  The masks and depth maps are kept, so only `make.py` needs running unless a
-  painting is new or changed.
+  Where the cuts fall is `art/opening/layers.py`: at the distances where the depth
+  jumps from one thing to the next (the edge of an arch, a log, a door), not across a
+  floor or a wall that runs away from the camera, which would tear in two as its
+  halves moved apart, with each edge then moved onto the painting's own edge. Each
+  layer takes two pixels more than its own things, so their outlines go with them
+  rather than staying behind on the layer behind as a ghost.
+
+  The masks, depth maps and plates are kept, so only `make.py` needs running unless
+  a painting is new or changed, or the cuts are: then `paint.py` again for it.
 
   Without `pi/launcher/opening/` the menu plays only the logo intro, and the same
   happens if a picture fails to load.
 - **Town.** `python3 art/town/make.py` (Pillow) makes the Town saver's pictures, into
   `pi/launcher/town/`: the painting as a WebP, the parts of it that stand in front of
   people, one sheet of every frame of every person, animal, bubble and prop (1,628 of
-  them), and `town.json`, with where each frame is and the map. The people come from
+  them), and `town.json`, with where each frame is and the map. Each front part is cut
+  by a mask, `art/town/masks/<name>.png`, and keeps the painting's colours for three
+  clear pixels past its edge: clear pixels left black darkened the edge into a line
+  round the bakery. `python3 art/town/cut.py` makes the masks with Meta's SAM (torch,
+  transformers and scipy, as the opening's `cut.py`), from boxes and points clicked on
+  each thing, in pieces: `--check=DIR` writes each cut to look over. Run it only when
+  the painting or a cut changes, and then `make.py`. `town_map.py` has each part's
+  foot (whoever's feet are above that row is behind it) and the ground it takes up.
+  `python3 art/town/moving.py` (numpy, scipy and Pillow) makes what moves, into the
+  same folder: `water.webp` and `wheel.webp`, each a sheet of frames, and
+  `moving.json`, with where they go. What is water is told by its colour inside an
+  outline drawn round the river, and which way it flows by lines drawn down it; the
+  wheel's middle, reach, spokes and boards are numbers at the top of its half. Its
+  comment has how each is made. Without those three files the painting is still. The people come from
   the sprite sheets in `gen-images/villages/willowbend-sprites/`, by `art/town/folk.py`:
   `art/town/labels/` holds each sheet again with every pixel marked by what it is
   (hair, face, hat, top, sleeve, hand, boot; the colours are in `folk.py`'s `LETTERS`),
@@ -956,10 +1403,16 @@ pi/start-console.sh     starts cage (one full-screen app, no desktop) with the s
 pi/session.py           menu -> game -> menu loop, and the way back out of a game: the
                         game's whole process group asked to stop, and made to after 3 s
                         (a game deaf to TERM, as Ren'Py under Box64, kept the screen);
-                        dev/test_session_stop.py tests it
+                        dev/test_session_stop.py tests it. A game that ends may name
+                        the next to start, with no menu between (dev/test_play_next.py)
 pi/pad_host.py          the gamepad for phones, served while a game with no page of its own runs
 pi/pad/index.html       that gamepad's page
 pi/vpad.py              virtual controllers and keyboards, through /dev/uinput
+pi/pad_layout.py        asks SDL for the layout of a pad that comes through as a joystick
+pi/tv_remote.py         the TV's own remote over HDMI-CEC, switching the TV to the console, and
+                        the phones' TV menu (the console's volume, show the console, on, off,
+                        two settings; dev/test_tv.py)
+pi/cec_watch.py         listens to the TV over CEC: whether it shows the console, for the menu
 pi/VERSION              the console software's version
 pi/preload.sh           loads the menu's programs during the boot logo
 pi/launcher/            the menu itself, a Godot project run straight from this folder
@@ -990,11 +1443,16 @@ pi/bluetooth.py         wireless controllers; launcher/bluetooth.gd is its scree
 pi/camera.py            the cameras and a camera's picture; launcher/camera.gd is its screen,
                         dev/test_camera.py tests it
 release.sh, pi/update.py, pi/update-root.sh, pi/update-check.sh   updates (see Updates)
-pi/launcher/update.gd   the Update screen's state and words
+../.github/workflows/release.yml, ../.github/release-version.sh   the Release action,
+                        which runs release.sh on GitHub and publishes what it makes
+pi/release-signers      the keys a release may be signed with: the Mac's and the action's
+pi/launcher/update.gd   the Update screen's state and words, and the question asked
+                        as the console starts
 pi/timezone.sh          sets the time zone, as root (setup-pi.sh installs it)
 pi/launcher/pad_server.gd, qr_code.gd   the page's server and the code, from Wizard Siege
-art/opening/            cuts the paintings into those pictures (cut.py, depth.py, make.py)
-art/town/               makes the Town saver's people, props, map and pictures (make.py)
+art/opening/            cuts the paintings into those pictures (cut.py, depth.py, paint.py and fill.py, make.py; layers.py)
+art/town/               makes the Town saver's people, props, map and pictures (make.py), the
+                        masks its front parts are cut by (cut.py), and its water and wheel (moving.py)
 art/make_sounds.py      makes the intro's sounds, into pi/launcher/sounds/
 pi/launcher/intro_sound.gd  plays them in time with the intro
 pi/dev/press.py         press keys or gamepad buttons on the Pi over SSH (--unknown-pad: one no layout knows)
@@ -1053,7 +1511,10 @@ and the townsperson who did least). It ends with 1 if one has stuck.
 `CONSOLE_SAVER_TRACE=1` has the menu print the frames a saver drew, every ten seconds.
 `CONSOLE_TOWN=fair@520` starts Town on that day's event (`market`, `merchant`, `fair`,
 `kites` or `none`) that many seconds into its 660-second day: 520 is the fair's
-fireworks, 440 dusk. `pi/dev/saver_bench.gd` draws one saver as the resting menu does
+fireworks, 440 dusk. `pi/dev/town_shot.gd` stands people at points of the painting
+and saves pictures, to see that a front part hides them as it should, and the water
+and the wheel from one frame to the next (its comment has the command).
+`pi/dev/saver_bench.gd` draws one saver as the resting menu does
 and prints the frames drawn and its script's time every ten seconds; it opens no port
 and writes no file, so it can run beside the menu (its comment has the command for a
 screen in memory on the Pi, whose numbers are only comparable with each other).
@@ -1108,9 +1569,12 @@ up. `cage` has no option to start in 1080p.
 - The guide and the remote have been checked on the Pi's own display with Chrome on
   a Mac as the phone (through the tunnel above), a virtual Xbox 360 controller and a
   virtual keyboard (`pi/dev/press.py`), and the page in WebKit and Chrome against a
-  Mac. Nobody has yet scanned the code with a real phone or plugged in a real
-  controller. Through the guide's first pages the graphics driver held 141 to 178
-  buffers.
+  Mac. Through the guide's first pages the graphics driver held 141 to 178 buffers.
+  On 2026-11-24 the owner's iPhone scanned the games list's code, opened the remote
+  and worked the menu with it (arrows, OK, Back, Menu); Wizard Siege's Phone Duel took
+  the phone over with nothing to scan, and after its Exit the phone was back on the
+  remote by itself. The guide's own code was not the one scanned, and no Android phone
+  has been tried. Real controllers: [Which controllers work](#which-controllers-work).
 - The setup hotspot has been walked on wizardbox's own display with the stand-in Wi-Fi
   and the phone page in WebKit: the join code, then the address code once a "phone"
   was on it, Wi-Fi from the phone (after the TV's code), a wrong password with the
@@ -1144,7 +1608,12 @@ up. `cage` has no option to start in 1080p.
 - A trusted phone's token lives in its browser. A browser that keeps nothing (a
   private tab) gets a new one each time, and is asked again.
 - The gamepad page has been worked by Chrome and WebKit on a Mac, with made-up
-  touches. No finger has touched it on a real phone.
+  touches, and on 2026-11-24 by the owner's iPhone, in Sonic Robo Blast 2 started from
+  the phone's remote: the D-pad and a button held together both worked, nothing
+  scrolled, zoomed, selected or popped up under two thumbs, the pad filled the screen
+  the long way held upright and sideways, and Home held for a second brought the menu
+  back with the phone on the remote. Not yet on Android, and whether the phone dims in
+  a long game was not watched.
 - With the menu's sounds on (the default), the menu's sound thread mixes silence
   between blips: about 6% of a core on wizardbox. That is beside what the games list
   costs now that its row of cartridges moves: 24% of a core while it shows. With
@@ -1213,30 +1682,39 @@ up. `cage` has no option to start in 1080p.
   read this way. Played on wizardbox (2026-11-23): Voidbeat with a wired Xbox Series
   X|S pad, which the game ignored before.
 - The page is plain `http`, so it cannot keep the phone's screen awake.
-- On the Pi the opening run draws 16 to 21 frames a second, not the Mac's 60 (measured
-  2026-11-20 with a probe since removed). Its pictures always loaded in time, and the
-  driver held about 180 buffers. The graphics chip is the limit. Here each full-screen
-  quad drawn with Godot's 2D shader costs about 9 ms at 1080p, a plain rectangle too:
+- On the Pi the opening run draws 24 to 30 frames a second, not the Mac's 60: on
+  wizardbox's TV on 2026-11-25, with four layers a world, each world held 30 frames
+  a second most of the time and averaged 24 to 30 (the jungle and the first moments
+  least), with a probe since removed. Its pictures were late for one frame, and the
+  driver held up to 250 buffers (182 MB). On 2026-11-20, with five layers a world and
+  the menu as it was then, it drew 16 to 21 with about 180 buffers. The graphics chip
+  is the limit. Here each full-screen quad drawn with Godot's 2D shader costs about
+  9 ms at 1080p, a plain rectangle too:
   - the menu's backdrop, drawn behind the run though the run hid it: about 10 ms. It
-    went on 2026-11-24, with the games list's shelf, and the run has not been timed
-    since: hiding it measured about 24 frames a second;
+    went on 2026-11-24, with the games list's shelf;
   - drawing the world view onto the screen: about 10 ms;
-  - each 960 x 540 layer: about 4 ms, with up to ten layers a frame in a dive.
+  - each 960 x 540 layer: about 4 ms, with up to eight layers a frame in a dive.
 
   The
   world view could go further at 640 x 360 (`SHRINK` 3), or blitted straight to the
   screen with `RenderingServer.viewport_attach_to_screen`, which cost nothing measurable.
   None of this is done: the run is fine as it is for now.
 - The sounds have been checked as numbers and in the Mac recording's mix (no clipping),
-  not by ear. On the Pi, Godot finds no PulseAudio and falls back to ALSA. The TV's
-  HDMI output (card 0) was open and running during the intro, but nobody has listened
-  to it yet.
-- What is painted in behind each layer is a guess (a smooth fill with the layer's own
-  grain). It shows as a soft, plain patch where the near layers pull away from the
-  hand, and for a few frames in some dives (most in the bulkhead's).
+  and on 2026-11-24 by ear on wizardbox's TV, through HDMI 1 (`vc4hdmi0`, the port
+  beside the power): the opening, the logo, the menu's sounds and Sonic Robo Blast 2's
+  music all sounded right. HDMI 2 and the headphone jack have not been listened to;
+  the jack was left unheard by the owner's choice. On the Pi, Godot finds no
+  PulseAudio and falls back to ALSA.
+- What is painted in behind each layer is the inpainting model's guess at what is
+  there, and Depth Anything's guess at how far away it is. Where the second is wrong,
+  a piece of painted-in wall moves with a nearer layer, or a farther one. A floor
+  that runs from far to near is in one layer, so it moves at one pace, where in a
+  real room its near end would rush past. Checked by eye in the Mac recording
+  (2026-11-25): the weakest is the temple's floor under the log, painted in bigger,
+  flatter flagstones than the painting's, with a light seam where they meet. The
+  dive still brings the next world in through a dither, as before. Seen on
+  wizardbox's TV the same day, as in the recording.
 
-- "Shut down" has not been run (it would have left the Pi needing a power cycle). It
-  uses the same code path as "Restart", which has.
 - Wizard Siege is listed as "Keyboard and mouse" from reading its code (WASD or arrows
   to move, mouse to draw runes). Nobody has played it that way on the Pi yet.
 - Fonts are Jersey 10 and Jersey 25, under the SIL Open Font License

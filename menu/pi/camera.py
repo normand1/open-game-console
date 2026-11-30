@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The cameras the hand-tracking games may use, for the menu's Camera screen
 (launcher/camera.gd). The choice is kept in ~/.config/console/camera.json, and
-session.py hands it to a game in CONSOLE_CAMERA, which motion-tracking's tracker reads.
+session.py hands it to a game in CONSOLE_CAMERA, which the motion library's tracker reads.
 
     python3 camera.py list --out=FILE          the cameras plugged in, and the one
                                                Automatic takes

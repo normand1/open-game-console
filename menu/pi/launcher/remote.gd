@@ -14,6 +14,12 @@ extends RefCounted
 ## The menu quits before a game starts, so the port is free for the game. The phones
 ## are told a game is starting. Their page then waits for the game's own page to
 ## answer at the same address, and opens it.
+##
+## The page's TV key opens a menu for the TV itself: the volume, the console brought to
+## its screen, the TV turned on and off, and two settings. Each press is run by
+## ../tv_remote.py on a thread (it may wait for a TV to wake), one at a time, and the
+## phone that pressed is sent what came of it. With its setting on, a phone arriving
+## (the first after none for ARRIVED_AFTER seconds) wakes the TV and shows the console.
 
 ## A phone pressed "left", "right", "up", "down", "accept", "back" or "menu", or one of
 ## the games list's own: "fav", "apps" or "search".
@@ -28,6 +34,14 @@ signal answered(text: String, cancelled: bool)
 signal typed(text: String, pad: int)
 
 const PadServer := preload("res://pad_server.gd")
+
+## What the TV menu may ask for (tv_remote.py's ACTIONS), and how many presses may wait.
+const TV_ACTIONS := ["status", "volume-up", "volume-down", "mute", "show", "on", "off", "set"]
+const TV_WAITING_MOST := 3
+## What "set" may set: tv_remote.py's SETTINGS, each "=on" or "=off".
+const TV_SETTINGS := ["off_with_console", "wake_with_phones"]
+## Seconds with no phone after which the next is taken to have just arrived.
+const ARRIVED_AFTER := 120.0
 
 const PORT := 8080
 const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search"]
@@ -57,6 +71,7 @@ var _phones := {}  # pad -> true, once its page has said hello
 var _address := ""
 var _head := ""
 var _line := ""
+var _url := ""  # a page for the phones to open, under the words, or ""
 var _looked := LOOK_EVERY  # so the first poll looks
 var _ask := {}  # what the phones are asked to type, while they are
 var _region := ""  # the country a phone's language setting names, such as "US"
@@ -71,6 +86,10 @@ var _theme := {}  # the console's colours, by the page's names: set_theme()
 ## that typed a code from the TV is. A new one each time a phone pairs, and each start,
 ## so a picture of the TV pairs no one else. Phones are never sent it.
 var pairing := ""
+
+var _tv_jobs: Array = []  # [pad, action, arg] for each TV press, the first being run; pad -1: no phone's
+var _tv_thread: Thread  # running tv_remote.py for the first
+var _alone_since := -ARRIVED_AFTER  # when the last phone went (seconds since start), or long ago
 
 
 func _init() -> void:
@@ -164,12 +183,14 @@ func phones() -> int:
 	return _phones.size()
 
 
-## The words every phone shows above its keys, now and when one joins.
-func show(head: String, line: String) -> void:
-	if head == _head and line == _line:
+## The words every phone shows above its keys, now and when one joins, and a link to
+## open under them (`url`, a page on the internet), or none.
+func show(head: String, line: String, url := "") -> void:
+	if head == _head and line == _line and url == _url:
 		return
 	_head = head
 	_line = line
+	_url = url
 	for pad: int in _phones:
 		_server.send(pad, _words())
 
@@ -297,6 +318,7 @@ func poll(delta: float) -> void:
 			_address = found
 			changed.emit()
 	_server.poll(delta)
+	_poll_tv()
 
 
 ## This machine's address on a home network (Wi-Fi or wired), or "" if it has none.
@@ -347,7 +369,10 @@ static func _private(address: String) -> bool:
 
 
 func _words() -> Dictionary:
-	return {"t": "show", "head": _head, "line": _line}
+	var words := {"t": "show", "head": _head, "line": _line}
+	if not _url.is_empty():
+		words.url = _url
+	return words
 
 
 func _on_message(pad: int, message: Dictionary) -> void:
@@ -373,6 +398,11 @@ func _on_message(pad: int, message: Dictionary) -> void:
 				print("[menu] a phone scanned the TV's code, and is trusted")
 				changed.emit()
 			if not _phones.has(pad):
+				var now := Time.get_ticks_msec() / 1000.0
+				if _phones.is_empty() and now - _alone_since >= ARRIVED_AFTER and _wake_with_phones() \
+						and _tv_jobs.size() <= TV_WAITING_MOST:
+					print("[menu] a phone arrived: waking the TV to show the console")
+					_tv_jobs.append([-1, "show", ""])
 				_phones[pad] = true
 				_server.send(pad, {"t": "welcome", "name": console_name})
 				# A page loaded before the theme last changed takes it now.
@@ -405,11 +435,74 @@ func _on_message(pad: int, message: Dictionary) -> void:
 			if _phones.has(pad) and _ask.get("live", false) and (_ask_pad < 0 or pad == _ask_pad) \
 					and text is String and text.length() <= LONGEST_ANSWER:
 				typed.emit(text, pad)
+		"tv":
+			var what: Variant = message.get("do")
+			var arg: Variant = message.get("arg", "")
+			if what == "set" and not (arg is String and String(arg).get_slice("=", 0) in TV_SETTINGS
+					and String(arg).get_slice("=", 1) in ["on", "off"]):
+				return
+			if _phones.has(pad) and what is String and what in TV_ACTIONS and arg is String \
+					and _tv_jobs.size() <= TV_WAITING_MOST:
+				_tv_jobs.append([pad, what, arg])
 		"ping":
 			_server.send(pad, {"t": "pong"})
+
+
+## The TV press being run, once it has finished: its answer to the phone that pressed,
+## and the next one begun.
+func _poll_tv() -> void:
+	if _tv_thread != null:
+		if _tv_thread.is_alive():
+			return
+		var result: Variant = _tv_thread.wait_to_finish()
+		_tv_thread = null
+		var job: Array = _tv_jobs.pop_front()
+		if _phones.has(job[0]) and result is Dictionary:
+			var answer := {"t": "tv", "do": job[1], "ok": result.get("ok") == true, "say": str(result.get("say", ""))}
+			for more in ["volume", "settings", "power"]:  # status says these too
+				if result.get(more) is Dictionary or result.get(more) is String:
+					answer[more] = result[more]
+			_server.send(job[0], answer)
+		elif job[0] < 0 and result is Dictionary:
+			print("[menu] TV: %s" % result.get("say", ""))
+	if not _tv_jobs.is_empty():
+		_tv_thread = Thread.new()
+		_tv_thread.start(_run_tv.bind(String(_tv_jobs[0][1]), String(_tv_jobs[0][2])))
+
+
+## Runs tv_remote.py for one TV press, on _tv_thread. It prints {"ok", "say", ...}.
+func _run_tv(action: String, arg: String) -> Dictionary:
+	var folder := ProjectSettings.globalize_path("res://").rstrip("/").get_base_dir()
+	var output := []
+	var words := [folder.path_join("tv_remote.py"), action]
+	if not arg.is_empty():
+		words.append(arg)
+	var code := OS.execute("python3", words, output)
+	var lines := (String(output[0]) if not output.is_empty() else "").strip_edges().split("\n")
+	var parsed: Variant = JSON.parse_string(lines[lines.size() - 1])
+	if code == 0 and parsed is Dictionary:
+		return parsed
+	return {"ok": false, "say": "The console could not reach the TV."}
+
+
+## Waits for a TV press being run, so its thread is not left behind as the menu quits.
+func close_tv() -> void:
+	_tv_jobs = _tv_jobs.slice(0, 1)
+	if _tv_thread != null:
+		_tv_thread.wait_to_finish()
+		_tv_thread = null
+
+
+## Whether a phone arriving wakes the TV: tv_remote.py's setting, in tv.json.
+static func _wake_with_phones() -> bool:
+	var path := trusted_file().get_base_dir().path_join("tv.json")
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return data is Dictionary and data.get("wake_with_phones") == true
 
 
 func _on_closed(pad: int) -> void:
 	_tokens.erase(pad)
 	if _phones.erase(pad):
+		if _phones.is_empty():
+			_alone_since = Time.get_ticks_msec() / 1000.0
 		changed.emit()

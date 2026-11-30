@@ -10,10 +10,17 @@ While a game is running, any of these returns to the menu:
     Start + Select held for a second
     Esc held for two seconds
     Home held for a second on a phone's gamepad page
+    Play pressed three times within two seconds on the TV's remote (tv_remote.py),
+    or held for two seconds on a TV that repeats a held button (a Samsung does not)
 
 That page is the console's own (pad_host.py). It is served while a game runs whose
 game.json gives an "input" without "phones" in it: a game with no page of its own for
-phones. Each phone on it is a virtual controller.
+phones. Each phone on it is a virtual controller, or, for a game whose "input" has
+"mouse", a touchpad that moves a virtual mouse.
+
+A game that ends by itself may name the game to start next (PLAY_NEXT): Get Games does,
+for Play on a game it installed. That game then starts with no menu between, read from
+its game.json by the menu's own rules (read_entry), and the menu after it opens on it.
 """
 import fcntl
 import glob
@@ -24,9 +31,14 @@ import signal
 import struct
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
+import cec_watch
+import custom_gamepads
+import pad_layout
+import tv_remote
 import vpad
 from pad_host import PadHost
 
@@ -39,10 +51,20 @@ GAMES_DIR = os.environ.get("GAMES_DIR", str(Path.home() / "games"))
 DEFAULT_MODE = "1920x1080"
 MODES = ("1920x1080", "1280x720")
 NEXT = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-next.json"
+# The game to start next, named by the game that just ended: {"id": its folder in
+# GAMES_DIR}. Get Games writes it for Play (store/pi/backend/main.py). Taken once, and
+# cleared before every game, so it never outlives the game that wrote it.
+PLAY_NEXT = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-play-next.json"
+# What a game.json's "input" may hold, as the menu checks it (launcher.gd's INPUTS).
+INPUTS = ("phones", "pad", "mouse", "keyboard", "hands")
 # The menu leaves this once it has drawn (launcher.gd). After an update, a menu that has
 # not drawn in DREW_WITHIN seconds is taken for broken.
 DREW = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-menu-drew"
 DREW_WITHIN = 30
+# The menu leaves this once it has looked for a newer version of the console's software
+# (launcher.gd's _look_for_update), and asked if there is one. Each start of the console
+# looks once: the menus are told to until one of them has, and a reset starts it over.
+LOOKED = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-update-looked"
 # Where phones find the gamepad page: the port the menu's remote has while the menu shows.
 PAD_PORT = int(os.environ.get("CONSOLE_PAD_PORT", "8080"))
 # The console's own settings and notes, as the menu keeps them (guide.gd).
@@ -63,6 +85,8 @@ UPDATE_ROOT = "/usr/local/sbin/console-update-root"
 # Layouts for controllers no layout knew, set up in the menu's guide (padsetup.gd): one
 # SDL line each, handed to the menu and every game, which Godot and SDL both read.
 PADS = STATE_DIR / "pads.txt"
+# Buttons of the phones' gamepad remapped to keys or mouse buttons, by game (pad_host.py).
+REMAPS = STATE_DIR / "remaps.json"
 # Where sound goes, and whether the menu blips: {"output": "auto" | "hdmi1" | "hdmi2" |
 # "headphones", "blips": true}. Chosen on the menu's Sound screen.
 SOUND = STATE_DIR / "sound.json"
@@ -146,6 +170,11 @@ def with_pads(env: dict) -> dict:
 EV_KEY = 1
 EV_ABS = 3
 KEY_ESC = 1
+KEY_PLAYPAUSE = 164  # the TV remote's Play, Pause and menu buttons (tv_remote.py)
+# Pressed this many times this close together, it leaves a game. A Samsung sends each
+# press of its remote as one short tap, however long the button is held, so a hold
+# never shows.
+TAPS_TO_LEAVE = {KEY_PLAYPAUSE: (3, 2.0)}
 KEY_HOMEPAGE = 172
 BTN_SOUTH = 0x130  # A on an Xbox pad: what every gamepad the kernel knows has
 BTN_SELECT = 0x13A
@@ -219,6 +248,52 @@ def set_display_mode(mode: str) -> None:
             subprocess.run(["wlr-randr", "--output", output, "--mode", MODE], timeout=10)
 
 
+# The HDMI ports, as the kernel sees them: "connected" while a TV is on one and awake.
+CONNECTORS = "/sys/class/drm/card*-HDMI-A-*/status"
+# A TV that comes back is put at the console's size this long after, and again after,
+# in case the compositor had not made its output yet (seconds).
+BACK_AFTER = (1.0, 3.0, 6.0)
+
+
+def connectors() -> dict:
+    """Each HDMI port's state: {"card1-HDMI-A-1": "connected", ...}."""
+    found = {}
+    for path in glob.glob(CONNECTORS):
+        try:
+            found[Path(path).parent.name] = Path(path).read_text().strip()
+        except OSError:
+            pass
+    return found
+
+
+def watch_screens(every: float = 2.0, read=connectors, sleep=time.sleep, put_back=None) -> None:
+    """Puts a TV that comes back at the console's size: one turned on again (from a
+    phone's TV menu or its own remote) or plugged in again. The TV lets go of the port
+    while it is off, and the compositor gives it its own size when it returns: 4K on
+    most, which runs games out of graphics memory. Runs for as long as the session, on
+    a thread of its own. `read`, `sleep` and `put_back` are for tests."""
+    def put_back_both() -> None:
+        set_display_mode(read_screen()["mode"])
+        tv_remote.apply_volume()  # a port come back may have its card's volume reset
+    put_back = put_back or put_back_both
+    was = read()
+    while True:
+        sleep(every)
+        now = read()
+        back = sorted(name for name, state in now.items() if state == "connected" and was.get(name) != "connected")
+        gone = sorted(name for name, state in was.items() if state == "connected" and now.get(name) != "connected")
+        was = now
+        if gone:
+            log(f"screen: {', '.join(gone)} let go (a TV off or unplugged)")
+        if back:
+            log(f"screen: {', '.join(back)} back; putting it at {read_screen()['mode']}")
+            waited = 0.0
+            for at in BACK_AFTER:
+                sleep(at - waited)
+                waited = at
+                put_back()
+
+
 def note_played(game_id: str) -> None:
     """Notes that a game is starting now, for the menu's order (launcher.gd). The file
     is written whole, so a power cut leaves the old one or the new."""
@@ -261,7 +336,10 @@ def run_menu(intro: bool, selected: str, notice: str, keep_screen: bool = False,
         command.append("--keep-screen")
     if sound_screen:
         command.append("--sound")
+    if not LOOKED.exists():
+        command.append("--look-for-update")
     DREW.unlink(missing_ok=True)
+    tv_remote.apply_volume()  # the console's own volume, chosen on a phone's TV menu
     menu = subprocess.Popen(command, env=with_sound(with_pads(dict(os.environ, GAMES_DIR=GAMES_DIR))))
     if UPDATE_PENDING.exists():
         # A menu broken by an update may never quit: it may only draw nothing.
@@ -283,17 +361,23 @@ def input_device(path: str) -> Path:
     return Path("/sys/class/input") / os.path.basename(path) / "device"
 
 
-def is_gamepad(path: str) -> bool:
-    """Whether a /dev/input/event* device is a gamepad: one with an A button. The
-    console's virtual keyboards are not; a phone's virtual pad is, and so is press.py's."""
+def key_bits(path: str) -> int:
+    """The keys and buttons a /dev/input/event* device has, one bit each by code."""
     try:
         words = (input_device(path) / "capabilities/key").read_text().split()
     except OSError:
-        return False
+        return 0
     bits = 0
     for word in words:  # the highest first, a C long each
         bits = (bits << (struct.calcsize("l") * 8)) | int(word, 16)
-    return bool(bits >> BTN_SOUTH & 1)
+    return bits
+
+
+def is_gamepad(path: str) -> bool:
+    """Whether a /dev/input/event* device is a gamepad: one with an A button. The
+    console's virtual keyboards are not; a phone's virtual pad is, and so is press.py's.
+    A joystick-like pad is one only through its layout (pad_layout.py)."""
+    return bool(key_bits(path) >> BTN_SOUTH & 1)
 
 
 class PadKeys:
@@ -315,9 +399,10 @@ class PadKeys:
         self.ranges: dict[str, dict[int, tuple[int, int]]] = {}  # path -> axis -> (low, high)
         self.held: dict[str, dict[tuple[int, int], str]] = {}  # path -> (kind, code) -> button
 
-    def add(self, path: str, fd: int) -> None:
-        """Takes a device just opened, if it is a gamepad."""
-        if not is_gamepad(path):
+    def add(self, path: str, fd: int, laid_out: bool = False) -> None:
+        """Takes a device just opened, if it is a gamepad, or one read through its layout
+        (`laid_out`: HomeButton hands this its buttons as a gamepad's)."""
+        if not laid_out and not is_gamepad(path):
             return
         ranges = {}
         for axis in PAD_AXES:
@@ -410,14 +495,21 @@ class HomeButton:
     Reads the kernel's input devices directly, so it works whatever the game does
     with its own input. The pi user can read them through the `input` group. Given
     `pad_keys`, it hands that every gamepad and what each sends.
+
+    A pad that comes through as a joystick, with no gamepad buttons (a cheap SNES-style
+    USB pad), is read through SDL's layout for it: its Start is Start here.
+    `ask_layouts` stands in for asking SDL (pad_layout.ask_sdl), in tests.
     """
 
-    def __init__(self, pad_keys: PadKeys | None = None) -> None:
+    def __init__(self, pad_keys: PadKeys | None = None, ask_layouts=None) -> None:
         self.devices: dict[str, int] = {}  # path -> file descriptor
         self.held: dict[tuple[str, int], float] = {}  # (path, key code) -> when pressed
+        self.taps: dict[int, list[float]] = {}  # key code -> when it was last pressed
         self.scanned = 0.0
         self.pad_keys = pad_keys
         self.skipped: set[str] = set()  # pad_keys' own keyboard
+        self.layouts: dict[str, dict[int, int]] = {}  # path -> its code -> a gamepad's
+        self._ask_layouts = ask_layouts or (lambda: pad_layout.ask_sdl(with_pads(dict(os.environ))))
 
     def close(self) -> None:
         for path in list(self.devices):
@@ -427,6 +519,7 @@ class HomeButton:
 
     def _forget(self, path: str) -> None:
         os.close(self.devices.pop(path))
+        self.layouts.pop(path, None)
         self.held = {key: when for key, when in self.held.items() if key[0] != path}
         if self.pad_keys is not None:
             self.pad_keys.gone(path)
@@ -435,6 +528,7 @@ class HomeButton:
         """Pick up devices plugged in since last time, drop ones that went away."""
         present = set(glob.glob("/dev/input/event*"))
         self.skipped &= present
+        found = []
         for path in present - self.devices.keys() - self.skipped:
             # The keys pad_keys presses are the game's: Esc among them is not the way out.
             if self.pad_keys is not None and self.pad_keys.owns(path):
@@ -444,10 +538,29 @@ class HomeButton:
                 self.devices[path] = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
             except OSError:
                 continue
+            found.append(path)
+        self._lay_out(found)
+        for path in found:
             if self.pad_keys is not None:
-                self.pad_keys.add(path, self.devices[path])
+                self.pad_keys.add(path, self.devices[path], laid_out=path in self.layouts)
         for path in self.devices.keys() - present:
             self._forget(path)
+
+    def _lay_out(self, paths: list[str]) -> None:
+        """Asks SDL for the layouts of the joystick-like pads among `paths`, once."""
+        bits = {path: key_bits(path) for path in paths}
+        wanted = [path for path in paths if pad_layout.needs_layout(bits[path])]
+        if not wanted:
+            return
+        layouts = self._ask_layouts()
+        for path in wanted:
+            codes = pad_layout.translate(layouts.get(path, ""), bits[path])
+            if codes:
+                self.layouts[path] = codes
+                name = layouts[path].split(",")[1] if layouts[path].count(",") else path
+                log(f"controller {path}: read through SDL's layout for {name}")
+            else:
+                log(f"controller {path}: no layout known, so no Start or Select to leave by")
 
     def pressed(self, wait: float) -> bool:
         """Wait up to `wait` seconds; True once the player has asked for the menu."""
@@ -465,8 +578,11 @@ class HomeButton:
             except OSError:  # unplugged
                 self._forget(paths[fd])
                 continue
+            layout = self.layouts.get(paths[fd], {})
             for at in range(0, len(data) - INPUT_EVENT.size + 1, INPUT_EVENT.size):
                 _, _, kind, code, value = INPUT_EVENT.unpack_from(data, at)
+                if kind == EV_KEY:
+                    code = layout.get(code, code)
                 if self.pad_keys is not None:
                     self.pad_keys.event(paths[fd], kind, code, value)
                 if kind != EV_KEY:
@@ -477,13 +593,72 @@ class HomeButton:
                     if code in (BTN_MODE, KEY_HOMEPAGE):
                         return True
                     self.held[(paths[fd], code)] = time.monotonic()
+                    if code in TAPS_TO_LEAVE and self._tapped(code):
+                        return True
 
         now = time.monotonic()
 
         def held_for(code: int, seconds: float) -> bool:
             return any(c == code and now - when >= seconds for (_, c), when in self.held.items())
 
-        return held_for(KEY_ESC, 2.0) or (held_for(BTN_START, 1.0) and held_for(BTN_SELECT, 1.0))
+        return held_for(KEY_ESC, 2.0) or held_for(KEY_PLAYPAUSE, 2.0) or \
+            (held_for(BTN_START, 1.0) and held_for(BTN_SELECT, 1.0))
+
+    def _tapped(self, code: int) -> bool:
+        """Counts a press of `code`; True once it has been pressed enough times close
+        enough together (TAPS_TO_LEAVE)."""
+        count, seconds = TAPS_TO_LEAVE[code]
+        now = time.monotonic()
+        taps = [when for when in self.taps.get(code, []) if now - when < seconds] + [now]
+        self.taps[code] = taps
+        return len(taps) >= count
+
+
+def read_entry(game_id: str) -> tuple[dict | None, str]:
+    """A game in GAMES_DIR as the menu would hand it over when chosen (launcher.gd's
+    _load_games and its "accept"), read by the same rules; or None and the words for
+    what is wrong with it."""
+    if not game_id or "/" in game_id or game_id.startswith("."):
+        return None, "That game is not in the games folder."
+    folder = Path(GAMES_DIR) / game_id
+    try:
+        data = json.loads((folder / "game.json").read_text(encoding="utf-8"))
+    except OSError:
+        return None, f"{game_id} is not in the games folder any more."
+    except ValueError:
+        return None, f"{folder / 'game.json'} is not valid JSON."
+    if not isinstance(data, dict):
+        return None, f"{folder / 'game.json'} is not valid JSON."
+    command = str(data.get("command", ""))
+    if not command:
+        return None, f"{folder / 'game.json'} has no \"command\", so there is nothing to start."
+    ways = data.get("input")
+    if "input" in data and not (isinstance(ways, list) and all(isinstance(w, str) and w in INPUTS for w in ways)):
+        return None, f"{folder / 'game.json'}: \"input\" must be a list of {', '.join(INPUTS)}."
+    return {"action": "game", "id": game_id, "title": str(data.get("title", game_id)), "dir": str(folder),
+            "command": command, "input": ways if "input" in data else None,
+            "keys": data["keys"] if isinstance(data.get("keys"), dict) else None}, ""
+
+
+def take_play_next() -> tuple[dict | None, str]:
+    """The game the game that just ended named to start next (PLAY_NEXT), as the menu's
+    choice; or None, with words for the menu when it named one that cannot start."""
+    try:
+        text = PLAY_NEXT.read_text()
+    except OSError:
+        return None, ""
+    PLAY_NEXT.unlink(missing_ok=True)
+    try:
+        asked = json.loads(text)
+    except ValueError:
+        asked = None
+    if not isinstance(asked, dict) or not isinstance(asked.get("id"), str):
+        log(f"{PLAY_NEXT.name} names no game: {text.strip()[:200]!r}")
+        return None, ""
+    game, wrong = read_entry(asked["id"])
+    if game is None:
+        log(f"the game named to start next cannot start: {wrong}")
+    return game, wrong
 
 
 def run_game(game: dict, make_pad=None, make_keyboard=None) -> tuple[int, bool]:
@@ -503,19 +678,33 @@ def run_game(game: dict, make_pad=None, make_keyboard=None) -> tuple[int, bool]:
     # A game that reads only a keyboard: phones' and controllers' buttons press these.
     keys = game.get("keys") if isinstance(game.get("keys"), dict) else None
     if isinstance(ways, list) and "phones" not in ways:
-        host = PadHost(game["title"], make_pad=make_pad, port=PAD_PORT, log=log, keys=keys)
-        if keys:
+        # A game played with a mouse: phones get a touchpad that moves one, as well as
+        # the gamepad (pad_host.py), and open on whichever its "input" names first.
+        mouse = "mouse" in ways
+        first = mouse and ("pad" not in ways or ways.index("mouse") < ways.index("pad"))
+        # Custom gamepads made for this game (gamepads/, one JSON file each: custom_gamepads.py).
+        custom = custom_gamepads.for_game(str(game.get("id") or ""), log=log)
+        host = PadHost(game["title"], make_pad=make_pad, port=PAD_PORT, log=log, keys=keys, mouse=mouse,
+                       touchpad_first=first, game=str(game.get("id") or ""), layouts=custom,
+                       remaps_file=REMAPS)
+        if custom:
+            log(f"phone gamepad: custom gamepads for {game.get('id')}: " + ", ".join(c["name"] for c in custom))
+        if mouse:
+            log(f"phone gamepad: a touchpad, for a game played with a mouse, and the gamepad"
+                f" ({'the touchpad' if first else 'the gamepad'} first)")
+        elif keys:
             log(f"phone gamepad: its buttons press keys: {keys}")
         host.start()
     # The margin a TV cuts off, as a percentage of each side, chosen in the menu: a game
     # should keep its words and controls that far in (CLAUDE.md).
-    # The camera chosen in the menu, for a game that tracks hands (motion-tracking's
+    # The camera chosen in the menu, for a game that tracks hands (the motion library's
     # tracker reads it).
     env = with_sound(with_pads(dict(os.environ, GODOT=GODOT, CONSOLE_SAFE_AREA=str(read_screen()["margin"]),
                                     CONSOLE_CAMERA=read_camera())))
     # While this is here, the day's OS upgrade waits (setup-pi.sh, apt-daily-upgrade).
     running = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-game-running"
     running.touch()
+    tv_remote.apply_volume()
     # Its own process group, so a game that starts helpers is stopped as a whole.
     process = subprocess.Popen(
         game["command"], shell=True, cwd=game["dir"], env=env, start_new_session=True)
@@ -583,9 +772,12 @@ def stop_group(process: subprocess.Popen, grace: float = 3.0) -> bool:
     return True
 
 
-def power(action: str) -> None:
+def power(action: str, tv=tv_remote.command) -> None:
     verb = "reboot" if action == "restart" else "poweroff"
     log(f"{verb} requested")
+    if action == "shutdown" and tv_remote.read_settings()["off_with_console"]:
+        # The TV goes with the console, unless a phone's TV menu said otherwise.
+        log(f"TV: {tv('off').get('say')}")
     # Someone logged in at the TV may do this without sudo; fall back to sudo if not.
     if subprocess.run(["systemctl", verb]).returncode != 0:
         subprocess.run(["sudo", "-n", "systemctl", verb])
@@ -599,7 +791,15 @@ def main() -> None:
         screen.update(mode=screen.get("was", DEFAULT_MODE), trying=False)
         write_screen(screen)
     set_display_mode(screen["mode"])
+    # The TV's remote, and the TV switched to the console: beside the menu, which does
+    # not wait for a TV that may never answer.
+    threading.Thread(target=tv_remote.start, args=(tv_remote.tv_name(), log), daemon=True).start()
+    # A TV turned off and on again comes back at its own size, unless put back.
+    threading.Thread(target=watch_screens, name="screens", daemon=True).start()
+    # Whether the TV is showing the console, for the menu to rest while it is not.
+    threading.Thread(target=cec_watch.run, args=(log,), name="cec", daemon=True).start()
     intro = True  # only the first menu after power-on gets the logo animation
+    LOOKED.unlink(missing_ok=True)  # and this start has not looked for an update yet
     selected = ""
     notice = ""
     try:
@@ -609,13 +809,17 @@ def main() -> None:
         pass
     keep_screen = False
     sound_screen = False
+    then = None  # a game the last one named to start next, in place of the menu
     while True:
-        log(f"sound to {sound_card(read_sound()['output']) or 'the default card'}")
-        choice = run_menu(intro, selected, notice, keep_screen, sound_screen)
-        intro = False
-        notice = ""
-        keep_screen = False
-        sound_screen = False
+        if then is not None:
+            choice, then = then, None
+        else:
+            log(f"sound to {sound_card(read_sound()['output']) or 'the default card'}")
+            choice = run_menu(intro, selected, notice, keep_screen, sound_screen)
+            intro = False
+            notice = ""
+            keep_screen = False
+            sound_screen = False
         if choice is None:
             # Failing, so the service starts the console again (Restart=on-failure),
             # and update-check.sh counts it against an update that will not start.
@@ -626,10 +830,20 @@ def main() -> None:
         if action == "game":
             selected = choice["id"]
             note_played(selected)
+            PLAY_NEXT.unlink(missing_ok=True)
             started = time.monotonic()
             code, stopped = run_game(choice)
             if code != 0 and not stopped and time.monotonic() - started < 5:
                 notice = f"{choice['title']} stopped as soon as it started. See ~/console/console.log."
+            if stopped:
+                # Stopped from Home, a game's wish for what comes next goes with it.
+                PLAY_NEXT.unlink(missing_ok=True)
+            else:
+                then, wrong = take_play_next()
+                if then is not None:
+                    log(f"{choice['title']} named {then['title']} to start next")
+                elif wrong:
+                    notice = wrong
         elif action == "update":
             # The menu has fetched a release and swapped ~/console for it (update.py).
             # What belongs to root comes next, then the console restarts into it.
@@ -660,6 +874,7 @@ def main() -> None:
                 notice = "The reset could not erase everything. See ~/console/console.log."
             set_display_mode(read_screen()["mode"])
             intro = True
+            LOOKED.unlink(missing_ok=True)  # a new console looks for an update, once on a network
             selected = ""
         elif action == "sound":
             # The Sound screen changed where sound goes: the menu again, on its new

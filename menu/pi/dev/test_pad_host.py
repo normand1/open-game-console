@@ -24,7 +24,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import pad_host  # noqa: E402
+import pad_layout  # noqa: E402
 import session  # noqa: E402
+import tv_remote  # noqa: E402
 
 PAGE = HERE.parent / "pad" / "index.html"
 
@@ -421,6 +423,90 @@ class PadHostTest(unittest.TestCase):
         self.assertEqual(self.pads[0].events, [], "Home is not a button the game sees")
         self.assertTrue(any("held Home" in line for line in self.lines))
 
+    def test_the_tv_menu_is_done_beside_the_game_and_answered_to_the_phone_that_asked(self) -> None:
+        asked, waking = [], threading.Event()
+
+        def tv(action: str) -> dict:
+            asked.append(action)
+            if action == "show":
+                waking.wait(3)  # a TV woken from standby takes seconds
+            return {"ok": action != "off", "say": f"did {action}"}
+        host = pad_host.PadHost("Cave Game", make_pad=self.make_pad, port=0, log=self.lines.append, tv=tv)
+        host.start()
+        self.addCleanup(host.stop)
+        self.assertTrue(host.wait_listening(2))
+        phone, other = Phone(host.port), Phone(host.port)
+        self.addCleanup(phone.close)
+        self.addCleanup(other.close)
+        phone.send({"t": "tv", "do": "show"})
+        other.press("a")
+        self.assertTrue(until(lambda: len(self.pads) == 2 and self.pads[1].events == [("a", True)]),
+                        "the game is played on while the TV wakes")
+        waking.set()
+        self.assertEqual(phone.read(), {"t": "tv", "do": "show", "ok": True, "say": "did show"})
+        phone.send({"t": "tv", "do": "reboot"})  # not one of the menu's: nothing
+        phone.send({"t": "tv", "do": "off"})
+        self.assertEqual(phone.read(), {"t": "tv", "do": "off", "ok": False, "say": "did off"})
+        self.assertEqual(asked, ["show", "off"])
+        self.assertIsNone(other.read(0.3), "only the phone that asked is answered")
+
+    def remapping_host(self, remaps_file: Path, keys: dict = None) -> tuple:
+        typist, mouse = FakeKeyboard(), FakePad()  # a pad notes a mouse's buttons as well
+        host = pad_host.PadHost("Cave Game", make_pad=self.make_pad, port=0, log=self.lines.append,
+                                make_typist=lambda: typist, make_mouse=lambda: mouse, game="cave-game",
+                                remaps_file=remaps_file, keys=keys)
+        host.start()
+        self.addCleanup(host.stop)
+        self.assertTrue(host.wait_listening(2))
+        phone = Phone(host.port)
+        self.addCleanup(phone.close)
+        return host, phone, typist, mouse
+
+    def test_a_remapped_button_presses_its_key_or_mouse_button_and_the_game_keeps_them(self) -> None:
+        kept = Path(tempfile.mkdtemp(prefix="remaps-")) / "remaps.json"
+        host, phone, typist, mouse = self.remapping_host(kept)
+        self.assertEqual((phone.welcome["remaps"], phone.welcome["keys"]), ({}, {}))
+        other = Phone(host.port)
+        self.addCleanup(other.close)
+        phone.send({"t": "remap", "b": "a", "to": "key:space"})
+        self.assertEqual(phone.read(), {"t": "remaps", "map": {"a": "key:space"}})
+        self.assertEqual(other.read(), {"t": "remaps", "map": {"a": "key:space"}}, "every phone is told")
+        phone.send({"t": "remap", "b": "x", "to": "mouse:left"})
+        self.assertEqual(phone.read()["map"], {"a": "key:space", "x": "mouse:left"})
+        for name, down in (("a", True), ("x", True), ("b", True), ("a", False), ("x", False)):
+            phone.press(name, down)
+        self.assertTrue(until(lambda: len(typist.events) == 2 and len(mouse.events) == 2))
+        self.assertEqual(typist.events, [("space", True), ("space", False)])
+        self.assertEqual(mouse.events, [("left", True), ("left", False)])
+        self.assertTrue(until(lambda: self.pads and self.pads[0].events == [("b", True)]),
+                        "B is still the gamepad's, and A and X never reach it")
+        self.assertEqual(json.loads(kept.read_text()), {"cave-game": {"a": "key:space", "x": "mouse:left"}})
+        # The game's next start has them, for a phone that never chose them.
+        host.stop()
+        _, again, _, _ = self.remapping_host(kept)
+        self.assertEqual(again.welcome["remaps"], {"a": "key:space", "x": "mouse:left"})
+
+    def test_remaps_are_checked_and_can_be_taken_back(self) -> None:
+        kept = Path(tempfile.mkdtemp(prefix="remaps-")) / "remaps.json"
+        kept.write_text(json.dumps({"other-game": {"a": "key:z"}}))
+        _, phone, typist, _ = self.remapping_host(kept, keys={"a": "z", "b": "x"})
+        self.assertEqual(phone.welcome["keys"], {"a": "z", "b": "x"}, "what as it was means, for the page")
+        for wrong in ({"b": "home", "to": "key:space"}, {"b": "a", "to": "key:nope"}, {"b": "a", "to": "mouse:back"},
+                      {"b": "a", "to": "pad:b"}, {"b": "a", "to": 5}):
+            phone.send(dict(wrong, t="remap"))
+        self.assertIsNone(phone.read(0.4), "none of those is taken")
+        phone.send({"t": "remap", "b": "a", "to": "key:f1"})
+        phone.send({"t": "remap", "b": "start", "to": "key:esc"})
+        phone.read(), phone.read()
+        phone.press("a")  # held as its key is taken back: let go, not left down
+        self.assertTrue(until(lambda: typist.events == [("f1", True)]))
+        phone.send({"t": "remap", "b": "a", "to": ""})
+        self.assertEqual(phone.read(), {"t": "remaps", "map": {"start": "key:esc"}})
+        self.assertEqual(typist.events, [("f1", True), ("f1", False)])
+        phone.send({"t": "remap-reset"})
+        self.assertEqual(phone.read(), {"t": "remaps", "map": {}})
+        self.assertEqual(json.loads(kept.read_text()), {"other-game": {"a": "key:z"}}, "other games' are left")
+
     def test_a_tap_on_home_does_nothing(self) -> None:
         phone = self.phone()
         phone.press("home")
@@ -695,6 +781,163 @@ class PadKeysTest(unittest.TestCase):
             with mock.patch.object(session, "input_device", lambda path: folder):
                 self.assertEqual(session.is_gamepad("/dev/input/event9"), pad, name)
         self.assertFalse(session.is_gamepad("/dev/input/no-such-device"))
+
+
+def bits_of(words: str) -> int:
+    """A device's key bits from its capabilities/key, as session.key_bits reads them."""
+    bits = 0
+    for word in words.split():
+        bits = (bits << 64) | int(word, 16)
+    return bits
+
+
+class LaidOutPadTest(unittest.TestCase):
+    """pad_layout.py and HomeButton: a pad that comes through as a joystick, read
+    through SDL's layout for it."""
+
+    # Read from wizardbox: the SNES-style "USB Gamepad" (DragonRise, 0079:0011), its
+    # capabilities/key (BTN_TRIGGER to BTN_BASE4), and SDL 2.32's line for it with
+    # button labels off.
+    SNES = bits_of("3ff00000000 0 0 0 0")
+    LAYOUT = ("0300e9f5790000001100000010010000,Retrolink SNES Controller,a:b2,b:b1,back:b8,"
+              "dpdown:+a1,dpleft:-a0,dpright:+a0,dpup:-a1,leftshoulder:b4,rightshoulder:b5,"
+              "start:b9,x:b3,y:b0,hint:!SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,")
+    PATH = "/dev/input/event5"
+
+    def test_its_buttons_are_a_gamepads_through_the_layout(self) -> None:
+        codes = pad_layout.translate(self.LAYOUT, self.SNES)
+        self.assertEqual(codes[0x129], session.BTN_START)  # BTN_BASE4
+        self.assertEqual(codes[0x128], session.BTN_SELECT)  # BTN_BASE3
+        self.assertEqual(codes[0x122], session.BTN_SOUTH)  # BTN_THUMB2, the bottom one
+        self.assertEqual(len(codes), 8)  # its D-pad is on axes, read as they are
+        self.assertEqual(pad_layout.translate("", self.SNES), {})
+
+    def test_only_a_joystick_with_no_gamepad_buttons_needs_one(self) -> None:
+        self.assertTrue(pad_layout.needs_layout(self.SNES))
+        self.assertFalse(pad_layout.needs_layout(bits_of("7cdb000000000000 0 8000000000 0 0")))  # Xbox
+        self.assertFalse(pad_layout.needs_layout(bits_of("1f0000 0 0 0 0")))  # a mouse
+
+    def test_buttons_are_numbered_from_the_joysticks_first_then_those_below(self) -> None:
+        bits = 1 << 0x121 | 1 << 0x120 | 1 << 0x110
+        self.assertEqual(pad_layout.sdl_order(bits), [0x120, 0x121, 0x110])
+
+    def home_with_the_pad(self, layouts: dict) -> tuple:
+        home = session.HomeButton(ask_layouts=lambda: layouts)
+        read, write = os.pipe()
+        self.addCleanup(os.close, write)
+        home.devices[self.PATH] = read
+        with mock.patch.object(session, "key_bits", lambda path: self.SNES):
+            home._lay_out([self.PATH])
+        home.scanned = time.monotonic() + 1000  # leaves the real /dev/input alone
+        return home, write
+
+    def press(self, write: int, *codes: int) -> None:
+        for code in codes:
+            os.write(write, session.INPUT_EVENT.pack(0, 0, session.EV_KEY, code, 1))
+
+    def test_its_start_and_select_held_for_a_second_leave_a_game(self) -> None:
+        home, write = self.home_with_the_pad({self.PATH: self.LAYOUT})
+        self.press(write, 0x129, 0x128)
+        self.assertFalse(home.pressed(0.05))
+        later = time.monotonic
+        with mock.patch.object(session.time, "monotonic", lambda: later() + 1.5):
+            self.assertTrue(home.pressed(0.05))
+        home.close()
+
+    def test_without_a_layout_its_buttons_are_left_as_they_are(self) -> None:
+        home, write = self.home_with_the_pad({})
+        self.assertEqual(home.layouts, {})
+        self.press(write, 0x129, 0x128)
+        home.pressed(0.05)
+        later = time.monotonic
+        with mock.patch.object(session.time, "monotonic", lambda: later() + 1.5):
+            self.assertFalse(home.pressed(0.05))
+        home.close()
+
+    def test_it_presses_a_keyboard_games_keys_by_its_layout(self) -> None:
+        board = FakeKeyboard()
+        keys = session.PadKeys(PadKeysTest.KEYS, make_keyboard=lambda: board, log=len)
+        home = session.HomeButton(keys, ask_layouts=lambda: {self.PATH: self.LAYOUT})
+        read, write = os.pipe()
+        self.addCleanup(os.close, write)
+        with mock.patch.object(session, "key_bits", lambda path: self.SNES), \
+                mock.patch.object(session.glob, "glob", lambda pattern: [self.PATH]), \
+                mock.patch.object(session.os, "open", lambda path, flags: read):
+            home._scan()
+        home.scanned = time.monotonic() + 1000
+        self.press(write, 0x122, 0x129)  # its bottom button, and Start
+        home.pressed(0.05)
+        self.assertEqual(board.events, [("x", True), ("enter", True)])
+        home.close()
+
+    def test_sdl_cannot_be_asked_gives_no_layouts(self) -> None:
+        with mock.patch.object(pad_layout.subprocess, "run", side_effect=OSError("no python")):
+            self.assertEqual(pad_layout.ask_sdl(), {})
+
+
+class TvRemoteTest(unittest.TestCase):
+    """tv_remote.py: the TV remote's keys, and a console with no TV or no cec-ctl."""
+
+    def test_ok_back_and_play_get_keys_godot_knows(self) -> None:
+        self.assertEqual(tv_remote.KEYMAP[0x00], 28)  # KEY_ENTER
+        self.assertEqual(tv_remote.KEYMAP[0x0D], 158)  # KEY_BACK
+        self.assertEqual(tv_remote.KEYMAP[0x46], session.KEY_PLAYPAUSE)  # a Samsung's Play/Pause
+        self.assertEqual(tv_remote.KEYMAP_ENTRY.size, 40)  # struct input_keymap_entry
+
+    def run_start(self, answers: dict, inputs=()) -> tuple[bool, list[str], bool]:
+        lines: list[str] = []
+        mark = Path(tempfile.mkdtemp(prefix="tv-")) / "console-tv-remote"
+
+        def cec(adapter, *args, timeout=5.0):
+            return answers.get(args, "")
+        with mock.patch.object(tv_remote, "cec", cec), \
+                mock.patch.object(tv_remote, "TV_MARK", mark), \
+                mock.patch.object(tv_remote, "remote_inputs", lambda: list(inputs)), \
+                mock.patch.object(tv_remote.glob, "glob", lambda pattern: ["/dev/cec0"]):
+            answered = tv_remote.start("Game Console", lines.append)
+        return answered, lines, mark.exists()
+
+    def test_a_tv_that_answers_is_asked_to_show_the_console(self) -> None:
+        answered, lines, marked = self.run_start({
+            (): "\tPhysical Address           : 1.0.0.0\n",
+            ("--to", "0", "--give-device-power-status"): "REPORT_POWER_STATUS (0x90):\n\tpwr-state: on (0x00)\n",
+        })
+        self.assertTrue(answered and marked)
+        self.assertTrue(any("on its input 1.0.0.0" in line for line in lines))
+
+    def test_no_tv_and_no_cec_ctl_change_nothing(self) -> None:
+        self.assertEqual(self.run_start({(): "\tPhysical Address           : f.f.f.f\n"}), (False, [], False))
+        with mock.patch.object(tv_remote.subprocess, "run", side_effect=FileNotFoundError("cec-ctl")), \
+                mock.patch.object(tv_remote.glob, "glob", lambda pattern: ["/dev/cec0"]):
+            lines: list[str] = []
+            self.assertFalse(tv_remote.start("Game Console", lines.append))
+        self.assertTrue(any("no cec-ctl" in line for line in lines))
+
+    def test_play_pressed_three_times_quickly_leaves_a_game(self) -> None:
+        # A Samsung sends each press as an 80 ms tap however long it is held.
+        home = session.HomeButton(ask_layouts=dict)
+        read, write = os.pipe()
+        self.addCleanup(os.close, write)
+        home.devices["/dev/input/event1"] = read
+        home.scanned = time.monotonic() + 1000  # leaves the real /dev/input alone
+
+        def tap() -> bool:
+            os.write(write, session.INPUT_EVENT.pack(0, 0, session.EV_KEY, session.KEY_PLAYPAUSE, 1)
+                     + session.INPUT_EVENT.pack(0, 0, session.EV_KEY, session.KEY_PLAYPAUSE, 0))
+            return home.pressed(0.05)
+        self.assertFalse(tap() or tap())
+        later = time.monotonic
+        with mock.patch.object(session.time, "monotonic", lambda: later() + 2.5):
+            self.assertFalse(tap())  # the first two were too long ago
+            self.assertFalse(tap())
+            self.assertTrue(tap())
+        home.close()
+
+    def test_a_long_name_is_not_cut_short_on_the_tv(self) -> None:
+        with mock.patch.dict(os.environ, {"CONSOLE_NAME": "open game console"}):
+            self.assertEqual(tv_remote.tv_name(), "Game Console")
+        with mock.patch.dict(os.environ, {"CONSOLE_NAME": "wizardbox"}):
+            self.assertEqual(tv_remote.tv_name(), "wizardbox")
 
 
 if __name__ == "__main__":

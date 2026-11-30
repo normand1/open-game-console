@@ -1,0 +1,18 @@
+{
+  "name": "Hoverskid",
+  "about": "Arrows steer the skid. Fire, Boost (afterburner) and IR (infrared); Radio answers a call, Ship switches ships.",
+  "games": ["archive-traffic-department-2192-1994"],
+  "by": "Open Game Console",
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.55, "size": 0.82,
+     "keys": {"up": "up", "down": "down", "left": "left", "right": "right"}},
+    {"type": "button", "label": "Fire", "x": 0.88, "y": 0.6, "size": 0.42, "key": "ctrl", "color": "coral"},
+    {"type": "button", "label": "Boost", "x": 0.72, "y": 0.78, "size": 0.3, "key": "insert", "color": "teal"},
+    {"type": "button", "label": "IR", "x": 0.72, "y": 0.36, "size": 0.26, "key": "alt"},
+    {"type": "button", "label": "Ship", "x": 0.42, "y": 0.22, "size": 0.22, "w": 1.6, "key": "tab", "color": "dark"},
+    {"type": "button", "label": "Radio", "x": 0.58, "y": 0.22, "size": 0.22, "w": 1.6, "key": "f6", "color": "dark"},
+    {"type": "button", "label": "Talk", "x": 0.42, "y": 0.62, "size": 0.22, "w": 1.6, "key": "space"},
+    {"type": "button", "label": "Menu", "x": 0.58, "y": 0.62, "size": 0.22, "w": 1.6, "key": "esc"},
+    {"type": "button", "label": "Yes", "x": 0.5, "y": 0.88, "size": 0.18, "w": 1.6, "key": "y", "color": "dark"}
+  ]
+}

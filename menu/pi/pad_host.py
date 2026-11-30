@@ -8,9 +8,34 @@ it. It has port 8080 for as long as the game runs:
     /gamepad    a WebSocket that carries each press
 
 Each phone gets a seat, and each seat a virtual controller (vpad.py) that the game
-reads like one on a cable. There are four seats. A phone that reloads or drops gets
+reads like one on a cable. There are four seats.
+
+A game played with a mouse ("mouse" in its game.json's "input") gets a touchpad as
+well as the gamepad: the same page, told so as the phone joins ("mouse": true), which
+a phone switches between. Its touchpads move one virtual mouse (vpad.Mouse) between
+them, press its buttons, and press keys a phone's own keyboard has not (F1, Esc, the
+arrows) on the keyboard typing uses. Which it opens on is the game's: the touchpad
+when its "input" names "mouse" before "pad" ("start" in the welcome).
+
+A game may have custom gamepads too: layouts made for it, one JSON file each in
+gamepads/ (custom_gamepads.py has their form). session.py hands this the game's, and each
+phone is sent them as it joins ("layouts"); the page offers them beside the standard
+gamepad, and remembers the one chosen. Their buttons send what the gamepad's do ("d"
+and "u") or hold keys ("kd" and "ku", any key in vpad.KEYS). A phone that reloads or drops gets
 its own seat back: its page keeps a token. The page's Home button, held for a second,
 asks session.py to end the game (home_asked).
+
+Its TV key opens a menu for the TV itself, as the menu's remote has: the volume, the
+console brought to the screen, the TV on and off, two settings. tv_remote.command does
+each, one at a time on a thread of its own (it may wait for a TV to wake), and the
+phone that pressed is sent what came of it.
+
+Its Remap key lets players make any of the gamepad's buttons press a key of a keyboard
+or a button of a mouse instead, for a game that wants one the gamepad has not. The
+remaps are the game's, for every phone, and kept for its next start (remaps_file:
+{"game id": {"a": "key:space", "x": "mouse:left"}}). A remapped button presses its key
+on the keyboard typing uses, or its button on the mouse a touchpad moves, made when
+first needed; the game's own keys (its game.json "keys") are what "as it was" means.
 
 HTTP and the WebSocket handshake are done here with Python's standard library, as
 launcher/pad_server.gd does them for the menu. A stray "GET /" or a half-made request
@@ -26,15 +51,36 @@ told:
                        {"t": "typing"}                     its keyboard opened: get one ready
                        {"t": "type", "text": "Ann"}        text typed on the phone's keyboard
                        {"t": "key", "k": "backspace", "n": 2}   backspace, enter, esc or tab
-    console -> phone   {"t": "welcome", "seat": 1, "title": "...", "token": "...", "pad": true}
+                       {"t": "kd", "k": "f1"}  {"t": "ku", "k": "f1"}   a key down and up (vpad.KEYS)
+                       {"t": "mm", "x": 12, "y": -3}       the mouse moved, in its own steps
+                       {"t": "md", "b": "left"}  {"t": "mu", "b": "left"}   a mouse button, or "right"
+                       {"t": "mw", "n": 1}                 the mouse's wheel, notches up (or down)
+                       {"t": "tv", "do": "volume-up"}      the TV menu (tv_remote.ACTIONS);
+                       {"t": "tv", "do": "set", "arg": "wake_with_phones=on"}   and its settings
+                       {"t": "remap", "b": "a", "to": "key:space"}   a button remapped ("": as it was)
+                       {"t": "remap-reset"}                every button as it was
+    console -> phone   {"t": "welcome", "seat": 1, "title": "...", "token": "...", "pad": true,
+                        "mouse": false, "touchpad": false, "start": "gamepad", "game": "ID",
+                        "layouts": [...], "keys": {...}, "remaps": {...}}
+                       ("pad": a controller was made for it; "touchpad": the mouse was;
+                        "start": "touchpad" or "gamepad", the one to show first; "game":
+                        the game's id; "layouts": its custom gamepads, as custom_gamepads.py
+                        checked them; "keys": its game.json keys; "remaps": its remaps)
+                       {"t": "remaps", "map": {...}}       to every phone, when they change
                        {"t": "full"}                       all four seats are taken
                        {"t": "ending"}                     Home was held: the game is closing
                        {"t": "bye"}                        the game has ended
+                       {"t": "tv", "do": "...", "ok": true, "say": "..."}   what a TV press did
+                        (status adds "volume", "settings" and "power")
                        {"t": "pong"}
 
-    python3 pad_host.py [--port=8080] [--fake]     try the page without a game
+    python3 pad_host.py [--port=8080] [--fake] [--mouse] [--layout=gamepads/NAME.json ...]
+                                          try the page without a game, with layouts to try
+                                          (--fake: and a stand-in TV; --remaps=FILE keeps
+                                          the remaps there, for the game "trying-a-layout")
 """
 import base64
+import collections
 import hashlib
 import json
 import os
@@ -47,6 +93,8 @@ import threading
 import time
 from pathlib import Path
 from typing import Callable, Optional
+
+import tv_remote
 
 HERE = Path(__file__).resolve().parent
 PORT = 8080
@@ -69,6 +117,53 @@ BUTTONS = ("a", "b", "x", "y", "lb", "rb", "start", "select", "dup", "ddown", "d
 TYPED_KEYS = ("backspace", "enter", "esc", "tab")
 TYPED_MOST = 200
 TYPIST_SETTLE = 0.6
+# Keys the touchpad's keyboard holds down and lets go (a custom gamepad may hold any key
+# the virtual keyboard has: vpad.KEYS).
+HELD_KEYS = TYPED_KEYS + ("space", "up", "down", "left", "right", "ctrl", "alt", "shift", "home", "end",
+                          "pageup", "pagedown", "insert", "delete") + tuple(f"f{n}" for n in range(1, 13))
+MOUSE_BUTTONS = ("left", "right", "middle")
+TV_WAITING_MOST = 3  # TV presses that may wait while one is done
+TV_MORE = ("volume", "settings", "power")  # what a TV press's answer may carry besides its words
+
+
+def remap_target(value: object) -> bool:
+    """Whether a remap may press this: "key:NAME" (a key of vpad.KEYS) or "mouse:left",
+    "mouse:right" or "mouse:middle"."""
+    if not isinstance(value, str):
+        return False
+    kind, _, name = value.partition(":")
+    return (kind == "key" and _known_key(name)) or (kind == "mouse" and name in MOUSE_BUTTONS)
+
+
+def load_remaps(path: Optional[Path], game: str) -> dict:
+    """A game's remaps, as kept: only buttons and targets that are still good."""
+    if path is None or not game:
+        return {}
+    try:
+        kept = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return {}
+    mine = kept.get(game) if isinstance(kept, dict) else None
+    return {b: to for b, to in mine.items() if b in BUTTONS and remap_target(to)} if isinstance(mine, dict) else {}
+
+
+def save_remaps(path: Path, game: str, remaps: dict) -> None:
+    """Keeps a game's remaps beside every other game's, written whole."""
+    try:
+        kept = json.loads(path.read_text())
+    except (OSError, ValueError):
+        kept = {}
+    if not isinstance(kept, dict):
+        kept = {}
+    if remaps:
+        kept[game] = remaps
+    else:
+        kept.pop(game, None)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.write_text(json.dumps(kept, indent=1, sort_keys=True) + "\n")
+    os.replace(part, path)
+MOVE_MOST = 2000  # the most the mouse moves in one message, each way
 
 
 def _files() -> dict[str, tuple[str, bytes, bool]]:
@@ -133,6 +228,8 @@ class _Seat:
         self.pad = pad  # None when a controller could not be made
         self.phone: Optional[_Phone] = None
         self.held: set[str] = set()
+        self.clicks: set[str] = set()  # mouse buttons it holds
+        self.keys: set[str] = set()  # keys it holds (HELD_KEYS)
         self.home_since = 0.0  # when Home went down, 0 while it is up
         self.gone_at = 0.0  # when its phone dropped, 0 while it is there
 
@@ -142,8 +239,25 @@ class PadHost:
 
     def __init__(self, title: str, make_pad: Optional[Callable[[], object]] = None,
                  port: int = PORT, log: Callable[[str], None] = print, keys: Optional[dict] = None,
-                 make_typist: Optional[Callable[[], object]] = None) -> None:
+                 make_typist: Optional[Callable[[], object]] = None, mouse: bool = False,
+                 make_mouse: Optional[Callable[[], object]] = None, touchpad_first: bool = True,
+                 game: str = "", layouts: Optional[list] = None,
+                 tv: Callable[..., dict] = tv_remote.command, remaps_file: Optional[Path] = None) -> None:
         self.title = title
+        # The game's id (its folder in ~/games) and its custom gamepads (custom_gamepads.py).
+        self.game = game
+        self.layouts = list(layouts or [])
+        # A game played with a mouse: phones get a touchpad, and move one mouse between
+        # them (vpad.Mouse unless a test says), made as the host starts so the system
+        # has found it before the first touch.
+        self.mouse = mouse
+        self.touchpad_first = touchpad_first
+        self._make_mouse = make_mouse
+        self._mouse: object = None
+        self._mouse_failed = False
+        # The game's remapped buttons ({"a": "key:space"}), kept in remaps_file.
+        self.remaps_file = remaps_file
+        self.remaps = load_remaps(remaps_file, game)
         # A keyboard of its own for text typed on a phone (a name a game asks for), made
         # when a phone first opens its keyboard: vpad.Keyboard unless a test says.
         self._make_typist = make_typist
@@ -168,10 +282,26 @@ class PadHost:
         self._home = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._pad_failed = False
+        # The TV menu's presses: done by `tv` on a thread of their own, one at a time,
+        # and handed back to the loop, which sends each answer (_tv_answers).
+        self._tv = tv
+        self._tv_lock = threading.Lock()
+        self._tv_waiting: collections.deque = collections.deque()  # (phone, action)
+        self._tv_done: collections.deque = collections.deque()  # (phone, action, result)
+        self._tv_busy = False
 
     # ------------------------------------------------------------ for session.py
 
     def start(self) -> None:
+        if self.layouts:
+            # Made now, so a layout's first press is not lost while the system finds it.
+            self._get_typist("a keyboard for the game's custom gamepads")
+        if self.remaps:
+            self._log(f"phone gamepad: buttons remapped for {self.game}: "
+                      + ", ".join(f"{b} to {to}" for b, to in sorted(self.remaps.items())))
+            self._ready_for(self.remaps)
+        if self.mouse and self._get_mouse() is None:
+            self._log("phone gamepad: no mouse, so no touchpad. Phones can still end the game with Home.")
         self._thread = threading.Thread(target=self._run, name="pad-host", daemon=True)
         self._thread.start()
 
@@ -242,6 +372,10 @@ class PadHost:
                 if key.fileobj is self._server:
                     self._accept()
                 elif key.fileobj is self._wake_read:
+                    try:
+                        self._wake_read.recv(64)  # a TV press done, or stop()
+                    except OSError:
+                        pass
                     continue
                 else:
                     phone = self._phones.get(key.fileobj)
@@ -254,6 +388,7 @@ class PadHost:
             self._tick()
 
     def _tick(self) -> None:
+        self._tv_answers()
         now = time.monotonic()
         for phone in list(self._phones.values()):
             limit = QUIET if phone.is_socket else HALF_MADE
@@ -294,6 +429,12 @@ class PadHost:
                 except OSError:
                     pass
         self._seats = []
+        if self._mouse is not None:
+            try:
+                self._mouse.close()
+            except OSError:
+                pass
+            self._mouse = None
         if self._typist is not None:
             try:
                 self._typist.close()
@@ -344,6 +485,10 @@ class PadHost:
     def _release(self, seat: _Seat) -> None:
         """Lets go of everything a seat holds, so a dropped phone leaves no button down."""
         seat.held.clear()
+        for name in list(seat.clicks):
+            self._click(seat, name, False)
+        for name in list(seat.keys):
+            self._hold_key(seat, name, False)
         if seat.pad is not None:
             try:
                 seat.pad.release_all()
@@ -516,6 +661,165 @@ class PadHost:
             self._press(phone.seat, message.get("b"), kind == "d")
         elif kind in ("typing", "type", "key") and phone.seat is not None:
             self._typing(phone.seat, kind, message)
+        elif kind in ("kd", "ku") and phone.seat is not None:
+            self._hold_key(phone.seat, message.get("k"), kind == "kd")
+        elif kind in ("mm", "md", "mu", "mw") and phone.seat is not None and self._mouse is not None:
+            self._pointer(phone.seat, kind, message)
+        elif kind == "tv" and phone.is_socket:
+            self._ask_tv(phone, message.get("do"), message.get("arg", ""))
+        elif kind == "remap" and phone.seat is not None:
+            self._remap(message.get("b"), message.get("to"))
+        elif kind == "remap-reset" and phone.seat is not None:
+            self._set_remaps({})
+
+    # ------------------------------------------------------------------- remapping
+
+    def _remap(self, button: object, to: object) -> None:
+        if button not in BUTTONS or not (to == "" or remap_target(to)):
+            return
+        remaps = dict(self.remaps)
+        if to:
+            remaps[button] = to
+        else:
+            remaps.pop(button, None)
+        self._set_remaps(remaps)
+
+    def _set_remaps(self, remaps: dict) -> None:
+        """New remaps for the game: everything held is let go first, so no key is left
+        down by a button that now presses another; then they are kept, and every phone told."""
+        for seat in self._seats:
+            self._release(seat)
+        self.remaps = remaps
+        self._ready_for(remaps)
+        if self.remaps_file is not None and self.game:
+            try:
+                save_remaps(self.remaps_file, self.game, remaps)
+            except OSError as error:
+                self._log(f"phone gamepad: could not keep the remaps: {error}")
+        self._log(f"phone gamepad: remaps for {self.game or self.title}: "
+                  + (", ".join(f"{b} to {to}" for b, to in sorted(remaps.items())) or "none"))
+        for seat in self._seats:
+            if seat.phone is not None:
+                self._send(seat.phone, {"t": "remaps", "map": remaps})
+
+    def _ready_for(self, remaps: dict) -> None:
+        """The keyboard and the mouse the remaps press, made now, so the system has found
+        them before the first press."""
+        targets = {to.partition(":")[0] for to in remaps.values()}
+        if "key" in targets:
+            self._get_typist("a keyboard for the buttons remapped to keys")
+        if "mouse" in targets:
+            self._get_mouse()
+
+    def _get_mouse(self) -> object:
+        if self._mouse is None and not self._mouse_failed:
+            try:
+                if self._make_mouse is None:
+                    import vpad
+                    self._make_mouse = vpad.Mouse
+                self._mouse = self._make_mouse()
+            except (OSError, ImportError) as error:
+                self._mouse_failed = True
+                self._log(f"phone gamepad: could not make a mouse ({error})")
+        return self._mouse
+
+    # ---------------------------------------------------------------------- the TV
+
+    def _ask_tv(self, phone: _Phone, action: object, arg: object = "") -> None:
+        if not isinstance(action, str) or action not in tv_remote.ACTIONS or not isinstance(arg, str) or len(arg) > 40:
+            return
+        with self._tv_lock:
+            if len(self._tv_waiting) > TV_WAITING_MOST:
+                return
+            self._tv_waiting.append((phone, action, arg))
+            if self._tv_busy:
+                return
+            self._tv_busy = True
+        threading.Thread(target=self._run_tv, name="pad-host-tv", daemon=True).start()
+
+    def _run_tv(self) -> None:
+        """Does the TV presses waiting, one after another, on a thread of its own."""
+        while True:
+            with self._tv_lock:
+                if not self._tv_waiting:
+                    self._tv_busy = False
+                    return
+                phone, action, arg = self._tv_waiting.popleft()
+            try:
+                result = self._tv(action, arg) if arg else self._tv(action)
+            except Exception as error:  # the TV must not take the gamepad down
+                self._log(f"phone gamepad: the TV's {action}: {type(error).__name__}: {error}")
+                result = {"ok": False, "say": "The console could not reach the TV."}
+            with self._tv_lock:
+                self._tv_done.append((phone, action, result))
+            try:
+                self._wake_write.send(b"t")
+            except OSError:
+                pass
+
+    def _tv_answers(self) -> None:
+        """Sends each TV press done its answer, on the loop's thread."""
+        while True:
+            with self._tv_lock:
+                if not self._tv_done:
+                    return
+                phone, action, result = self._tv_done.popleft()
+            answer = {"t": "tv", "do": action, "ok": result.get("ok") is True, "say": str(result.get("say") or "")}
+            answer.update({more: result[more] for more in TV_MORE if isinstance(result.get(more), (dict, str))})
+            self._send(phone, answer)
+
+    def _hold_key(self, seat: _Seat, name: object, down: bool) -> None:
+        """A key held down from a phone, and let go: on the typing keyboard, for as long
+        as some phone holds it."""
+        if not isinstance(name, str) or not _known_key(name) or (name in seat.keys) == down:
+            return
+        (seat.keys.add if down else seat.keys.discard)(name)
+        if not down and any(name in other.keys for other in self._seats):
+            return
+        typist = self._get_typist()
+        if typist is None:
+            return
+        try:
+            typist.change({name: down})
+        except OSError as error:
+            self._log(f"phone gamepad: the typing keyboard failed: {error}")
+            self._typist = None
+
+    def _click(self, seat: _Seat, name: object, down: bool) -> None:
+        """A mouse button, down for as long as some phone holds it."""
+        if name not in MOUSE_BUTTONS or (name in seat.clicks) == down or self._mouse is None:
+            return
+        (seat.clicks.add if down else seat.clicks.discard)(name)
+        held_elsewhere = any(name in other.clicks for other in self._seats if other is not seat)
+        if held_elsewhere:
+            return
+        try:
+            self._mouse.button(name, down)
+        except OSError as error:
+            self._log(f"phone gamepad: the mouse failed: {error}")
+            self._mouse = None
+
+    def _pointer(self, seat: _Seat, kind: str, message: dict) -> None:
+        """The touchpad's moves, clicks and wheel, on the one mouse."""
+        if kind in ("md", "mu"):
+            self._click(seat, message.get("b"), kind == "md")
+            return
+
+        def whole(value: object, most: int) -> int:
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or value != value:
+                return 0
+            return int(max(-most, min(most, value)))
+
+        try:
+            if kind == "mm":
+                dx, dy = whole(message.get("x"), MOVE_MOST), whole(message.get("y"), MOVE_MOST)
+                if dx or dy:
+                    self._mouse.move(dx, dy)
+            else:
+                self._mouse.wheel(whole(message.get("n"), 10))
+        except OSError as error:
+            self._log(f"phone gamepad: the mouse failed: {error}")
+            self._mouse = None
 
     def _typing(self, seat: _Seat, kind: str, message: dict) -> None:
         """Text typed on a phone, typed into the game on a keyboard of its own."""
@@ -542,7 +846,7 @@ class PadHost:
             self._log(f"phone gamepad: the typing keyboard failed: {error}")
             self._typist = None
 
-    def _get_typist(self) -> object:
+    def _get_typist(self, why: str = "a phone opened its keyboard") -> object:
         if self._typist is None and not self._typist_failed:
             try:
                 if self._make_typist is None:
@@ -550,7 +854,7 @@ class PadHost:
                     self._make_typist = vpad.Keyboard
                 self._typist = self._make_typist()
                 self._typist_at = time.monotonic()
-                self._log("phone gamepad: a phone opened its keyboard")
+                self._log(f"phone gamepad: {why}")
             except (OSError, ImportError) as error:
                 self._typist_failed = True
                 self._log(f"phone gamepad: could not make a keyboard to type with ({error})")
@@ -582,8 +886,11 @@ class PadHost:
         seat.phone = phone
         seat.gone_at = 0.0
         phone.seat = seat
-        self._send(phone, {"t": "welcome", "seat": seat.number, "title": self.title,
-                           "token": seat.token, "pad": seat.pad is not None})
+        self._send(phone, {"t": "welcome", "seat": seat.number, "title": self.title, "token": seat.token,
+                           "pad": seat.pad is not None, "mouse": self.mouse, "touchpad": self._mouse is not None,
+                           "start": "touchpad" if self.mouse and (self.touchpad_first or seat.pad is None)
+                           else "gamepad", "game": self.game, "layouts": self.layouts,
+                           "keys": self.keys, "remaps": self.remaps})
         if self._home.is_set():
             self._send(phone, {"t": "ending"})
 
@@ -612,7 +919,14 @@ class PadHost:
             seat.held.add(name)
         else:
             seat.held.discard(name)
-        if seat.pad is not None:
+        target = self.remaps.get(name)
+        if target:  # remapped: its key, or its mouse button, in place of the button
+            kind, _, what = target.partition(":")
+            if kind == "key":
+                self._hold_key(seat, what, down)
+            elif self._get_mouse() is not None:
+                self._click(seat, what, down)
+        elif seat.pad is not None:
             try:
                 seat.pad.button(name, down)
             except OSError as error:
@@ -635,6 +949,36 @@ class _FakePad:
         pass
 
 
+def _known_key(name: str) -> bool:
+    """Whether the console's virtual keyboard has this key (vpad.KEYS)."""
+    if name in HELD_KEYS:
+        return True
+    try:
+        import vpad
+    except ImportError:
+        return False
+    return name in vpad.KEYS
+
+
+class _FakeMouse:
+    """For --fake: says what a touchpad does."""
+
+    def move(self, dx: int, dy: int) -> None:
+        print(f"mouse moves {dx:+d} {dy:+d}")
+
+    def wheel(self, notches: int) -> None:
+        print(f"mouse wheel {notches:+d}")
+
+    def button(self, name: str, down: bool) -> None:
+        print(f"mouse {name} {'down' if down else 'up'}")
+
+    def release_all(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 class _FakeTypist:
     """Stands in for the typing keyboard where there is no /dev/uinput: it prints."""
 
@@ -645,23 +989,69 @@ class _FakeTypist:
     def tap(self, name: str, times: int = 1) -> None:
         print(f"  {name} x{times}", flush=True)
 
+    def change(self, keys: dict) -> None:
+        for name, down in keys.items():
+            print(f"  {name} {'down' if down else 'up'}", flush=True)
+
     def close(self) -> None:
         pass
+
+
+_FAKE = {"volume": {"level": 80, "muted": False}, "settings": dict(tv_remote.SETTINGS)}
+
+
+def _fake_tv(action: str, arg: str = "") -> dict:
+    """A TV that takes everything, for --fake: prints each press, and keeps the volume
+    and the settings in memory."""
+    print(f"TV: {action}{' ' + arg if arg else ''}", flush=True)
+    time.sleep(0.2)
+    volume, settings = _FAKE["volume"], _FAKE["settings"]
+    if action == "set":
+        name, _, value = arg.partition("=")
+        if name not in settings or value not in ("on", "off"):
+            return {"ok": False, "say": "The console does not know that."}
+        settings[name] = value == "on"
+        return {"ok": True, "say": tv_remote.SETTING_WORDS[(name, settings[name])], "settings": dict(settings)}
+    if action in tv_remote.KEYS:
+        if action == "mute":
+            volume["muted"] = not volume["muted"]
+        else:
+            volume.update(level=max(0, min(100, volume["level"] + (5 if action == "volume-up" else -5))), muted=False)
+        return {"ok": True, "say": tv_remote.volume_words(volume), "volume": dict(volume)}
+    if action == "status":
+        return {"ok": True, "say": "The TV is on. (A stand-in.) " + tv_remote.volume_words(volume), "power": "on",
+                "volume": dict(volume), "settings": dict(settings)}
+    return {"ok": True, "say": {"off": "The TV is turning off.", "on": "The TV is on.",
+                                "show": "The TV is showing the console."}[action]}
 
 
 def main() -> None:
     """Serves the page with no game, to try it from a browser. Ctrl+C ends it."""
     port = PORT
-    fake = False
+    fake = mouse = False
+    tried: list = []
+    remaps = None
     for arg in sys.argv[1:]:
         if arg.startswith("--port="):
             port = int(arg[len("--port="):])
         elif arg == "--fake":
             fake = True
+        elif arg == "--mouse":
+            mouse = True
+        elif arg.startswith("--remaps="):
+            remaps = Path(arg[len("--remaps="):])
+        elif arg.startswith("--layout="):
+            import custom_gamepads
+            try:
+                tried.append(custom_gamepads.read(Path(arg[len("--layout="):])))
+            except ValueError as error:
+                sys.exit(f"{arg[len('--layout='):]}: {error}")
         else:
             sys.exit(__doc__)
     host = PadHost("Gamepad test", make_pad=_FakePad if fake else None, port=port,
-                   make_typist=_FakeTypist if fake else None)
+                   make_typist=_FakeTypist if fake else None, mouse=mouse,
+                   make_mouse=_FakeMouse if fake else None, game="trying-a-layout", layouts=tried,
+                   tv=_fake_tv if fake else tv_remote.command, remaps_file=remaps)
     host.start()
     try:
         while not host.home_asked():
