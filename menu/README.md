@@ -660,7 +660,24 @@ HDMI port, as the TV's is not known; Show the console waits up to 12 s for the p
 come back before claiming the TV's input. The TV comes back at its own size, 4K on
 most, which runs games out of graphics memory. So `session.py` watches the HDMI ports
 (`watch_screens`) and puts a TV that comes back, turned on by any remote or plugged in
-again, at the console's size, and the console's volume back, 1, 3 and 6 s after.
+again, at the console's size, and the console's volume back, 1, 3 and 6 s after. The
+kernel tells it of each port let go or taken again (`hotplugs()`: a uevent with
+`HOTPLUG=1`, on the netlink socket udev itself reads), so a TV that lets go for less
+than a second is caught too. Where there is no such word, it looks every 2 s.
+
+Why the kernel's word, and not a look every 2 s (2026-11-30, on wizardbox, a Pi 5 with
+its Samsung on HDMI 1): there the port stayed connected through standby, and the TV let
+go of it 0.16 s after Image View On woke it, for 0.53 to 0.58 s. It did so on 6 of 8
+wakes from a minute or more of standby, and not after 15 s. In that half second wlroots
+drops the screen and makes it again at the TV's preferred mode, 4K at 30 Hz. The looks
+every 2 s saw the gap on some wakes only, and a wake on 2026-11-29 stayed at 4K. The
+port was not let go when switching between 4K and 1080p with the TV on, nor when
+restarting the console, nor when the picture went and came back with the TV on. With
+the kernel's word, two wakes and a TV turned on with the console running all ended at
+1080p; one of them let go, and was put back 1 s after it returned. The kernel's command
+line asks for 1080p (`video=HDMI-A-1:1920x1080@60`), but only the text console takes
+it: `cage` takes the TV's preferred mode. The kernel's "User-defined mode not
+supported" for that 1080p, logged each time the port is let go, does no harm.
 
 **The menu rests while the TV shows something else.** `pi/cec_watch.py`, on a thread of
 `session.py`, listens on each CEC adapter as a follower (which needs no root, where
@@ -676,16 +693,18 @@ was none: a message sent to it that nothing handles gets Feature Abort, and aske
 path (Set Stream Path) it says it is the active source. Every message it hears is in
 the console's log (`CEC cec0: 0 to f: ...`), which is how to learn what a TV sends.
 
-Checked on the Mac: `python3 pi/dev/test_tv.py` (30 tests: the TV against a stand-in
+Checked on the Mac: `python3 pi/dev/test_tv.py` (34 tests: the TV against a stand-in
 for `cec-ctl` written from what wizardbox's Samsung answered, the console's volume and
-the settings, shut-down, the port watcher, and the listener's decisions),
+the settings, shut-down, the port watcher and the kernel's word to it, and the
+listener's decisions),
 `dev/test_pad_host.py`'s, Get Games' `dev/test_store.py`, and each page's TV menu
 walked in WebKit and Chrome, held sideways and upright, against stand-ins (`pad_host.py
 --fake` has a TV that takes everything). On wizardbox: Show, TV off and TV on worked from
 a phone (2026-11-27, the owner); the listener heard the TV's broadcasts as `pi`, with no
-root. Not yet seen on the TV: the console's own volume, the settings, the menu resting
+root. The size put back after the TV comes back was seen on the TV (2026-11-30, above).
+Not yet seen on the TV: the console's own volume, the settings, and the menu resting
 when the TV shows another input (what a Samsung says then is to be learned from the
-log), and the size put back after the TV comes back.
+log).
 
 ### A power button
 

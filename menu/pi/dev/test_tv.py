@@ -11,6 +11,7 @@ the Pi:
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -321,8 +322,9 @@ class FollowerTest(unittest.TestCase):
 
 
 class ScreenTest(unittest.TestCase):
-    def watch(self, states: list) -> tuple[list, list]:
-        """watch_screens through `states` (each a look at the ports), until they run out."""
+    def watch(self, states: list, heard=None) -> tuple[list, list]:
+        """watch_screens through `states` (each a look at the ports), until they run out.
+        `heard`, if given, says for each wait whether the kernel spoke in it."""
         states = list(states)
         put, slept = [], []
 
@@ -333,9 +335,46 @@ class ScreenTest(unittest.TestCase):
             if not states:
                 raise Done
             return states.pop(0)
+        wait = None
+        if heard is not None:
+            heard = list(heard)
+
+            def wait(seconds: float) -> bool:
+                slept.append(seconds)
+                return heard.pop(0) if heard else False
         with self.assertRaises(Done):
-            session.watch_screens(read=read, sleep=slept.append, put_back=lambda: put.append(len(states)))
+            session.watch_screens(read=read, sleep=slept.append, put_back=lambda: put.append(len(states)),
+                                  wait=wait)
         return put, slept
+
+    def test_a_tv_that_lets_go_between_two_looks_is_put_back_when_the_kernel_says_so(self) -> None:
+        # The Samsung behind wizardbox, woken from standby: off for 0.53 s, on at both looks.
+        on = {"card1-HDMI-A-1": "connected"}
+        put, _ = self.watch([on, on, on], heard=[False, True])
+        self.assertEqual(len(put), len(session.BACK_AFTER))
+
+    def test_the_kernels_word_that_a_tv_let_go_puts_nothing_back_until_it_returns(self) -> None:
+        on, off = {"card1-HDMI-A-1": "connected"}, {"card1-HDMI-A-1": "disconnected"}
+        put, _ = self.watch([on, off, on], heard=[True, True])
+        self.assertEqual(put, [0, 0, 0], "put back once it was there again, not as it went")
+
+    def test_the_kernels_word_is_a_drm_hotplug_and_nothing_else(self) -> None:
+        ours, kernel = socket.socketpair(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.addCleanup(ours.close)
+        self.addCleanup(kernel.close)
+        wait = session.hotplug_wait(ours)
+        kernel.send(b"add@/devices/virtual/input/input11\0ACTION=add\0SUBSYSTEM=input\0")
+        kernel.send(b"change@/devices/platform/axi/axi:gpu/drm/card1\0ACTION=change\0SUBSYSTEM=drm\0")
+        self.assertFalse(wait(0.05), "a keyboard, and a card that changed with no TV coming or going")
+        kernel.send(b"change@/devices/platform/axi/axi:gpu/drm/card1\0ACTION=change\0"
+                    b"DEVPATH=/devices/platform/axi/axi:gpu/drm/card1\0SUBSYSTEM=drm\0HOTPLUG=1\0CONNECTOR=35\0")
+        self.assertTrue(wait(5.0))
+        self.assertFalse(wait(0.05), "each word heard once")
+
+    def test_with_no_word_from_the_kernel_it_looks_every_two_seconds(self) -> None:
+        slept = []
+        self.assertFalse(session.hotplug_wait(None, sleep=slept.append)(2.0))
+        self.assertEqual(slept, [2.0])
 
     def test_a_tv_that_comes_back_is_put_at_the_consoles_size(self) -> None:
         on, off = {"card1-HDMI-A-1": "connected"}, {"card1-HDMI-A-1": "disconnected"}

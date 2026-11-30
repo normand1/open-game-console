@@ -269,7 +269,7 @@ stays in its history. Keep each commit fit for a stranger to read:
 |---|---|
 | Board | Pi 4 with 4 GB, all of it in use since 22 Nov 2026 (before that it was held to 1 GB, and the games tested up to then were tested so). To test as a smaller console, add `total_mem=1024` (or 2048) to `/boot/firmware/config.txt` and reboot; take the line out and reboot to go back. A game started from the menu gets the whole machine, as the menu quits first |
 | Graphics memory | A 512 MB pool (CMA) out of the board's memory, shared with everything else |
-| Screen | 1080p, set by the menu as it starts, or 720p chosen in Menu, then Screen. At 4K a game runs out of graphics memory. A TV unplugged and plugged back in comes back at its own size (4K): `sudo systemctl restart console` |
+| Screen | 1080p, set by the menu as it starts, or 720p chosen in Menu, then Screen. At 4K a game runs out of graphics memory. A TV that lets go of the port comes back at its own size (4K), unplugged or waking from standby (wizardbox's Samsung lets go for half a second as it wakes), and `session.py` puts it back as the kernel says so ([The TV's remote](menu/README.md#the-tvs-remote)). Check with `wlr-randr \| grep current` before measuring |
 | Engine | Godot 4.7.2 arm64 at `~/godot/godot`, running an exported pack with `--main-pack` |
 | Renderer | Godot's Vulkan "Mobile" renderer, on Mesa's V3DV driver |
 | Controls | Phones. The menu is worked from a phone too (its remote is a page on port 8080), or a gamepad, a keyboard, or the TV's own remote over HDMI-CEC ([The TV's remote](menu/README.md#the-tvs-remote): wizardbox's Samsung passes its arrows, OK and Play, but its Back only sometimes). A game with no page for phones gets the console's gamepad page on that port |

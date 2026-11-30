@@ -28,6 +28,7 @@ import json
 import os
 import select
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -258,6 +259,43 @@ CONNECTORS = "/sys/class/drm/card*-HDMI-A-*/status"
 # A TV that comes back is put at the console's size this long after, and again after,
 # in case the compositor had not made its output yet (seconds).
 BACK_AFTER = (1.0, 3.0, 6.0)
+# The kernel's own events, the ones udev reads: one with SUBSYSTEM=drm and HOTPLUG=1
+# each time a TV lets go of a port or takes it again.
+NETLINK_KOBJECT_UEVENT = 15
+
+
+def hotplugs():
+    """A socket the kernel tells of each TV that lets go of a port or takes it again,
+    or None where there is none (macOS). Opened before the console's first look at
+    the screen, so that nothing in between is missed."""
+    try:
+        sock = socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_KOBJECT_UEVENT)
+        sock.bind((0, 1))  # group 1, the kernel's: any user may listen
+        return sock
+    except (AttributeError, OSError) as error:  # AttributeError: no AF_NETLINK here
+        log(f"screen: the kernel will not say when a TV comes back ({error}); looking every 2 s")
+        return None
+
+
+def hotplug_wait(sock, sleep=time.sleep):
+    """wait(seconds): back at the first word from `sock` that a TV let go of a port or
+    took it again (True), or when the time is up (False). With no socket, a sleep."""
+    if sock is None:
+        return lambda seconds: bool(sleep(seconds))
+
+    def wait(seconds: float) -> bool:
+        end = time.monotonic() + seconds
+        while True:
+            left = end - time.monotonic()
+            if left <= 0 or not select.select([sock], [], [], left)[0]:
+                return False
+            try:
+                fields = sock.recv(65536).split(b"\0")
+            except OSError:  # ENOBUFS: words lost, which may have been ours
+                return True
+            if b"SUBSYSTEM=drm" in fields and b"HOTPLUG=1" in fields:
+                return True
+    return wait
 
 
 def connectors() -> dict:
@@ -271,21 +309,32 @@ def connectors() -> dict:
     return found
 
 
-def watch_screens(every: float = 2.0, read=connectors, sleep=time.sleep, put_back=None) -> None:
+def watch_screens(every: float = 2.0, read=connectors, sleep=time.sleep, put_back=None,
+                  wait=None) -> None:
     """Puts a TV that comes back at the console's size: one turned on again (from a
     phone's TV menu or its own remote) or plugged in again. The TV lets go of the port
     while it is off, and the compositor gives it its own size when it returns: 4K on
-    most, which runs games out of graphics memory. Runs for as long as the session, on
-    a thread of its own. `read`, `sleep` and `put_back` are for tests."""
+    most, which runs games out of graphics memory.
+
+    A TV can let go for less than a second, too quick to be seen by looking: the
+    Samsung behind wizardbox does each time it wakes from standby, 0.16 s after it is
+    told to, for 0.53 to 0.58 s (2026-11-30), and the console's 2 s looks saw it on
+    some wakes only. So the kernel's word wakes this at once (`wait`, from
+    hotplug_wait), and a port the kernel spoke of is back however it looks.
+
+    Runs for as long as the session, on a thread of its own. `read`, `sleep`,
+    `put_back` and `wait` are for tests: wait(seconds) is True when the kernel spoke."""
     def put_back_both() -> None:
         set_display_mode(read_screen()["mode"])
         tv_remote.apply_volume()  # a port come back may have its card's volume reset
     put_back = put_back or put_back_both
+    wait = wait or (lambda seconds: bool(sleep(seconds)))
     was = read()
     while True:
-        sleep(every)
+        heard = wait(every)
         now = read()
-        back = sorted(name for name, state in now.items() if state == "connected" and was.get(name) != "connected")
+        back = sorted(name for name, state in now.items()
+                      if state == "connected" and (heard or was.get(name) != "connected"))
         gone = sorted(name for name, state in was.items() if state == "connected" and now.get(name) != "connected")
         was = now
         if gone:
@@ -795,12 +844,14 @@ def main() -> None:
         log(f"going back to {screen.get('was', DEFAULT_MODE)}: {screen['mode']} was never kept")
         screen.update(mode=screen.get("was", DEFAULT_MODE), trying=False)
         write_screen(screen)
+    # A TV woken from standby comes back at its own size, unless put back. Heard
+    # before the first switch, as a TV woken with the console lets go while it starts.
+    heard = hotplug_wait(hotplugs())
     set_display_mode(screen["mode"])
     # The TV's remote, and the TV switched to the console: beside the menu, which does
     # not wait for a TV that may never answer.
     threading.Thread(target=tv_remote.start, args=(tv_remote.tv_name(), log), daemon=True).start()
-    # A TV turned off and on again comes back at its own size, unless put back.
-    threading.Thread(target=watch_screens, name="screens", daemon=True).start()
+    threading.Thread(target=watch_screens, kwargs={"wait": heard}, name="screens", daemon=True).start()
     # Whether the TV is showing the console, for the menu to rest while it is not.
     threading.Thread(target=cec_watch.run, args=(log,), name="cec", daemon=True).start()
     intro = True  # only the first menu after power-on gets the logo animation
