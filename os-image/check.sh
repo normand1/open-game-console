@@ -189,6 +189,24 @@ fi
 absent "$H/.local/share/PortMaster" || fail "no ~/.local/share/PortMaster (Get Games puts it there when it opens)"
 ok "no game from PortMaster, nor its list"
 
+# GOG: a player's sign-in (its tokens are in ~/store/gog/auth.json) and their games.
+# The source is off on the image: a console's owner turns it on (store/pi/setup-gog.sh).
+if listed "$H/store"; then
+	! has_entry gog || fail "no ~/store/gog (a GOG sign-in, its games)"
+	if has_entry config.json; then
+		read_file "$H/store/config.json"
+		! grep -q '"gog": *true' "$FILE" || fail "GOG not turned on in ~/store/config.json (setup-gog.sh --off)"
+		! grep -q '"archive": *true' "$FILE" ||
+			fail "the Internet Archive not turned on in ~/store/config.json (setup-archive.sh --off)"
+	fi
+	! has_entry archive || fail "no ~/store/archive (games from the Internet Archive)"
+fi
+if listed "$H/games"; then
+	games="$(names | tr ' ' '\n' | grep '^gog-\|^archive-' | tr '\n' ' ' || true)"
+	[ -z "$games" ] || fail "no game installed from GOG or the Internet Archive" "found: $games"
+fi
+ok "no GOG sign-in, and no game from GOG or the Internet Archive"
+
 must_list /etc/ssh
 keys="$(names | tr ' ' '\n' | grep '^ssh_host_' | tr '\n' ' ' || true)"
 [ -z "$keys" ] || fail "no SSH host keys (each card makes its own)" "found: $keys"
@@ -255,9 +273,11 @@ wrong="$(awk -v user="$USER_NAME" '$9 ~ /^(console|godot|games|store)$/ && $3 !=
 ok "~/console, ~/godot, ~/games and ~/store are $USER_NAME's"
 
 listed /etc/systemd/system/multi-user.target.wants/console.service \
-	/etc/systemd/system/sysinit.target.wants/console-preload.service ||
-	fail "console.service and console-preload.service enabled" "$(missing)"
-ok "console.service and console-preload.service enabled"
+	/etc/systemd/system/sysinit.target.wants/console-preload.service \
+	/etc/systemd/system/multi-user.target.wants/console-standby.service \
+	/usr/local/sbin/console-standby ||
+	fail "console.service, console-preload.service and console-standby.service enabled" "$(missing)"
+ok "console.service, console-preload.service and console-standby.service enabled"
 
 read_file /etc/plymouth/plymouthd.conf
 grep -q '^Theme=gameconsole' "$FILE" ||

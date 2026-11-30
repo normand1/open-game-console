@@ -6,7 +6,7 @@ console's own software, the SD card image that carries it, and cases to print fo
 
 | The opening run ends on the logo | The menu | The Arcade Wedge case |
 |---|---|---|
-| ![the logo](menu/docs/intro.png) | ![the menu](menu/docs/menu.png) | ![the case](case/preview/assembled.png) |
+| ![the logo](menu/docs/intro.png) | ![the menu](menu/docs/menu.png) | ![the case](case/arcade_wedge/preview/assembled.png) |
 
 [menu/docs/opening.mp4](menu/docs/opening.mp4) is a recording of the opening run, with
 sound.
@@ -35,8 +35,10 @@ It is early, and has run on one console: a Raspberry Pi 4 with 4 GB, called
 
 - The SD card image builds and passes its own checks. It has not been booted on a Pi
   yet.
-- There is no release yet, so a console's Update screen finds nothing to fetch.
-- Of the eight cases, the Arcade Wedge is the one that has been printed whole.
+- There is no release yet, so a console finds nothing to fetch when it looks, as it
+  starts or from its Update screen. A GitHub action makes one from main
+  ([Updates](menu/README.md#updates)); it has not run yet.
+- Of the nine cases, the Arcade Wedge is the one that has been printed whole.
 
 Each README says what was measured, and has a list of what has not been checked.
 [ROADMAP.md](ROADMAP.md) is the plan the work has followed.
@@ -50,8 +52,8 @@ Each README says what was measured, and has a list of what has not been checked.
 | [tested-games/](tested-games/README.md) | The list of tested games, one file a game, and how to add a game or a test by pull request |
 | [third-party-games/](third-party-games/README.md) | Notes on running other people's Linux, x86 and Windows games on the Pi: what ran, how well, and how to test one |
 | [os-image/](os-image/README.md) | Builds the SD card image, with pi-gen in Docker |
-| [motion-tracking/](motion-tracking/README.md) | A test of the camera: the hand tracker, and an app that puts a box on each hand or stretches strings between two pinches |
-| [case/](case/README.md) | Eight printed cases, each drawn by one build123d script, with files to print and a README |
+| [motion-tracking/](motion-tracking/README.md) | A test of the camera: an app that puts a box on each hand or stretches strings between two pinches. The hand tracker it is made with is the Open Game Console Motion library, a repo of its own |
+| [case/](case/README.md) | Nine printed cases, each drawn by one build123d script, with files to print and a README |
 | `gen-images/`, `console-gen-images/` | The eight paintings the opening run is made from, and concept pictures for cases |
 
 ## Try it
@@ -76,11 +78,16 @@ control from phones, what is slow on this Pi's graphics driver, and how to check
 on the real screen. It is written for coding agents and reads as well for people.
 [Add a game](menu/README.md#add-a-game) has how a game joins the menu.
 
+A game played with the hands is made with the Open Game Console Motion library, a repo
+of its own: the hand tracker, and a Godot addon a game copies in.
+[motion-tracking/](motion-tracking/README.md) is a worked example of it.
+
 ## Licence
 
 The console's own work in this repo is under the MIT licence: [LICENSE](LICENSE).
 
 Other people's work it carries keeps its own licence, among it the Jersey fonts (SIL
-Open Font License) and the hand tracker's models (Apache License 2.0).
-[menu/LICENCES.md](menu/LICENCES.md) lists it all, and a console shows the same list
-under Menu, then Licences.
+Open Font License) and the motion library's Godot addon (MIT).
+[menu/LICENCES.md](menu/LICENCES.md) lists it all, with what a console carries besides,
+such as the hand tracker's models (Apache License 2.0), and a console shows the same
+list under Menu, then Licences.

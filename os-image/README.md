@@ -125,7 +125,8 @@ package recommends:
 Everything else the console uses is in Raspberry Pi OS Lite already: `python3` (the
 menu, Wi-Fi screen, gamepad and store use only its standard library), NetworkManager,
 `raspi-config` and `rfkill` (the Wi-Fi country), `openssh-client` (`ssh-keygen`
-checks a release), `curl`, `sudo`, polkit.
+checks a release), `curl`, `sudo`, polkit, and `v4l-utils` (`cec-ctl`, which joins the
+TV's HDMI-CEC bus for its remote: pi-gen's stage 2 installs it).
 
 How it was chosen, on 2026-11-21: wizardbox's `dpkg -l` and `apt-mark showmanual`, and
 its apt history, read over SSH, against this image's `.info` file. Raspberry Pi OS Lite
@@ -172,8 +173,9 @@ Left off, and an open question:
   It would also need its `game.json` and `override.cfg`. The image would grow by about
   a quarter.
 - **Punch Quarry** and **Motion Tracking Test.** Both need a camera, which the console
-  does not ship with, and the hand tracker's Python packages: a virtual environment of
-  155 MB on wizardbox (`~/games/motion-tracking/venv`), made by `pip`, not apt.
+  does not ship with, and the motion library's tracker with its Python packages: a
+  virtual environment of 155 MB on wizardbox (`~/console-motion/venv`), made by `pip`,
+  not apt.
 
 What is in `menu/games/`, which `menu/deploy.sh` copies to a Pi, is left off too: those
 are menu entries for games that are not in this repo.

@@ -12,8 +12,12 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
-  the resting menu can show, deploying, and
-  pressing keys and taking screenshots over SSH. It also covers the opening run before the logo: how its
+  the resting menu can show, a power button on header pins 5 and 6 (shut-down on a Pi 4,
+  a standby switch on either: a Pi 5 cannot be started from them), deploying, and
+  pressing keys and taking screenshots over SSH. [Updates](menu/README.md#updates) has
+  how a release is made (the Release action on GitHub, `.github/workflows/release.yml`,
+  from `menu/pi/VERSION` on main), who signs it, and the look for a newer one that a
+  console makes each time it starts, asking before it fetches. It also covers the opening run before the logo: how its
   pictures and sounds are made
   ([Change how it looks](menu/README.md#change-how-it-looks)), how to record it on the
   Mac ([Check it without standing at the TV](menu/README.md#check-it-without-standing-at-the-tv)),
@@ -21,37 +25,89 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   [menu/docs/opening.mp4](menu/docs/opening.mp4) is that recording, with sound. The
   README's pictures are in `menu/docs/`.
 - `gen-images/`: the eight paintings the menu's opening run is made from
-  (`menu/art/opening/` turns them into `menu/pi/launcher/opening/`). Two models from
+  (`menu/art/opening/` turns them into `menu/pi/launcher/opening/`). Three models from
   Hugging Face cut them up: [SAM](https://huggingface.co/facebook/sam-vit-large) for the
-  hand and gun, and
+  hand and gun,
   [Depth Anything V2](https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf)
-  for the layers by distance. `gen-images/villages/` holds four painted villages:
+  for the layers by distance, and
+  [Stable Diffusion XL's inpainting model](https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1)
+  to paint what each layer hides. `gen-images/villages/` holds four painted villages:
   Willowbend is the Town screen saver's, and `willowbend-sprites/` the painted villagers
   its people are cut from (`menu/art/town/folk.py`; [Screen savers](menu/README.md#screen-savers)
   has how it plays and what it costs).
-- `motion-tracking/`: a test of the camera, and the hand tracker a game would use.
-  It puts a box on each hand the camera sees. Its second mode stretches strings
-  between two pinches, to flick and play: `pi/app/strings.gd` is the pattern for
-  reading a pinch or a flick from a hand's 21 points, and `--puppet` for testing one
-  with scripted hands. Its [README](motion-tracking/README.md) has what was measured
-  and what is unchecked.
+- The motion library (Open Game Console Motion): `~/open-game-console-motion`, a repo
+  of its own. What a game played with the hands is made with. It has the tracker
+  (`console-motion`, a program a console keeps one copy of, in `~/console-motion`),
+  and a Godot addon a game copies in (`addons/console_motion/`): the tracker's frames,
+  the camera's picture, fast hands followed between sightings, a square to hold in
+  place of a button, pinches, and scripted hands for testing. Read its README before
+  making a game with the camera: the least a game does, the tracker's options, the
+  tools for working with no camera, what was measured and what is unchecked.
+  `tools/add_to_game.sh` copies the addon into a game, and `deploy.sh` puts the
+  tracker on a Pi.
+- `motion-tracking/`: a test of the camera, made with that library. It puts a box on
+  each hand the camera sees. Its second mode stretches strings between two pinches, to
+  flick and play: `pi/app/strings.gd` is the pattern for reading a flick from a hand's
+  21 points. Its [README](motion-tracking/README.md) has what was measured and what is
+  unchecked.
 - Punch Quarry: `~/punch-quarry`, a repo of its own. The first game played with the
   hands: smash the blocks that close in round your picture. Its README has how it is
-  made and measured. It uses motion-tracking's tracker.
+  made and measured. It is made with the motion library too.
 - Elbow Room: `~/elbow-room`, a repo of its own. A party game for two players at once,
   side by side in front of the camera, in a run of mini-games. It is the pattern for
   following two players (`pi/app/players.gd`), for a menu worked by hands
   (`choices.gd`), and for rules that run with no screen (`--sim`). No person has
   played it yet: its README has what was measured and what is unchecked, and its
   `PLAN.md` where it stands.
+- Spark Parade: `~/spark-parade`, a repo of its own. A game played to music: notes fly
+  out to the player's reach, and each is swiped with the hand of its colour, the way
+  it points, on the beat. It is the pattern for keeping time with a song
+  (`pi/app/sound.gd`'s `song_time()`, and `lag` and `lean` in `game.gd`), for placing
+  things round a player by their own shoulders, and for songs and their notes made by
+  one script (`dev/make_songs.py`). No person has played it yet: its README has what
+  was measured and what is unchecked.
+- The Hollow Bell: `~/the-hollow-bell`, a repo of its own. A chapter of Wizard Siege
+  seen from Caradoc's eyes, that walks itself. Each arm chooses a rune by where it is
+  held: out to the side or up. The rune's sign then shows round that arm, two or three
+  numbered points for its fist to touch in turn, a different sign for each rune, and
+  the last point casts the spell. An arm that has cast chooses nothing more until it
+  has come away, lowered or drawn in. Both hands up charge a spell, and where the arms
+  go next chooses it: one arm its rune, two arms a fusion of two, each arm then tracing
+  its sign, and both arms down and out the ward, with no sign; the longer the charge,
+  the higher the level. It has two chapters: the keep, and the Greywood, a wood with
+  falls 118 metres tall at the end of the trail. It is the pattern for reading held
+  poses from a player's figure (`game/poses.gd`), for a pattern of points traced after
+  a pose (`SIGNS` there: placed from the arm's own shoulder, touched by nearness or by
+  the way between two looks, and none that an arm falling to rest can finish; and
+  `away()`: where a pattern ends is no choice of the next, since a sign ends in a
+  place or beside one, and in the owner's first play it sometimes chose a rune they
+  had not meant), for showing the player their own figure with the places and points
+  round it, for a clip of a person in each pose made from one photo
+  (`tools/make_poses_clip.py`), for a wood
+  of thousands of billboards drawn in a few MultiMeshes (`game/forest.gd`,
+  `game/plants.gdshader`), and for pixel-art trees, rocks and tiles drawn from numbers
+  (`tools/make_forest_art.py`). The owner has played the held poses on the TV, when
+  they cast by themselves, and the signs in the keep, before an arm had to come away
+  (29 Nov 2026, on a Pi 5 with its ribbon camera: all four signs cast, 58 to 60 frames
+  a second beside 30 looks); nobody has played the charge with its signs, the
+  coming-away rule or the Greywood, and the Greywood's frame rate on the TV is not
+  measured. Its README has what was measured, and the two ways of casting that were
+  tried and dropped.
+- Block Blaster: the owner's iPhone game, a first-person blaster on a block island, in a
+  repo of its own. On the TV (`--couch --lite`) up to four phones play it in split
+  screen. It is the pattern for a 3D game on the Pi, and for 3D split screen (a
+  SubViewport for each pane, looking into one world). Its `docs/CONSOLE.md` has what was
+  measured and what is unchecked. No real phone has played it yet.
 - `case/`: the printed cases, for a Bambu Lab P2S. Each is drawn by one build123d
   script (`uv run` it to remake the files), and its README has the print plates, how
   each part lies on the bed, the hardware, assembly, wiring and the parameters.
-  - Arcade Wedge (with the camera), in the folder itself:
-    [case/README.md](case/README.md). The one that has been printed. Both of its fan
-    clips snapped as the fan went in: [Fan](case/README.md#fan) has why, and the arms
-    drawn since, which are not printed yet:
-    [Try it before printing the shell](case/README.md#try-it-before-printing-the-shell).
+  - Arcade Wedge (with the camera): its README is the folder's own,
+    [case/README.md](case/README.md), and its files are in `case/arcade_wedge/`. The
+    one that has been printed. Both of its fan clips snapped as the fan went in:
+    [Fan](case/README.md#fan) has why, and the arms drawn since, which are not printed
+    yet: [Try it before printing the shell](case/README.md#try-it-before-printing-the-shell).
+    Its base and shell are drawn for a Pi 4 and for a Pi 5, and the Pi 5's are not
+    printed: [What has been checked for the Pi 5](case/README.md#what-has-been-checked-for-the-pi-5).
   - 16-Bit Mini (with or without the camera):
     [case/16bit_mini/README.md](case/16bit_mini/README.md). Not printed:
     [What has been checked](case/16bit_mini/README.md#what-has-been-checked).
@@ -96,9 +152,27 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     [Check before printing](case/dart/README.md#check-before-printing). It too is its
     concept picture seen in a mirror:
     [What differs](case/dart/README.md#what-differs-from-the-concept-picture).
+  - Open Loop (two hoops of cream tube on a tray, the Pi upright on a pegboard in the
+    open, no camera): [case/loop/README.md](case/loop/README.md). Not printed:
+    [What has been checked](case/loop/README.md#what-has-been-checked). Eleven parts
+    in three colours, all solids. Nothing covers the Pi, so every socket and the
+    microSD card are reached with the case assembled. Its hoops print lying on a flat
+    along their backs, two to a plate with a leg of each inside the other:
+    [Printing](case/loop/README.md#printing). Four of its screws are 41 mm down a
+    hole: [Hardware](case/loop/README.md#hardware) has the screwdriver that needs.
+    Not a mirror image, and its picture is of a full-size PC case:
+    [What differs](case/loop/README.md#what-differs-from-the-concept-picture).
   - Run a new part through `uv run case/print_check.py <part>.stl` before calling it
     printable: it makes those two checks layer by layer, and marks both parts that
     failed.
+  - The website's pages for the cases (`/designs/`: one for each, with its model in
+    3D, its pictures and its files to download) are built from this folder by the
+    website's repo, `~/Open Game Console Web`: `npm run designs` there after a case
+    changes or one is added, then deploy. A page reads the opening lines and the
+    Printing and Hardware tables of the case's README, so keep their shape. A new
+    case, or a case newly drawn for a Pi 5, also goes in that repo's
+    `scripts/designs/catalog.py` and `export.sh`: until then its Pi 5 version shows
+    as "coming soon".
 - `os-image/`: the SD card image. `os-image/build.sh` makes it from this repo with
   pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
   menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
@@ -130,6 +204,15 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   - PortMaster: its ready-to-run ARM64 ports, downloaded from its releases. A port
     starts through its own launch script, with a console stand-in for PortMaster's
     control folder (`store/pi/portmaster`), or as its test says.
+  - GOG: the player's own GOG.com games that run here, on the console's own ScummVM
+    or DOSBox, or a Linux build through Box64. Off until a console's owner runs
+    `store/pi/setup-gog.sh`: it signs in as GOG Galaxy does, which GOG's terms forbid
+    without GOG's leave ([GOG](store/README.md#gog) has why, and what has and has not
+    been checked: a real account has signed in, and a DOS game from it played on the TV).
+  - Internet Archive: the MS-DOS games of its software library, searched from a phone
+    and played in DOSBox. Off until a console's owner runs `store/pi/setup-archive.sh`:
+    most are under copyright, and the Archive grants access for research
+    ([Internet Archive](store/README.md#internet-archive)).
   - No game from any source is on the OS image: each downloads when a player asks.
   Read its [README](store/README.md) before changing how games are found or installed:
   what is checked, the index's fields, the badges, and the tools that run it without
@@ -139,6 +222,15 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   Others add games and tests by pull request: its [README](tested-games/README.md) is
   the guide, and has what each badge on a console means (certified, should run,
   unknown, not tested). Never edit `games.json` by hand.
+- `skills/open-game-console/SKILL.md`: the skill for anyone's AI agent that makes a game
+  for the console: the console, choosing how it is played, Godot settings, packing,
+  `game.json`, installing from a USB stick or over SSH, checking it on the TV, sharing
+  it, and this file's rules for games, written for strangers with no access to this
+  Mac, the Pi or the owner's games. The website serves it at
+  `https://opengameconsole.org/make-a-game/SKILL.md` (its repo is
+  `~/Open Game Console Web`: `npm run skill` copies it there, and `npm test` fails while
+  the two differ), and Menu, then Make a game, shows that page's code. When a rule
+  under "What a game must do" changes, change the skill too.
 - Wizard Siege: `~/wizard_game`. Its `docs/COUCH.md` documents the phone controllers,
   the Pi build and the frame rates measured.
 
@@ -149,8 +241,10 @@ stays in its history. Keep each commit fit for a stranger to read:
 
 - **The console only.** A game lives in a repo of its own, the owner's games too:
   Wizard Siege in `~/wizard_game`, Punch Quarry in `~/punch-quarry`, Elbow Room in
-  `~/elbow-room`. The camera test in `motion-tracking/` is the one app kept here. A doc
-  may name a game as its example, and links only to files in this repo.
+  `~/elbow-room`. The camera test in `motion-tracking/` is the one app kept here. The
+  motion library is in a repo of its own as well (`~/open-game-console-motion`), and
+  the camera test carries a copy of its addon. A doc may name a game as its example,
+  and links only to files in this repo.
 - **Your own games' menu entries** go in `menu/games/`, which git ignores and
   `menu/deploy.sh` copies to the Pi all the same.
 - **Task notes** stay in `backlog/`, which git ignores. A doc says "TASK-15" and
@@ -162,8 +256,12 @@ stays in its history. Keep each commit fit for a stranger to read:
   (`--puppet`). The home's network names, the owner's room, a person's face and an
   account's name are what this keeps out.
 - **Commit as `dave@opengameconsole.org`**: look at `git config user.email` first.
-- **Keys stay on the Mac.** `menu/pi/release-signers` has the release key's public
-  half, and its private half is in `~/.config/open-game-console/`.
+- **Private keys stay out of the repo.** `menu/pi/release-signers` has the public
+  halves of the two keys a release may be signed with. The Mac's private half is in
+  `~/.config/open-game-console/` and goes nowhere else. The Release action's is a
+  secret of the repo on GitHub (`RELEASE_SIGNING_KEY`), for releases only: the owner
+  chose that on 29 Nov 2026, so that an action can publish a release
+  ([Updates](menu/README.md#updates)).
 
 ## The machine
 
@@ -174,17 +272,17 @@ stays in its history. Keep each commit fit for a stranger to read:
 | Screen | 1080p, set by the menu as it starts, or 720p chosen in Menu, then Screen. At 4K a game runs out of graphics memory. A TV unplugged and plugged back in comes back at its own size (4K): `sudo systemctl restart console` |
 | Engine | Godot 4.7.2 arm64 at `~/godot/godot`, running an exported pack with `--main-pack` |
 | Renderer | Godot's Vulkan "Mobile" renderer, on Mesa's V3DV driver |
-| Controls | Phones. The menu is worked from a phone too (its remote is a page on port 8080), or a gamepad or keyboard. A game with no page for phones gets the console's gamepad page on that port |
-| USB controllers | None ships with it. Wired Xbox, PlayStation, Switch and most PC pads work with the drivers in Raspberry Pi OS's kernel, so the image needs none added. Wireless ones pair in Menu, then Bluetooth controllers (no real pad tried yet), and a pad no layout knows has its buttons set up from the guide. Read [Which controllers work](menu/README.md#which-controllers-work) before adding a driver, for a pad whose buttons are mixed up, or for a wireless Xbox pad |
+| Controls | Phones. The menu is worked from a phone too (its remote is a page on port 8080), or a gamepad, a keyboard, or the TV's own remote over HDMI-CEC ([The TV's remote](menu/README.md#the-tvs-remote): wizardbox's Samsung passes its arrows, OK and Play, but its Back only sometimes). A game with no page for phones gets the console's gamepad page on that port |
+| USB controllers | None ships with it. Wired Xbox, PlayStation, Switch and most PC pads work with the drivers in Raspberry Pi OS's kernel, so the image needs none added. Wireless ones pair in Menu, then Bluetooth controllers (no real pad tried yet), and a pad no layout knows has its buttons set up from the guide. A cheap pad whose driver gives it a joystick's buttons (a DragonRise SNES-style pad, tried) is read through SDL's layout for it, by games and by the console's way out of a game alike. Read [Which controllers work](menu/README.md#which-controllers-work) before adding a driver, for a pad whose buttons are mixed up, or for a wireless Xbox pad |
 | Network | A cable to the router, or Wi-Fi joined from the menu (Menu, then Wi-Fi: [Wi-Fi](menu/README.md#wi-fi)). A console with neither raises a Wi-Fi network of its own after 20 seconds, for a phone to join from the guide's code and choose the home network ([Wi-Fi](menu/README.md#wi-fi); not yet tried with the cable out). The image carries a Wi-Fi country (US unless `build.sh --country` says another), so the radio is on from the first boot |
-| Camera | The one chosen in Menu, then Camera; with none chosen, a USB webcam if one is plugged in (a Logitech BRIO, read with `v4l2-ctl` at 640x480), else an OV5647 on the ribbon connector, read with `rpicam-vid`. On this Pi the ribbon input stopped receiving on 19 Nov 2026, with two cameras and two cables: the webcam is what works. The same card in a Pi 5 on 28 Nov 2026 read an OV5647 on its ribbon, 30 frames a second. A Pi 5 pads each row of the raw frames `rpicam-vid` writes (768 bytes for 704 pixels, 384 for 320): the menu's Camera screen takes the padding out, and whatever else reads the camera must too, or its picture is bands of colour |
+| Camera | The one chosen in Menu, then Camera; with none chosen, a USB webcam if one is plugged in (a Logitech BRIO, read with `v4l2-ctl` at 640x480), else an OV5647 on the ribbon connector, read with `rpicam-vid`. On this Pi the ribbon input stopped receiving on 19 Nov 2026, with two cameras and two cables: the webcam is what works. The same card in a Pi 5 on 28 Nov 2026 read an OV5647 on its ribbon, 30 frames a second. A Pi 5 pads each row of the raw frames `rpicam-vid` writes (768 bytes for 704 pixels, 384 for 320): the motion library's tracker and the menu's Camera screen take the padding out, and a game that reads the camera itself must too, or its picture is bands of colour |
 
 The menu quits while a game runs, so a game has the whole machine. `session.py` starts
 a game with `ALSA_CARD` set to the sound output chosen in the menu (play through ALSA's
 default device and it follows), `CONSOLE_SAFE_AREA` (below), any controller layouts
 set up in the menu in `SDL_GAMECONTROLLERCONFIG`, and the camera chosen in the menu in
 `CONSOLE_CAMERA`: "auto", "ribbon", or a webcam's name under `/dev/v4l/by-id`, which
-survives unplugging. motion-tracking's tracker reads it; a game that opens a camera
+survives unplugging. The motion library's tracker reads it; a game that opens a camera
 itself should too.
 
 ## What a game must do
@@ -223,7 +321,7 @@ No one can press anything on the TV.
   `name="console-remote"` anywhere in its text, so a page that holds the words whole
   is taken for the remote and never opened.
 - Close from a phone. A game that exits returns to the menu. The console's own way
-  back out of a game needs a keyboard, a gamepad or its gamepad page, and a game with
+  back out of a game needs a keyboard, a gamepad, the TV's remote or its gamepad page, and a game with
   a page of its own has taken that page's place.
 - Keep a player's seat when their phone drops. Phones lock and browsers reload: the
   page keeps a token and gets its seat back, and the game covers for it meanwhile.
@@ -252,8 +350,19 @@ how, and what was measured).
   player 1 the first pad it finds (SRB2 does) gives it to that controller.
 - It has a D-pad, A, B, X, Y, Start and Select. No sticks, triggers or shoulder
   buttons: a game that needs them needs its own page.
+- A game played with a mouse puts `mouse` in its `input`, and phones get a touchpad
+  as well, a key away: drag to move one virtual mouse, Left and Right buttons, and a
+  keyboard with Esc, the arrows and F1 to F12. Of `mouse` and `pad`, the one named
+  first is what phones open on
+  ([A touchpad](menu/README.md#a-touchpad-for-games-played-with-a-mouse)).
+- A game can have custom gamepads: one JSON file each in `menu/pi/gamepads/`, offered
+  to its players beside the standard one. To add one, follow the skill
+  `.claude/skills/add-custom-gamepad/SKILL.md` ([Custom gamepads](menu/README.md#custom-gamepads)).
 - Home is the console's. Held for a second it ends the game, so the game needs no way
   out of its own for phones.
+- Players can remap any of the gamepad's buttons to a key or a mouse button (Remap on
+  the console's gamepad), kept for the game: a key the gamepad lacks is theirs to add
+  ([Remapping buttons](menu/README.md#remapping-buttons)).
 - A press reaches the game about 30 ms after it leaves the phone, with the console on
   its cable.
 - A phone that drops keeps its controller, with every button let go. The game sees
@@ -301,7 +410,18 @@ frames a second to 54.
   (`rendering/driver/depth_prepass/enable=false`): on, everything is drawn twice. Nine
   boxes took 19.9 ms a frame with it and 13.2 without. Leave MSAA off (2x took a 31 ms
   frame to 77), and draw the 3D at the screen's own size: at half size, scaled up, it
-  was slower.
+  was slower. That was nine boxes; a whole 3D world is the other way (below).
+- For a 3D game, use the OpenGL renderer: `--rendering-method gl_compatibility
+  --rendering-driver opengl3_es` in the entry's command. Block Blaster on its own Vulkan
+  renderer (Mobile) never drew a frame: compiling its scene's shaders kept every core
+  busy for over a minute.
+- A whole 3D world runs out of pixels. Block Blaster drew one view at 8 frames a
+  second at 1080p, 25 at 960×540 and 37 at 640×360. Drawn at 640×360 for the whole
+  screen (each pane a share of it) and stretched to fill it, one to four players drew
+  27 to 30. Unlit materials, with each face's shade in the vertex colours, took two
+  players from 22 to 29.
+- Lay an overlay over one pane, such as the gun in hand, inside that pane's own
+  SubViewport, not over the whole screen: each full-screen layer is another 9 ms.
 - Count the pixels, not the detail. There a pixel costs about the same whatever is
   drawn in it: about 3 ms for a million in 3D with no lighting, more in 2D (a
   full-screen 2D backdrop cost the menu 15 ms a frame). A frame with nothing drawn
@@ -319,13 +439,19 @@ second, two phones' split screen about 45, four 33 to 40.
 - On a split screen, look closer the more panes there are.
 - Draw the world once and give each pane a camera on it, with every layer that culls
   told all the panes' rectangles.
+- In 3D, give each pane a SubViewport with no world of its own: it draws the game's,
+  through its own camera. Put what only one player should see, or should not (their own
+  figure, the snow round them), on a layer of its own, and leave it out of the other
+  cameras' `cull_mask`. Block Blaster's `CouchPane` is the pattern.
 
 ### Leave the cores to the hand tracker, if the game uses the camera
 
-`motion-tracking/pi/tracker/tracker.py` finds hands and writes them down a pipe, a box
-and 21 points each. Following one hand takes three of the four cores about 25 ms a
-frame. These were measured off-screen. The one run on the TV so far came close: 22
-looks a second for a real hand, 108 buffers:
+The motion library's tracker (`console-motion`) finds hands and writes them down a
+pipe, a box and 21 points each. A game reads it through the library's Godot addon
+(`tracker.gd`): make the game with that library, not from a copy of another game's
+code. Following one hand takes three of the four cores about 25 ms a frame. These were
+measured off-screen. The one run on the TV so far came close: 22 looks a second for a
+real hand, 108 buffers:
 
 - With the tracker running beside a Godot screen: 25 looks a second for one hand, 19
   for two, 27 with `--hands=1`.
@@ -339,19 +465,95 @@ looks a second for a real hand, 108 buffers:
   Quarry cannot: drawing 60 frames a second, it has two hands looked for 16 times a
   second on the TV, and one 19 times off-screen. Holding it to 30 frames gained a
   look or two.
-- Where hands move fast, follow arms, not hands (`--follow=arms`, `body.py`). Played
+- Where hands move fast, follow arms, not hands (`--follow=arms`). Played
   for real, Punch Quarry lost every punched hand: followed by its fingers, a hand has
   left its square between two looks. A body-pose model finds both fists in one 25 ms
   look, 25 times a second in the game, whatever they did since the last.
+- For two players at once, ask for `--follow=arms --players=2`: a player in each half
+  of the picture, looked at by turns, each with their whole figure of seventeen
+  points. Measured with a clip, on the TV: 29 looks a second in all, so each player is
+  found 14 times a second, beside a game drawing 60 frames a second. Send the picture
+  whole: asking for a smaller one (`--picture`) cost five looks a second. Elbow Room's
+  `players.gd` is the pattern.
+- Expect more people in the room than players. Following arms, the tracker takes the
+  figure nearest the middle of the picture: the owner's gloves in Punch Quarry went to
+  people watching. Ask for `--pick=hands-up` too (the library's 0.3.0): nobody is
+  followed until they have held both hands up for a moment, and then that body alone.
+  The game asks for it on the screen, shows who is being picked (`player.picked`), puts
+  nothing there to strike until somebody is followed, and calls `tracker.let_go()` as
+  each new game begins, so the next player can take over. Punch Quarry's `main.gd` is
+  the pattern for one player and Elbow Room's line-up for two. On clips of three and
+  four people it followed the right one in every look, where without it the wrong one
+  was followed in all of them. No person has tried it yet.
 - Count the whole path between two sightings of a hand, not the sightings alone, draw
   the hand every frame a little ahead of its last sighting, and carry a fast swing on
-  a moment when its fist drops out of sight (Punch Quarry's `game.gd`).
+  a moment when its fist drops out of sight. The addon's `follower.gd` does all three
+  (Punch Quarry's `game.gd` is the pattern for using it).
+- A game that shows no picture and places a cursor by the player's shoulders magnifies
+  every error in them. Keep the shoulders through a look in which the model is unsure
+  of one, hold back a fist or a shoulder that leaps in one look until the next agrees,
+  follow each fist with the addon's `follower.gd`, and make every button a `hold.gd`
+  square. The Hollow Bell's arm version dropped both cursors whenever either shoulder
+  was unsure for one look: with made-up jitter it never held a button in 8 s, and
+  made the other way it held one in 0.6 s.
+- Cast, choose and strike with poses that are held, not with motions that have to be
+  read. In The Hollow Bell the owner tried strokes of an arm ended by a pause, then
+  flicks of a hand followed by its fingers, and could rely only on both hands raised.
+  Give each place a wide way in and a wider way out, cast a moment after an arm
+  arrives, and repeat while it stays, so that the same thing can be done fast. A real
+  arm at full stretch puts its fist 2.1 to 2.8 shoulder widths from its shoulder,
+  through the tracker's model; the addon's made-up figure stops at 1.7.
+- A pose can hold something for the next one to let go: in The Hollow Bell both hands
+  up charge, and the places the arms come to next choose the spell. Take an arm's place
+  as chosen only when it came there after the charge began, has stayed a tenth of a
+  second and has slowed: an arm swung from the top to level passes up and out on the
+  way. Let the first arm to choose wait a moment for the other. Through the tracker's
+  model, an arm's angle from its own shoulder read within 3 degrees of the truth above
+  level and 7 to 11 degrees nearer level below it, so places 35 to 45 degrees apart
+  are told apart.
+- Two hands followed by their fingers beside a 3D game were seen only ten times a
+  second on the TV, with the game at 44 to 46 frames (The Hollow Bell's finger
+  version, from its log of the owner's play). Its arms were seen 24 to 28 times, at 60.
+- For a hand followed by its fingers, read where it is from its palm (the wrist and the
+  four knuckles), not its box: the box shrinks as the fingers close, which reads as a
+  move. A finger is curled when its tip is nearer the wrist than its middle joint:
+  through the tracker's model, photos of open fingers came out at 1.30 to 1.35 of
+  that, and a fist's at 0.57 to 0.73. Keep a hand's place off the screen while reading
+  it, and clamp only to draw: a clamped leap is too short to be caught as a bad look.
 - The hands are the controller: put every choice on them, a block to strike or a
-  square to hold, as the rule for phones above puts every choice on a phone.
+  square to hold (the addon's `hold.gd`), as the rule for phones above puts every
+  choice on a phone. Every choice but leaving: nothing on the screen leaves the game.
+  The owner found an EXIT square too easy to hold by accident (29 Nov 2026), and took
+  it out of every game played with the hands. Leaving is the console's, Home held on a
+  gamepad: the phone's, served while a game with no `phones` in its `input` runs, or a
+  controller plugged in. Esc on a keyboard too. The `info` line in `game.json` says so
+  ("Camera, and a gamepad to leave").
+- Test with no camera: scripted hands (the addon's `puppet.gd`, `--puppet` in the
+  camera test), a clip played to the real tracker (`--source`), and the library's
+  `tools/offscreen.sh` on the Pi with no TV.
 - Two hands are looked at one after the other. Looking at both at once on two cores
   each was no quicker: the Pi's memory is the limit, not its cores.
 - These games run from their folders with `godot --path`, as the menu does. Such a
   project has no `class_name`s: its scripts `preload` each other.
+
+### Keep time by the song, if the game is played to music
+
+Spark Parade is the pattern: 60 frames a second on the TV, beside a tracker looking 28
+times a second, with the game's clock 2 ms from the song's on average.
+
+- The song's clock is the sound's, not the frames': `get_playback_position()` and
+  `AudioServer.get_time_since_last_mix()`, less how late the sound is heard. Godot's
+  `AudioServer.get_output_latency()` says 0 on the Pi: take the engine's own buffer,
+  15 ms, and leave what the TV adds to be learned.
+- Play WAV files, which cost nothing to play, and read them on a `Thread` as the game
+  starts. A 5 MB song read as it was chosen stopped the game for a moment and ran the
+  sound dry (`ALSA ... underrun occurred` in the log).
+- The camera reports a fist about a tenth of a second after it was there. Date each
+  sighting back by that, time a blow at the point of the swing nearest its target
+  (between two sightings, not at the later one), and learn the rest from how early or
+  late the player's own blows fall. A TV adds a delay of its own that nothing measures.
+- Leave what is struck on show a moment after its beat. The player swings on the beat
+  and sees their picture's hand arrive a tenth of a second later.
 
 ### Keep words inside the TV's margin
 
@@ -372,6 +574,10 @@ Building a level takes this Pi six or seven seconds, with the game deaf meanwhil
 - Put the words on the TV, and send the phones their message, before the wait begins.
 - Give the page twenty seconds of quiet at those moments before it takes the game for
   lost.
+- Work that would stop the game for more than a frame goes on a `Thread`, reading a
+  copy of what it needs, and its result is swapped in when ready. Block Blaster's
+  chunks of island took the Pi 80 ms each to rebuild, once for every block a shot
+  popped. Several threads at once were no quicker than one, in GDScript.
 
 ## Checking a game on the Pi
 
@@ -399,6 +605,10 @@ sudo dmesg | grep -i "out of memory"                   # what killed it, if anyt
 ```
 
 - [menu/README.md](menu/README.md) has the commands to press keys and take a screenshot.
+- A screenshot costs the running game a frame: with `grim` taking one every fifteen
+  seconds, Spark Parade drew a frame of 30 to 60 ms every fifteen seconds. Without,
+  it drew one frame over 17 ms in four minutes. Do not judge how even a game's frames
+  are from a run that takes them.
 - `~/staging-phones/try.sh` on the Pi starts the phone-duel entry from the menu with
   other arguments, samples memory and frame rate, and puts the entry back. Copy it for
   another game.
@@ -408,7 +618,10 @@ sudo dmesg | grep -i "out of memory"                   # what killed it, if anyt
 - A TV that is off reads as unplugged (`cat /sys/class/drm/card1-HDMI-A-1/status` says
   `disconnected`): a game then draws one frame a second and cannot open the HDMI sound.
   Look before measuring. A screen in memory measures drawing without the TV
-  (`store/dev/offscreen.sh` is the pattern).
+  (`store/dev/offscreen.sh` is the pattern), but not with Godot's OpenGL renderer:
+  there `cage`'s headless backend cannot hand frames over (`Failed to get backend DRM
+  FD`), and an empty project draws 13 frames a second. Such numbers compare only with
+  each other.
 - A game that draws a lot may be fine on a small screen and far too slow at 1080p:
   VertSky made 57 frames a second at 640×480 and 6 at 1080p
   ([third-party-games](third-party-games/README.md#portmasters-list)).
