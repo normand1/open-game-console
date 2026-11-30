@@ -542,11 +542,25 @@ What 50 needs: DOSBox held to a share of a core (`cycles=max 30%`, and 20% at th
 
 So 50 at the largest view now takes under a third of a Pi 5's core. At 1.5 GHz, the
 lowest the Pi 5's processor goes, it drew 60 at the largest view even with the 2x
-scaler. **A Pi 4 has not run it.** Its core is two to three times slower than a Pi 5's,
-which by these numbers puts it near 50 to 60 at the largest view: an estimate. Not
-tried: a scene with enemies firing, and DOSBox-X (2025.02.01 in Debian) in place of
-the console's DOSBox 0.74, which on ARM64 has no dynamic core and runs every game on
-its interpreter. Sound was not recorded this time.
+scaler.
+
+**On a Pi 4** (wizardbox's card moved into a Pi 4 Model B Rev 1.2 at 1.5 GHz, the same
+day, on Wi-Fi), downloaded afresh and started from the menu in the same way:
+
+| Play, 10 s | Game's own view | Largest view |
+|---|---|---|
+| Turning on the spot | 60.2 | 60.1 |
+| Walking in a circle | 60.2 | 59.5 |
+| Turning and firing, easiest level | | 60.2 |
+| Turning and firing, "Bring 'em on!", guards shooting until the player died | | 58 to 60 each second until the death |
+
+DOSBox took 85 to 91% of the core; the processor stayed at 1.5 GHz and under 55 °C,
+never throttled. Its sound, recorded by DOSBox (Ctrl+F6) over 11 s of play, had sound
+in 82% of it. Not tried: DOSBox-X (2025.02.01 in Debian) in place of the console's
+DOSBox 0.74, which on ARM64 has no dynamic core and runs every game on its
+interpreter; nor the SD image, which has not been on a Pi. It carries the same store
+code, and its Get Games has no Internet Archive and no DOSBox until `setup-archive.sh`,
+which installs the same DOSBox from Debian.
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.
