@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Get Games: the console's store, with games from several sources (hub.py): itch.io,
-and PortMaster.
+PortMaster, and GOG and the Internet Archive where config.json turns them on (gog.py
+and archive.py say why they are off).
 
 The menu starts this like any game (see ../game.json), and it has the machine to itself
-while it runs. It starts three things and ends when the player goes back to the menu:
+while it runs. It starts three things and ends when the player goes back to the menu,
+or presses Play on an installed game: then it names that game in the session's
+console-play-next.json as it ends, and session.py starts it with no menu between:
 
     the web server   the phones' page, on the port the menu's remote just gave up
     butler's daemon  itch.io's own installer, which does the signing in and downloading
@@ -21,7 +24,10 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_SCREEN     "0" for no TV screen (tests, a look from a laptop)
     STORE_KEEP_FREE  bytes an install must leave free on the card  1000000000
     STORE_PORTMASTER PortMaster's list of ports, an address          its latest release's ports.json
+    STORE_GOG        "1" for the GOG source (config.json's "gog")   off
+    STORE_ARCHIVE    "1" for the Internet Archive's (its "archive")  off
     CONSOLE_ADDRESS  the address phones are shown, "none" for none  this machine's
+    CONSOLE_TV       the console's tv_remote.py, for the page's TV menu  ~/console/tv_remote.py
     GODOT            the Godot binary                              ~/godot/godot
 """
 from __future__ import annotations
@@ -38,7 +44,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import archive  # noqa: E402
 import catalogue  # noqa: E402
+import gog  # noqa: E402
 import portmaster  # noqa: E402
 import web  # noqa: E402
 from butlerd import Butlerd, ButlerGone, daemon_command  # noqa: E402
@@ -46,6 +54,39 @@ from hub import Hub, load_index  # noqa: E402
 from store import KEEP_FREE, Store, lan_address, read_config  # noqa: E402
 
 VERSION = "0.1"
+# Where the game to start next is named for session.py, which reads it as this ends.
+PLAY_NEXT = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "console-play-next.json"
+
+
+def tv_through(script: Path, log):
+    """The page's TV menu: each press done by the console's tv_remote.py (as a program,
+    which prints {"ok", "say"}), one at a time, as it may wait for a TV to wake."""
+    lock = threading.Lock()
+
+    def tv(action: str, arg: str = "") -> dict:
+        if not script.is_file():
+            return {"ok": False, "say": "This console cannot reach the TV."}
+        with lock:
+            try:
+                done = subprocess.run([sys.executable, str(script), action] + ([arg] if arg else []),
+                                      capture_output=True, text=True, timeout=30)
+                result = json.loads((done.stdout.strip().splitlines() or ["{}"])[-1])
+            except (OSError, subprocess.SubprocessError, ValueError) as error:
+                log(f"the TV's {action}: {error}")
+                return {"ok": False, "say": "The console could not reach the TV."}
+        return result if isinstance(result, dict) else {"ok": False, "say": "The console could not reach the TV."}
+    return tv
+
+
+def hand_on(game: dict, log) -> None:
+    """Names the game Play was pressed on for session.py: {"id": its folder in the
+    games folder}. Written whole, so the session reads all of it or none."""
+    try:
+        part = PLAY_NEXT.with_name(PLAY_NEXT.name + ".part")
+        part.write_text(json.dumps({"id": game["entry"]}) + "\n")
+        os.replace(part, PLAY_NEXT)
+    except OSError as error:
+        log(f"could not hand {game['title']} on to the console: {error}")
 USER_AGENT = f"open-game-console-store/{VERSION}"
 
 
@@ -110,7 +151,16 @@ def main() -> int:
                                   hardware=store.hardware, keep_free=keep_free, card=card,
                                   list_url=os.environ.get("STORE_PORTMASTER") or portmaster.LIST_URL,
                                   console=console, address=address)
-    hub = Hub([store, ports], console=console, address=address, free_space=store._free, log=log,
+    sources = [store, ports]
+    if config.get("gog") is True or os.environ.get("STORE_GOG") == "1":
+        sources.append(gog.Gog(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,
+                               card=card, console=console, address=address,
+                               client_id=str(config.get("gog_client_id") or gog.CLIENT_ID),
+                               client_secret=str(config.get("gog_client_secret") or gog.CLIENT_SECRET)))
+    if config.get("archive") is True or os.environ.get("STORE_ARCHIVE") == "1":
+        sources.append(archive.Archive(home=home, games_dir=games_dir, log=log, hardware=store.hardware,
+                                       keep_free=keep_free, card=card, console=console, address=address))
+    hub = Hub(sources, console=console, address=address, free_space=store._free, log=log,
               hardware=catalogue.hardware_words(store.hardware["board"], store.hardware["memory"])
               if store.hardware else "")
 
@@ -118,7 +168,9 @@ def main() -> int:
     server = None
     for attempt in range(20):
         try:
-            server = web.serve(hub, HERE.parent / "page" / "index.html", port, log)
+            server = web.serve(hub, HERE.parent / "page" / "index.html", port, log,
+                               tv=tv_through(Path(os.environ.get("CONSOLE_TV")
+                                                  or Path.home() / "console" / "tv_remote.py"), log))
             break
         except OSError as error:
             if attempt == 19:
@@ -149,8 +201,15 @@ def main() -> int:
     except KeyboardInterrupt:
         pass
 
-    log("closing")
-    time.sleep(0.4)  # long enough for the phone that pressed Back to get its answer
+    starting = hub.starting
+    if starting:
+        hand_on(starting, log)
+        log(f"closing, for {starting['title']}")
+    else:
+        log("closing")
+    # Long enough for the phone that pressed Back to get its answer; for Play, for every
+    # phone and the TV to see what is starting (they look every 0.7 and 0.5 s).
+    time.sleep(1.0 if starting else 0.4)
     hub.close()
     if server is not None:
         server.shutdown()

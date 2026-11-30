@@ -16,12 +16,22 @@ before there were others: a phone with an older page open keeps working.
     POST /api/cancel        {"source", "id"}
     POST /api/remove        {"source", "id"}
     POST /api/leave         back to the console's menu
+    POST /api/play          {"source", "id"} -> {"title"}: an installed game, started in
+                            Get Games' place once it has closed (hub.py's play)
+    POST /api/tv            {"do": one of TV_ACTIONS, "arg": for "set"} -> {"ok", "say"}, and
+                            for status "volume", "settings" and "power": the page's TV menu,
+                            done by the console's tv_remote.py (main.py)
+  A source that signs in (itch.io, GOG):
+    POST /api/signin/start  {"source"} -> {"url": the page that signs the player in}
+    POST /api/signin        {"source", "code": ...} or itch.io's {"key": ...}; GOG's "code"
+                            may be the whole address its sign-in ended on
+    POST /api/signout       {"source"}
+    POST /api/owned/again   {"source"}: ask for the account's games again
+  A source that searches (the Internet Archive, "searches" in its state):
+    POST /api/search        {"source", "q"} -> {"found": N}; the results become its
+                            "search" section, which both screens then show
   itch.io's own:
     GET  /api/owned         the account's games
-    POST /api/owned/again
-    POST /api/signin/start  -> {"url": the itch.io page that gives a code}
-    POST /api/signin        {"code": ...} or {"key": ...}
-    POST /api/signout
 
 A call that cannot be done answers 400 with {"error": words for the screen}.
 
@@ -58,7 +68,11 @@ FONTS = ("/jersey10.ttf", "/jersey25.ttf")
 # The calls only a trusted phone may make.
 GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout")
 # The calls for one source, named in their body ("source", itch.io when it is not).
-SOURCED = ("/api/install", "/api/update", "/api/cancel", "/api/remove", "/api/section")
+SOURCED = ("/api/install", "/api/update", "/api/cancel", "/api/remove", "/api/section",
+           "/api/signin/start", "/api/signin", "/api/signout", "/api/owned/again", "/api/search")
+# What the page's TV menu may ask for (the console's tv_remote.py ACTIONS).
+TV_ACTIONS = ("status", "volume-up", "volume-down", "mute", "show", "on", "off", "set")
+TV_MORE = ("volume", "settings", "power")  # what an answer may carry besides its words
 UNTRUSTED = ("This phone has not typed the TV's code yet. Go back to the menu, choose Menu, "
              "then Trust this phone, and type the code the TV shows.")
 
@@ -130,8 +144,11 @@ class QuietServer(ThreadingHTTPServer):
 
 
 def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
-          trusted: Callable[[str], bool] = trusted_phone, trust_this_machine: bool = True) -> ThreadingHTTPServer:
-    """Start answering on `port` (0 picks a free one). Returns the server; .shutdown() stops it."""
+          trusted: Callable[[str], bool] = trusted_phone, trust_this_machine: bool = True,
+          tv: Callable[..., dict] | None = None) -> ThreadingHTTPServer:
+    """Start answering on `port` (0 picks a free one). Returns the server; .shutdown() stops it.
+    `tv` does one of TV_ACTIONS and returns {"ok", "say"}: None for a console with no way
+    to the TV."""
     itch = hub.sources.get("itch")
 
     def itch_only():
@@ -248,12 +265,15 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
 
         def _do(self, path: str, body: dict) -> dict:
             source = hub.get(body.get("source", "itch")) if path in SOURCED else None
+            if path.startswith("/api/signin") or path in ("/api/signout", "/api/owned/again"):
+                if not hasattr(source, "signin_start"):
+                    raise Refused("Nobody signs in to get games from there.")
             if path == "/api/signin/start":
-                return itch_only().signin_start()
+                return source.signin_start()
             if path == "/api/signin":
-                return itch_only().signin_finish(code=str(body.get("code") or ""), key=str(body.get("key") or ""))
+                return source.signin_finish(code=str(body.get("code") or ""), key=str(body.get("key") or ""))
             if path == "/api/signout":
-                itch_only().signout()
+                source.signout()
             elif path == "/api/install":
                 if "itch" in body and source is itch:  # one of the account's games, not tested
                     itch.install_untested(body.get("itch"))
@@ -269,6 +289,18 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
                 hub.choose(body.get("source"))
             elif path == "/api/leave":
                 hub.leave.set()
+            elif path == "/api/play":
+                return dict(hub.play(body.get("source", "itch"), body.get("id")), ok=True)
+            elif path == "/api/tv":
+                action, arg = body.get("do"), body.get("arg", "")
+                if action not in TV_ACTIONS or not isinstance(arg, str) or len(arg) > 40:
+                    raise Refused("The console does not know that.")
+                if tv is None:
+                    return {"ok": False, "say": "This console cannot reach the TV."}
+                result = tv(action, arg) if arg else tv(action)
+                answer = {"ok": result.get("ok") is True, "say": str(result.get("say") or "")}
+                answer.update({more: result[more] for more in TV_MORE if isinstance(result.get(more), (dict, str))})
+                return answer
             elif path == "/api/pair":
                 # A phone opened the page from the TV's code: it can see the TV.
                 token = self.headers.get("X-Console-Phone") or ""
@@ -280,7 +312,11 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
             elif path == "/api/section":
                 source.choose_section(body.get("section"), body.get("filter"))
             elif path == "/api/owned/again":
-                return {"ok": True, "asking": itch_only().refresh_owned()}
+                return {"ok": True, "asking": source.refresh_owned()}
+            elif path == "/api/search":
+                if not hasattr(source, "search"):
+                    raise Refused("There is no searching there.")
+                return dict(source.search(body.get("q")), ok=True)
             else:
                 raise KeyError(path)
             return {"ok": True}

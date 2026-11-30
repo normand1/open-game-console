@@ -649,6 +649,15 @@ class PortMaster:
             self._rev += 1
             self._wake.notify_all()
 
+    def entry(self, game_id: object) -> Path:
+        """An installed game's menu entry, the folder Play starts (hub.py)."""
+        game = self._game(game_id)
+        with self._lock:
+            status = self._status.get(game["id"])
+            if status is None or status["state"] != "installed":
+                raise Refused("That game is not installed.")
+        return self.games_dir / (PREFIX + game["id"])
+
     def cancel(self, game_id: object) -> None:
         game = self._game(game_id)
         with self._lock:

@@ -976,12 +976,107 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(client.post("/api/leave")[0], 200)
         self.assertTrue(client.hub.leave.is_set())
 
+    def test_play_closes_the_store_for_an_installed_game(self) -> None:
+        client = self.signed_in()
+        self.assertEqual(client.post("/api/play", {"id": "cave-game"})[0], 400, "not installed yet")
+        self.assertFalse(client.hub.leave.is_set())
+        client.post("/api/install", {"id": "cave-game"})
+        client.wait("cave-game", "installed")
+        self.assertEqual(client.state()["starting"], "")
+        # Any phone may: starting a game changes nothing on the console, as in the menu.
+        self.assertEqual(client.post("/api/play", {"id": "cave-game"}), (200, {"title": "Cave Game", "ok": True}))
+        self.assertTrue(client.hub.leave.is_set(), "the store closes")
+        self.assertEqual(client.hub.starting, {"entry": "itch-cave-game", "title": "Cave Game"},
+                         "and names the game's menu entry for the console to start")
+        self.assertEqual(client.state()["starting"], "Cave Game", "every screen is told what is starting")
+
+    def test_play_waits_for_an_install_it_would_cut_short(self) -> None:
+        self.world.add_runtime("emu-1", {"exec": "{runtime}/emu"})
+        client = self.signed_in()
+        client.post("/api/install", {"id": "cave-game"})
+        client.wait("cave-game", "installed")
+        self.world.itch.update(steps=200, pace=0.02)
+        self.world.write()
+        client.post("/api/install", {"id": "old-game"})
+        status, answer = client.post("/api/play", {"id": "cave-game"})
+        self.assertEqual(status, 400)
+        self.assertIn("Wait for it to finish, or stop it", answer["error"])
+        self.assertFalse(client.hub.leave.is_set())
+        client.post("/api/cancel", {"id": "old-game"})
+        client.wait("old-game", "get")
+        self.assertEqual(client.post("/api/play", {"id": "cave-game"})[0], 200)
+
+    def test_play_refuses_a_game_whose_menu_entry_has_gone(self) -> None:
+        client = self.signed_in()
+        client.post("/api/install", {"id": "cave-game"})
+        client.wait("cave-game", "installed")
+        (self.world.games_dir / "itch-cave-game" / "game.json").unlink()
+        status, answer = client.post("/api/play", {"id": "cave-game"})
+        self.assertEqual(status, 400)
+        self.assertIn("install it again", answer["error"])
+        self.assertIsNone(client.hub.starting)
+
+    def test_the_pages_tv_menu_is_done_by_the_console(self) -> None:
+        client = self.world.open()
+        self.assertEqual(client.post("/api/tv", {"do": "volume-up"}),
+                         (200, {"ok": False, "say": "This console cannot reach the TV."}), "a store with no TV")
+        asked = []
+        server = web.serve(client.hub, HERE.parent / "pi" / "page" / "index.html", 0, lambda _m: None,
+                           trusted=lambda _token: False, trust_this_machine=False,
+                           tv=lambda action, arg="": asked.append((action, arg)) or {
+                               "ok": True, "say": "Done.", "settings": {"wake_with_phones": arg.endswith("on")},
+                               "secret": "not passed on"})
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        phone = Client(client.store, server.server_address[1], client.hub)
+        # Any phone may: the TV's volume and power change nothing on the console.
+        self.assertEqual(phone.post("/api/tv", {"do": "volume-up"}),
+                         (200, {"ok": True, "say": "Done.", "settings": {"wake_with_phones": False}}))
+        self.assertEqual(phone.post("/api/tv", {"do": "set", "arg": "wake_with_phones=on"})[1]["settings"],
+                         {"wake_with_phones": True})
+        self.assertEqual(phone.post("/api/tv", {"do": "reboot"})[0], 400)
+        self.assertEqual(phone.post("/api/tv", {})[0], 400)
+        self.assertEqual(phone.post("/api/tv", {"do": "set", "arg": 7})[0], 400)
+        self.assertEqual(asked, [("volume-up", ""), ("set", "wake_with_phones=on")])
+
+    def test_the_tv_is_reached_through_the_consoles_own_program(self) -> None:
+        import main as store_main
+        folder = Path(tempfile.mkdtemp(prefix="store-tv-"))
+        self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
+        script = folder / "tv_remote.py"
+        script.write_text("import json, sys\nprint('cec-ctl says things')\n"
+                          "print(json.dumps({'ok': True, 'say': 'did ' + ' '.join(sys.argv[1:])}))\n")
+        tv = store_main.tv_through(script, self.fail)
+        self.assertEqual(tv("off"), {"ok": True, "say": "did off"})
+        self.assertEqual(tv("set", "wake_with_phones=on"), {"ok": True, "say": "did set wake_with_phones=on"})
+        self.assertEqual(store_main.tv_through(folder / "none.py", self.fail)("off"),
+                         {"ok": False, "say": "This console cannot reach the TV."})
+        script.write_text("print('not json')\n")
+        logged = []
+        self.assertFalse(store_main.tv_through(script, logged.append)("on")["ok"])
+        self.assertTrue(logged)
+
+    def test_the_game_to_start_is_handed_on_whole(self) -> None:
+        import main as store_main
+        folder = Path(tempfile.mkdtemp(prefix="store-runtime-"))
+        self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
+        was = store_main.PLAY_NEXT
+        store_main.PLAY_NEXT = folder / "console-play-next.json"
+        self.addCleanup(lambda: setattr(store_main, "PLAY_NEXT", was))
+        store_main.hand_on({"entry": "itch-cave-game", "title": "Cave Game"}, self.fail)
+        self.assertEqual(json.loads(store_main.PLAY_NEXT.read_text()), {"id": "itch-cave-game"})
+        self.assertEqual([p.name for p in folder.iterdir()], ["console-play-next.json"], "no part left behind")
+
     def test_the_page_is_served_and_is_not_the_menus_remote(self) -> None:
         client = self.world.open()
         with urllib.request.urlopen(client.base + "/", timeout=5) as answer:
             page = answer.read().decode()
         # The menu's remote opens whatever answers here without these words in it.
         self.assertFalse('name="console-remote"' in page, "a phone would take this page for the menu's remote")
+        # And the page opens whatever answers here without its own, once the store has
+        # gone: they are in its tag, and nowhere else whole.
+        self.assertEqual(page.count('name="console-store"'), 1)
+        self.assertIn('<meta name="console-store">', page)
         self.assertTrue("/api/state" in page)
         with urllib.request.urlopen(client.base + "/jersey25.ttf", timeout=5) as answer:
             self.assertEqual(answer.headers["Content-Type"], "font/ttf")
@@ -1317,7 +1412,7 @@ class CatalogueTest(unittest.TestCase):
             dict(entry("no-game-number", 1, "a.zip"), itch={"file": "a.zip"}),
             dict(entry("Bad Id", 1, "a.zip")),
             dict(entry("http-cover", 1, "a.zip"), cover="http://example.com/x.png"),
-            dict(entry("odd-input", 1, "a.zip"), input=["keyboard", "mouse"]),
+            dict(entry("odd-input", 1, "a.zip"), input=["keyboard", "joystick"]),
             dict(entry("input-not-a-list", 1, "a.zip"), input="pad"),
         ]
         problems: list = []

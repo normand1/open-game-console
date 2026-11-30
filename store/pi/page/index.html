@@ -17,16 +17,26 @@
   turned to lie sideways: its one piece of typing, the sign-in code, needs the phone's
   keyboard the right way up.
 
-  When the store closes, the console's menu answers at this same address with its
-  remote, which carries a meta tag saying so. This page watches for that and opens it,
-  as the remote watched for this page. The remote tells the two apart by that tag's
-  words, so they must appear nowhere in this file (dev/test_store.py checks).
+  Play, on an installed game, closes the store and the console starts that game in its
+  place (POST /api/play). Every phone here is then shown what is starting.
+
+  TV, in the band at the top, opens a menu for the TV itself, as the menu's remote and
+  the console's gamepad have: its volume, the console brought to its screen, and the TV
+  turned on and off, and two settings (POST /api/tv, done by the console's tv_remote.py).
+
+  When the store closes, something else answers at this same address: the console's
+  menu with its remote, or the game Play started, with its own page or the console's
+  gamepad. This page watches for whatever answers that is not itself (its meta tag
+  console-store says so) and opens it, as the remote watched for this page. The remote
+  tells its own page from others by its meta tag's words, so they must appear nowhere
+  in this file, and this page's own appear only in that tag (dev/test_store.py checks).
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#222326">
+<meta name="console-store">
 <link rel="icon" href="data:,">
 <title>Get Games</title>
 <style>
@@ -58,6 +68,15 @@ header {
 }
 header h1 { font-size: 38px; line-height: 0.9; flex: 1 1 auto; white-space: nowrap; }
 #who { text-align: right; min-width: 0; font-size: 20px; line-height: 1; }
+#tvkey { flex: 0 0 auto; font-size: 20px; padding: 6px 12px 8px; box-shadow: 0 4px 0 var(--shade); }
+#tvkey:active { transform: translateY(4px); }
+/* The TV's menu: volume, the console to the screen, the TV on and off. */
+.tvrow { display: flex; gap: 12px; margin: 0 0 16px; }
+.tvrow button { flex: 1 1 0; padding-left: 4px; padding-right: 4px; }
+.tvrow button.down { background: var(--bone-down); box-shadow: none; transform: translateY(5px); }
+.tvrow button.main.down { background: var(--bezel-down); }
+#tvsay { color: var(--mist); min-height: 2.3em; }
+.tvrow button.setting { font-size: 18px; line-height: 1.05; padding-top: 8px; padding-bottom: 10px; }
 #who b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46vw; }
 
 /* A key is a bone cap with charcoal on it, as on the remote. */
@@ -97,6 +116,11 @@ main { padding: 12px 12px 24px; min-width: 0; }
 #empty { color: var(--mist); }
 /* All, Free or Paid, over the certified games. */
 #filters { display: flex; margin: 0 0 12px; }
+/* A source that searches (the Internet Archive): its box, above its games. */
+#find { display: none; gap: 10px; margin: 0 0 14px; align-items: stretch; }
+#find.on { display: flex; }
+#find input { margin: 0; flex: 1 1 auto; min-width: 0; }
+#find button { flex: 0 0 auto; }
 #filters:empty { display: none; }
 .seg { background: var(--field-dark); color: var(--mist); box-shadow: none; padding: 8px 16px 10px; font-size: 20px; }
 .seg:active { transform: none; }
@@ -191,6 +215,7 @@ input {
 <body>
 <header>
   <h1 class="big" id="title">Get Games</h1>
+  <button id="tvkey" aria-label="The TV: volume, on and off">TV</button>
   <div id="who"></div>
 </header>
 <div id="choose">
@@ -211,6 +236,11 @@ input {
   </nav>
   <main>
     <div id="notice"></div>
+    <form id="find" role="search">
+      <input id="findq" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off"
+        spellcheck="false" maxlength="60" placeholder="Search for a game" aria-label="Search for a game">
+      <button class="main" id="findgo">Search</button>
+    </form>
     <h2 class="big" id="heading"></h2>
     <p id="credit"></p>
     <div id="filters"></div>
@@ -222,9 +252,25 @@ input {
 <div class="sheet" id="detail"><div class="box" id="detailbox"></div></div>
 <div class="sheet" id="meaning"><div class="box" id="meaningbox"></div></div>
 
+<div class="sheet" id="tvsheet">
+  <div class="box">
+    <h2 class="big">TV</h2>
+    <p id="tvsay"></p>
+    <div class="tvrow">
+      <button data-tv="volume-down" data-hold aria-label="Volume down">Vol &minus;</button>
+      <button data-tv="mute">Mute</button>
+      <button data-tv="volume-up" data-hold aria-label="Volume up">Vol +</button>
+    </div>
+    <div class="tvrow"><button class="main" data-tv="show">Show the console</button></div>
+    <div class="tvrow"><button data-tv="on">TV on</button><button data-tv="off">TV off</button></div>
+    <div class="tvrow"><button class="setting" data-set="off_with_console"></button><button class="setting" data-set="wake_with_phones"></button></div>
+    <button class="quiet close" id="tvclose">Close</button>
+  </div>
+</div>
+
 <div class="sheet" id="sign">
   <div class="box">
-    <h2 class="big">Sign in to itch.io</h2>
+    <h2 class="big" id="signhead">Sign in to itch.io</h2>
     <div id="signwrong"></div>
     <div id="bycode">
       <ol>
@@ -241,6 +287,15 @@ input {
           <a class="button" href="https://itch.io/user/settings/api-keys" target="_blank" rel="noopener" style="margin-top:10px">Open itch.io settings</a></li>
         <li>Paste it here. It goes to this console only, over your own network.
           <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="API key"></li>
+      </ol>
+    </div>
+    <div id="byaddress">
+      <ol>
+        <li>Open GOG and sign in.<br>
+          <a class="button main" id="opengog" target="_blank" rel="noopener" style="margin-top:10px">Open GOG</a></li>
+        <li>GOG then shows an empty page. Copy its address: tap the address bar, then Copy.</li>
+        <li>Come back to this page and paste it here. It goes to this console only, over your own network.
+          <input id="where" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="GOG's address"></li>
       </ol>
     </div>
     <div class="pair">
@@ -263,6 +318,9 @@ const $ = (id) => document.getElementById(id);
 // Written in two pieces: the remote looks for these very words to tell its own page
 // from a game's, and must not find them in this one.
 const MARK = 'name="console-' + 'remote"';
+// And what marks this page, in two pieces too: whatever answers here without it, once
+// the store has gone, is what the console has put in its place.
+const OWN = 'name="console-' + 'store"';
 
 // The badges' marks: fixed pictures, never anything the console sent.
 const MARKS = {
@@ -271,7 +329,12 @@ const MARKS = {
   unknown: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 6.2a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.6v.4" stroke="currentColor" stroke-width="2" fill="none"/><rect x="7" y="11.5" width="2" height="2" fill="currentColor"/></svg>',
   untested: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/><rect x="4" y="7" width="8" height="2" fill="currentColor"/></svg>',
 };
-const EMPTY = {certified: 'No games in the list yet.', purchased: 'No games bought yet.'};
+const EMPTY = {certified: 'No games in the list yet.', purchased: 'No games bought yet.',
+  'gog:runs': 'None of your GOG games can be installed here yet.', 'gog:all': 'No games on your GOG account.',
+  'gog:installed': 'No GOG game installed.',
+  'archive:search': 'Nothing found. Try other words, or fewer.',
+  'archive:popular': 'The Internet Archive\'s list has not come yet.',
+  'archive:installed': 'No game from the Internet Archive installed.'};
 const CHOICES = [['all', 'All'], ['free', 'Free'], ['paid', 'Paid']];
 const NONE_CHOSEN = {free: 'No free games in the list yet.', paid: 'No paid games in the list yet.'};
 
@@ -287,6 +350,7 @@ let sheetDrawn = '';                      // what the open details sheet was dra
 let asking = '', askingUntil = 0;         // the game "remove?" was asked of
 let wanted = null;                        // a press that waits for a sign-in: [path, body]
 let said = '', saidUntil = 0;             // what the last press got back, when it was refused
+let starting = '';                        // the game Play was pressed on, here or on another phone
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -342,6 +406,7 @@ async function pull() {
     if (asked !== source) return;        // moved to another source while this was asked
     state = got;
     misses = 0;
+    if (got.starting && !starting) startingNow(got.starting);
     if (!leaving) veil('');
     if (said && Date.now() > saidUntil) { said = ''; shown = -1; }
     if (!source) {
@@ -377,14 +442,23 @@ async function look() {
   await pull();
   setTimeout(look, document.hidden ? 2500 : 700);
 }
-// The store is not answering. If the menu's remote is there now, open it.
+// The store is not answering. If something else is there now, open it: the menu's
+// remote, or the game Play started (its own page, or the console's gamepad).
 async function seek() {
   if (!leaving) veil(state ? 'Lost touch with the console' : 'Finding the console', state ? 'Trying again.' : '');
   try {
     const answer = await fetch('/', {cache: 'no-store'});
     const page = await answer.text();
-    if (answer.ok && page.includes(MARK)) location.replace('/');
+    if (answer.ok && (page.includes(MARK) || !page.includes(OWN))) location.replace('/');
   } catch (e) {}
+}
+// Play was pressed, on this phone or another: the store closes, and the game's
+// controls open here once it is up.
+function startingNow(title) {
+  starting = title;
+  leaving = true;
+  closeSheet('detail'); closeSheet('meaning'); closeSign(); closeTv();
+  veil('Starting ' + title, 'Its controls open here in a moment.');
 }
 function veil(head, line) {
   $('veilhead').textContent = head;
@@ -419,12 +493,25 @@ function openSource(id) {
   for (const [, held] of items) held.el.remove();
   items.clear();
   closeSheet('detail'); closeSheet('meaning');
+  $('findq').value = '';
   shown = -1;
   post('/api/source', {source: id}).catch(() => {});
   window.scrollTo(0, 0);
   pull();
 }
 $('back').onclick = () => openSource('');
+
+// A search: the source's results become its Search section, here and on the TV.
+$('find').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const words = $('findq').value.trim();
+  if (!words || !source) return;
+  const go = $('findgo');
+  go.disabled = true; go.textContent = 'Searching';
+  $('findq').blur();
+  await act(async () => { await post('/api/search', {source: source, q: words}); section = 'search'; window.scrollTo(0, 0); });
+  go.disabled = false; go.textContent = 'Search';
+});
 
 // --- The frame: who is signed in, the sections, the room left --------------------
 function draw() {
@@ -440,7 +527,7 @@ function draw() {
   } else if (state.account) {
     who.append(el('b', '', state.account.name + (state.offline ? ' (offline)' : '')));
     const out = el('button', 'quiet', 'Sign out');
-    out.onclick = () => act(() => post('/api/signout'));
+    out.onclick = () => act(() => post('/api/signout', {source: source}));
     who.append(out);
   } else {
     const sign = el('button', 'main', 'Sign in');
@@ -450,6 +537,8 @@ function draw() {
   $('notice').textContent = said || state.notice || (state.ready ? '' : 'The store\'s installer is not running.');
   $('room').textContent = typeof state.free === 'number' ? amount(state.free) + ' free' : '';
   $('hint').textContent = state.account || !state.signsIn ? '' : 'Sign in to see your games.';
+  $('find').classList.toggle('on', !!state.searches);
+  if (state.searches && document.activeElement !== $('findq') && !$('findq').value) $('findq').value = state.query || '';
   drawSections();
 }
 
@@ -502,7 +591,8 @@ function titleOf(id) {
 function drawShelf() {
   $('heading').textContent = titleOf(shelf.section);
   drawFilters();
-  const none = shelf.section === 'certified' && NONE_CHOSEN[shelf.filter] || EMPTY[shelf.section] || 'No games here.';
+  const none = state && state.signsIn && !state.account && source !== 'itch' ? ''
+    : shelf.section === 'certified' && NONE_CHOSEN[shelf.filter] || EMPTY[source + ':' + shelf.section] || EMPTY[shelf.section] || 'No games here.';
   $('empty').textContent = shelf.rows.length ? '' : none;
   const list = $('items');
   const keep = new Set();
@@ -576,8 +666,8 @@ function main(game) {
       out.push(pressing('Install', '/api/install', bodyOf(game)));
       break;
     case 'installed':
-      if (game.update) out.push(pressing('Update', '/api/update', {source: source, id: game.id}));
-      else out.push(el('span', 'state done', '✓ Installed'));
+      out.push(playing(game, true));
+      if (game.update) out.push(pressing('Update', '/api/update', {source: source, id: game.id}, false));
       out.push(removing(game, false));
       break;
     case 'queued': case 'working':
@@ -613,10 +703,17 @@ function progress(game) {
   return [el('span', 'state', words), bar];
 }
 
+// Play: the store closes, and the console starts the game in its place.
+function playing(game, main) {
+  const go = el('button', main ? 'main' : '', 'Play');
+  go.onclick = () => act(async () => startingNow((await post('/api/play', {source: source, id: game.id})).title || game.title));
+  return go;
+}
+
 // Install or Update: it downloads, so it signs in first when nobody has, at a source
 // that signs in.
-function pressing(label, path, body) {
-  const go = el('button', 'main', label);
+function pressing(label, path, body, main = true) {
+  const go = el('button', main ? 'main' : '', label);
   go.disabled = !state || !state.ready;
   go.onclick = () => state.account || !state.signsIn ? act(() => post(path, body)) : openSign([path, body]);
   return go;
@@ -664,7 +761,8 @@ function showDetail(key) {
 
   const acts = el('div', 'acts');
   if (game.state === 'get') acts.append(pressing('Install', '/api/install', bodyOf(game)));
-  if (game.state === 'installed' && game.update) acts.append(pressing('Update', '/api/update', {source: source, id: game.id}));
+  if (game.state === 'installed') acts.append(playing(game, true));
+  if (game.state === 'installed' && game.update) acts.append(pressing('Update', '/api/update', {source: source, id: game.id}, false));
   if (game.state === 'installed') acts.append(removing(game, true));
   if (game.state === 'queued' || game.state === 'working') {
     acts.append(...progress(game));
@@ -741,31 +839,40 @@ for (const id of ['detail', 'meaning']) {
 }
 
 // --- Signing in ----------------------------------------------------------------
+// Three ways, as the source's state says (signin): itch.io's code, an itch.io API key,
+// or GOG's: the address its sign-in ends on, pasted back.
+const SIGN_WAYS = {code: ['bycode', 'openitch'], key: ['bykey', ''], address: ['byaddress', 'opengog']};
+let signing = '';  // the source the sheet is for
 async function openSign(then) {
   wanted = then;
+  signing = source;
   $('signwrong').textContent = '';
-  const byCode = state.signin === 'code';
-  $('bycode').style.display = byCode ? '' : 'none';
-  $('bykey').style.display = byCode ? 'none' : '';
+  const mine = (state.sources || []).find((s) => s.id === source);
+  $('signhead').textContent = 'Sign in to ' + (mine ? mine.title : 'itch.io');
+  const way = SIGN_WAYS[state.signin] ? state.signin : 'key';
+  for (const [id, [box]] of Object.entries(SIGN_WAYS)) $(box).style.display = id === way ? '' : 'none';
   $('sign').classList.add('on');
-  if (byCode && !$('openitch').href) {
-    try { $('openitch').href = (await post('/api/signin/start')).url; }
+  const link = SIGN_WAYS[way][1];
+  if (link && !$(link).href) {
+    try { $(link).href = (await post('/api/signin/start', {source: source})).url; }
     catch (e) { $('signwrong').textContent = e.message; }
   }
 }
 function closeSign() {
   $('sign').classList.remove('on');
-  $('code').value = ''; $('key').value = '';
+  $('code').value = ''; $('key').value = ''; $('where').value = '';
 }
 $('signno').onclick = closeSign;
 $('signgo').onclick = async () => {
   const go = $('signgo');
   go.disabled = true; go.textContent = 'Signing in';
   try {
-    await post('/api/signin', state.signin === 'code' ? {code: $('code').value} : {key: $('key').value});
+    const way = state.signin;
+    await post('/api/signin', way === 'code' ? {source: signing, code: $('code').value}
+      : way === 'address' ? {source: signing, code: $('where').value} : {source: signing, key: $('key').value});
     const next = wanted;
     closeSign();
-    $('openitch').removeAttribute('href');
+    if (way === 'code') $('openitch').removeAttribute('href');
     if (next) await act(() => post(next[0], next[1]));
     else { shown = -1; await pull(); }
   } catch (e) {
@@ -773,19 +880,81 @@ $('signgo').onclick = async () => {
   }
   go.disabled = false; go.textContent = 'Sign in';
 };
-for (const id of ['code', 'key']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('signgo').click(); });
+for (const id of ['code', 'key', 'where']) $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('signgo').click(); });
+
+// --- The TV ------------------------------------------------------------------
+// Its volume, the console brought to its screen, and the TV on and off. Each press waits
+// for the console's answer, which is shown; volume held goes on, a press at a time.
+const TV_HOLD = 450, TV_AGAIN = 150;
+const TV_ASKING = {status: 'Asking the TV…', show: 'Asking the TV to show the console…',
+  on: 'Turning the TV on…', off: 'Turning the TV off…'};
+let tvBusy = false, tvHeld = null, tvAgain = 0;
+async function tvSend(what, arg = '') {
+  if (tvBusy) return;
+  tvBusy = true;
+  if (TV_ASKING[what]) $('tvsay').textContent = TV_ASKING[what];
+  try {
+    const got = await post('/api/tv', arg ? {do: what, arg} : {do: what});
+    if (got.say) $('tvsay').textContent = got.say;
+    if (got.settings && typeof got.settings === 'object') drawSettings(got.settings);
+  } catch (e) { $('tvsay').textContent = e.message; }
+  tvBusy = false;
+}
+// The two settings, each a key that shows its state and turns it over.
+const SETTING_NAMES = {off_with_console: 'TV off at shut-down', wake_with_phones: 'A phone wakes the TV'};
+let tvSettings = {};
+function drawSettings(settings) {
+  tvSettings = settings;
+  for (const key of document.querySelectorAll('#tvsheet [data-set]')) {
+    const name = key.dataset.set;
+    key.textContent = SETTING_NAMES[name] + ': ' + (!(name in settings) ? '…' : settings[name] ? 'On' : 'Off');
+  }
+}
+drawSettings({});
+for (const key of document.querySelectorAll('#tvsheet [data-set]')) {
+  key.onclick = () => {
+    if (key.dataset.set in tvSettings) tvSend('set', key.dataset.set + '=' + (tvSettings[key.dataset.set] ? 'off' : 'on'));
+  };
+}
+function tvLetGo() {
+  clearTimeout(tvAgain);
+  if (tvHeld) tvHeld.classList.remove('down');
+  tvHeld = null;
+}
+function closeTv() { tvLetGo(); $('tvsheet').classList.remove('on'); }
+$('tvkey').onclick = () => { $('tvsay').textContent = ''; $('tvsheet').classList.add('on'); tvSend('status'); };
+$('tvclose').onclick = closeTv;
+$('tvsheet').addEventListener('click', (e) => { if (e.target === $('tvsheet')) closeTv(); });
+$('tvsheet').addEventListener('pointerdown', (e) => {
+  const key = e.target.closest ? e.target.closest('[data-tv]') : null;
+  if (!key) return;
+  e.preventDefault();
+  tvLetGo();
+  tvHeld = key;
+  key.classList.add('down');
+  tvSend(key.dataset.tv);
+  if (key.hasAttribute('data-hold')) {
+    const more = async () => {
+      if (tvHeld !== key) return;
+      await tvSend(key.dataset.tv);
+      if (tvHeld === key) tvAgain = setTimeout(more, TV_AGAIN);
+    };
+    tvAgain = setTimeout(more, TV_HOLD);
+  }
+});
+for (const kind of ['pointerup', 'pointercancel', 'pointerleave']) $('tvsheet').addEventListener(kind, tvLetGo);
 
 $('leave').onclick = $('leave2').onclick = async () => {
   leaving = true;
   veil('Back to the menu', 'The remote opens here in a moment.');
   try { await post('/api/leave'); } catch (e) { leaving = false; veil(''); said = e.message; saidUntil = Date.now() + 6000; shown = -1; }
 };
-// Back on the page, perhaps from buying a game on itch.io: ask for the account's games
-// again (the console asks itch.io at most every 15 seconds, whoever asks).
+// Back on the page, perhaps from buying a game: ask the source for the account's games
+// again (the console asks at most every 15 seconds, whoever asks).
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
   shown = -1;
-  if (state && state.account && source === 'itch') post('/api/owned/again').catch(() => {});
+  if (state && state.account && state.signsIn) post('/api/owned/again', {source: source}).catch(() => {});
   pull();
 });
 if (/^[0-9a-f]{8,64}$/.test(pairing)) post('/api/pair', {pair: pairing}).catch(() => {});

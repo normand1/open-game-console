@@ -907,6 +907,14 @@ class Store:
             self._rev += 1
             self._wake.notify_all()
 
+    def entry(self, game_id: object) -> Path:
+        """An installed game's menu entry, the folder Play starts (hub.py)."""
+        game = self._game(game_id)
+        with self._lock:
+            if self._status[game["id"]]["state"] != "installed":
+                raise Refused("That game is not installed.")
+        return entries.entry_dir(self.games_dir, game["id"])
+
     def cancel(self, game_id: object) -> None:
         game = self._game(game_id)
         with self._lock:
@@ -1311,7 +1319,8 @@ class Store:
 
 
 def read_config(home: Path, log: Callable[[str], None]) -> dict:
-    """~/store/config.json: {"oauth_client_id": "...", "index_url": "..."}, both optional."""
+    """~/store/config.json: {"oauth_client_id": "...", "index_url": "...", "gog": true,
+    "gog_client_id": "...", "gog_client_secret": "..."}, all optional."""
     try:
         data = json.loads((home / "config.json").read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {}

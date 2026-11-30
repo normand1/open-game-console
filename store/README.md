@@ -7,6 +7,11 @@ It opens on a choice of where to get games from:
   their own account. Most of this README is about it.
 - **PortMaster**: the games PortMaster has ported to small ARM Linux computers, ready
   to run, downloaded from PortMaster's releases ("PortMaster", below).
+- **GOG**: the player's own games from GOG.com that run here, downloaded under their
+  account. Off until a console's owner turns it on ("GOG", below).
+- **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
+  searched from a phone and played in DOSBox. Off until a console's owner turns it on
+  ("Internet Archive", below).
 
 A player picks a source and then a game on their phone (or the TV's keys), it
 downloads, and it joins the menu. No game from any source is on the console's image:
@@ -76,10 +81,12 @@ If an install fails, `~/store/logs/store.log` on the Pi has the reason.
 
 1. Choose **Get Games** in the menu. A phone on the remote moves to the store's page
    by itself; another phone scans the code on the TV.
-2. Choose **itch.io** or **PortMaster**. The TV follows the phone (and the phone starts
-   where the TV is).
+2. Choose **itch.io**, **PortMaster**, **GOG** or **Internet Archive**. The TV follows
+   the phone (and the phone starts where the TV is). At a source that searches, type a
+   game's name in the box at the top.
 3. Tap **Install** on a game, and, at itch.io, sign in when asked.
-4. Tap **Back to the menu**. The game is there.
+4. Tap **Play** on it once it is installed: Get Games closes and the game starts, with
+   no menu between. Or tap **Back to the menu**: the game is there.
 
 A game whose tested file has moved on shows **Update**: tap it. Its saves stay. Both
 screens show the room left on the card at the top.
@@ -90,10 +97,37 @@ gamepad, and its buttons press the keys the index names (`run.keys`), as a
 controller's do. Their cards say
 which button does what. Neither has yet been played that way (see "Not done").
 
+**TV**, in the band at the top of the phone's page, opens the menu for the TV itself that
+the console's other phone pages have: the volume, the console brought to its screen,
+the TV on and off, and two settings ([The TV menu on phones](../menu/README.md#the-tv-menu-on-phones)).
+The page asks `POST /api/tv`, and the store runs the console's own `tv_remote.py` for
+each press, one at a time (`CONSOLE_TV` names another, for a test).
+
 A keyboard or gamepad works the TV screen too: up and down choose, Enter (or A) opens
-a source, or installs, updates, stops or removes, Esc (or B) goes back: from a source
-to the choice of sources, and from there to the menu. Where Enter updates, Delete (or
-X) removes. Signing in needs a phone.
+a source, or installs, stops or plays, Esc (or B) goes back: from a source to the
+choice of sources, and from there to the menu. On an installed game, Delete (or X)
+removes it, and U (or Y) updates it when an update is ready. Signing in needs a phone.
+
+### Play
+
+Play, on an installed game from any source (`POST /api/play`), closes Get Games and
+starts the game in its place. Every phone and the TV are told what is starting
+(`starting` in the state), and Get Games names the game's menu entry in
+`$XDG_RUNTIME_DIR/console-play-next.json` as it closes, a second after the press. The
+console's session reads that and starts the game as the menu would
+([Add a game](../menu/README.md#add-a-game) has the rule). The phones' page then opens
+whatever answers at its address that is not itself: the game's own page, or the
+console's gamepad for one with none; the menu's remote if the game ends at once.
+Play is refused while any game is being installed, updated or removed, which closing
+would cut short.
+
+Checked on wizardbox's TV on 2026-11-26: Get Games started from the menu, GOG's
+Installed chosen, Enter on Commander Keen Complete Pack. The TV said "Starting
+Commander Keen Complete Pack", the game was up in DOSBox with the console's gamepad
+answering phones 3.4 s after Enter, the menu never opened between, and Esc held
+brought the menu back on Keen. The phones' page was walked through Play in WebKit and
+Chrome on the Mac against `dev/demo.py`, and opened a page put up in the store's place
+1.7 to 1.8 s after it answered. No real phone has pressed Play yet.
 
 ## Sources
 
@@ -103,9 +137,13 @@ lists them, keeps the one the TV shows, and holds what belongs to Get Games as a
 `snapshot()`, `shelf(section)`, `choose_section`, `install`, `update`, `cancel`,
 `remove`, `cover_file` and `summary()`. Both screens draw any source from its state
 and its shelves, with sections, rows of games, badges and one action each, so a new
-source needs no new screen: add its object to the list `backend/main.py` makes. What
-only itch.io has, signing in and buying, shows only where the state says the source
-signs in (`signsIn`).
+source needs no new screen: add its object to the list `backend/main.py` makes. A
+source that signs in (itch.io, GOG) says so in its state (`signsIn`), and how
+(`signin`: itch.io's `code` or `key`, GOG's `address`), and has `signin_start`,
+`signin_finish`, `signout` and `refresh_owned`; the page's sign-in sheet follows. A
+source that searches says so (`searches`, and the words searched last in `query`) and
+has `search(words)`: the phone's page shows a search box, and the results become the
+source's `search` section, which the TV follows as it follows any section.
 
 Every call to the web server names its source (`source` in its address or body); one
 that names none is itch.io's, as before there were others. One job writes to the card
@@ -173,7 +211,210 @@ survey of the 490 launch scripts, 69 need something the stand-in lacks.
 fails an image with `~/store/portmaster`, a `portmaster-` menu entry, or
 `~/.local/share/PortMaster`. The stand-in ships in Get Games' code, and holds no game.
 
-## Signing in
+## GOG
+
+The player's own games from [GOG.com](https://www.gog.com), which sells them DRM-free:
+those this console can run, downloaded under the player's account when they ask.
+`backend/gog.py` is the source. The findings it was built from (GOG's sign-in, its
+API, its terms, Humble Bundle's) are in the backlog as TASK-54.
+
+**It is off unless a console's owner turns it on.** GOG has no sign-in for other
+launchers, so this one signs in as GOG Galaxy does, with Galaxy's own client ID, as
+Heroic, Lutris and Minigalaxy do. GOG's User Agreement (11.1(e)) forbids programs that
+do that without its leave, and a breach can cost the account it signed in. So:
+
+```sh
+sh ~/games/get-games/setup-gog.sh        # on the console, as pi: asks for sudo
+sh ~/games/get-games/setup-gog.sh --off
+```
+
+It installs ScummVM, DOSBox and innoextract from Debian, puts innoextract 1.13.0 in
+`~/store/runtimes` (checked against the sha256 written in the script), and sets
+`"gog": true` in `~/store/config.json`. Get Games reads that as it opens.
+`"gog_client_id"` and `"gog_client_secret"` there take the place of Galaxy's, should
+GOG give the console a client of its own.
+
+- **Signing in.** The page opens GOG's own sign-in page. GOG then sends the phone to a
+  page of its own that shows nothing, with the code in its address: the player copies
+  the address and pastes it into the page, which takes the code out of it. The console
+  swaps the code for tokens (an hour's access, refreshed as it runs out) and keeps them
+  in `~/store/gog/auth.json`, readable by `pi` alone; no call reads them back. The code
+  crosses the home network as plain `http`, as an itch.io API key does: someone
+  watching that network could use it first. It works once, for minutes. GOG has no
+  sign-in by a code on the TV (no device flow).
+- **What it lists.** The account's games (`embed.gog.com/account/getFilteredProducts`),
+  each with its installers (`api.gog.com/products`, which needs no sign-in) and whether
+  GOG packages it with DOSBox or ScummVM (`api.gog.com/v2/games`: `isUsingDosBox`,
+  and "powered by ScummVM" in its requirements). Sections: **Runs here**, **Installed**
+  and **All your games**. A game is sorted by what would run it here:
+  - **ScummVM**: an adventure game ScummVM plays, on the console's own ScummVM.
+  - **DOSBox**: a DOS game, on the console's own DOSBox, with GOG's settings for it.
+  - **Linux**: a Linux build, through Box64 (GOG's are all for PCs), as itch.io's
+    untested games are.
+  - Anything else is listed in All your games, saying why it cannot be installed:
+    Windows and Mac only, or a program this console lacks.
+  On 2026-11-26 GOG had 6,649 games: 1,395 with a Linux build, 308 packaged with
+  DOSBox and at least 41 with ScummVM. Every one is badged Not tested. The account's
+  games are kept in `~/store/gog/library.json`, so the list is there at once and with
+  no network, and each game's details are asked for again after a month. Covers are
+  GOG's box art (`_glx_vertical_cover.jpg`), fetched when a screen first shows one.
+- **Installing.** A DOSBox or ScummVM game comes from its Linux installer if it has
+  one, else its Windows one; English first. Each file is downloaded from the address GOG
+  signs for it, resumed where a try was cut off (three tries), and checked against the
+  size and MD5 in GOG's checksum file. A Linux installer is a shell script with a zip on
+  its end: its `data/noarch` is the game, taken without anything outside it. A Windows
+  one is unpacked by innoextract (`--gog --exclude-temp`), and the folder holding GOG's
+  `goggame-*.info` is the game. Then the store does what GOG's own installer does after
+  unpacking, and innoextract does not: the `supportData` steps of `goggame-*.script`,
+  which copy what GOG keeps in `__support` into the game (a DOSBox game's settings are
+  in `__support/app`) and make the folders it wants (`cloud_saves`). Without a script,
+  `__support/app` is copied. The Windows redistributables (`__redist`: DirectX and the
+  like: 100 MB of the 558 MB one DOS game's installer unpacks to) are taken off. The game goes in `~/store/gog/games/<id>`, the installer
+  is deleted, and the menu entry is `~/games/gog-<id>`. The room check is the same as
+  itch.io's.
+- **Starting it.**
+  - ScummVM: `scummvm --detect --recursive` finds the game in its files, and the entry
+    starts `scummvm --fullscreen --path=FOLDER GAMEID`. ScummVM puts its pointer on a
+    pad's left stick, which a phone's gamepad lacks, and a game's own keymap takes the
+    D-pad, so the first install writes `~/.config/scummvm/scummvm.ini` (never over one
+    there) with the pointer on the D-pad and the D-pad let go in ScummVM's default game
+    keymap. A clicks, B right-clicks, Start opens ScummVM's menu.
+  - DOSBox: as GOG starts it. A Windows installer's `goggame-*.info` names DOSBox's
+    folder and its settings files (`-conf`); a Linux one has the two beside the game.
+    Each is copied to `console-dosbox/` with its `[autoexec]` mount lines made this
+    console's: forward slashes, and each folder's and disc image's name in its own case
+    (a cue sheet's tracks too), since GOG wrote them for Windows. Paths inside DOS keep
+    their backslashes. A cue sheet is mended the same way, whatever it is named (GOG
+    names some `.ins`, with `FILE "music\track_01.ogg"` where the folder is `MUSIC`). Many of GOG's DOS games start on a launcher of its
+    own that waits for a number key (`choice /c12345`), which a phone has not: the
+    first `choice` becomes a jump to its first entry, the game (`if errorlevel 1 goto
+    game`). A last settings file of the console's makes it full screen and turns
+    DOSBox's joystick off, as for the Internet Archive's games (below). DOSBox 0.74
+    has no `-t overlay` mounts, which GOG uses to keep saves in `cloud_saves`, so a
+    game's saves stay in its own folder.
+    A DOS game reads a keyboard, so for an action game phones press keys: D-pad
+    arrows, A Ctrl, B Alt, X Space, Y Shift, Start Enter, Select Esc.
+  - Linux: Box64 around the program `untested.py` chooses in its `game` folder.
+- **Phones get a touchpad or a gamepad.** A game played with a mouse gets the
+  console's touchpad (`"input": ["mouse", ...]`: [menu/README.md](../menu/README.md#a-touchpad-for-games-played-with-a-mouse)):
+  every ScummVM game, and any other GOG tags as point-and-click, strategy, turn-based
+  or tactical, or as an adventure, RPG, simulation or puzzle game that is not also
+  action, a shooter, a platformer or the like (`POINTER_TAGS` in `gog.py`). A Linux
+  build GOG says plays with a controller keeps the gamepad. By GOG's tags on
+  2026-11-26, that gives Master of Orion 1+2 and Beneath a Steel Sky the touchpad,
+  and Tyrian 2000, Stargunner and the Commander Keen pack the gamepad.
+- **A GOG installer already on the console** installs the same way, with no account:
+  `dev/try_gog.py INSTALLER --route scummvm|dosbox|linux --title NAME` (copy it to
+  `~/store-dev`, and run it while Get Games is closed). For a test, or a game
+  downloaded from gog.com on a computer.
+- **Removing** takes the menu entry and the game's folder.
+- **Not done:** updates (remove and install again), a game's DLC and extras, the 54
+  PortMaster ports that take a GOG copy of their game (Hollow Knight, Deponia, FTL,
+  Morrowind and others: each wants its files in its own place), Mac-only games, and
+  Windows games through Wine (too slow here).
+
+**What has been checked, and what has not.** `dev/test_gog.py` runs the source and the
+web server against a stand-in GOG served on the Mac (its sign-in, list, products,
+signed downloads and checksums) with stand-ins for ScummVM, DOSBox and innoextract: 20
+tests (24 since), among them sign-in from a pasted address, a refreshed token and a refused one,
+the three ways of starting a game, a download cut off and resumed, a wrong MD5, a full
+card, and the list kept for a GOG that cannot be reached. The page's sign-in, shelves
+and an install were walked in WebKit and Chrome at an iPhone's size. The source read
+GOG's real public data for eight games on 2026-11-26 and sorted each as expected:
+Beneath a Steel Sky and Flight of the Amazon Queen to ScummVM, Tyrian 2000,
+Stargunner, Master of Orion 1+2 and the Commander Keen pack to DOSBox, Helium Rain to
+its Linux build, and The Witcher refused (Windows and Mac only).
+
+On wizardbox, 2026-11-26, with a real account: signed in from a phone by the pasted
+address (GOG took it at once), and the account's games listed three seconds later,
+sorted by what runs them, with ScummVM, DOSBox (from Linux and from Windows
+installers) and Linux builds among them. `setup-gog.sh` ran: ScummVM 2.9.0 and DOSBox
+0.74-3 from Debian, and innoextract 1.13.0's ARM64 build, which runs. A DOS strategy
+game's Windows installer (466 MB, its MD5 GOG's) unpacked with it, and the game
+started from the menu: DOSBox full screen on the TV, its opening playing. The first
+try from a phone failed ("GOG's settings for DOSBox are missing a file"): the settings
+were in `__support/app`, and GOG's launcher waited for a number key. Both are handled
+now (above); it was put in again from the same installer with
+`dev/try_gog.py --product`. It is played with a mouse, and has the console's touchpad
+now: a virtual mouse moved its pointer on the TV. Two freeware games packed
+as GOG packs them went in with `dev/try_gog.py` (Lure of the Temptress as a ScummVM
+Linux installer: ScummVM's real `--detect` found `lure:lure`; Tyrian 2000 in a
+Windows installer's layout), not yet started.
+
+Two things learned there: ScummVM is in `/usr/games`, which a program the menu starts
+does not search (the store looks there itself now), and any run of ScummVM writes an
+empty `scummvm.ini`, so the console's ScummVM settings are added to the file rather
+than written only where there is none.
+
+Not checked yet: a game played on the touchpad from a real phone; a ScummVM game on
+the TV; a DOS game played with the gamepad's keys; a Linux build from GOG; how fast
+either draws at 1080p; where a Linux installer's DOSBox game expects DOSBox's working
+folder.
+
+**Nothing of GOG is on the image**: `os-image/check.sh` fails an image with
+`~/store/gog` (a sign-in, games), a `gog-` menu entry, or `"gog": true` in
+`~/store/config.json`. ScummVM and DOSBox are not on it either: `setup-gog.sh`
+installs them.
+
+## Internet Archive
+
+The MS-DOS games of the [Internet Archive's software
+library](https://archive.org/details/softwarelibrary_msdos_games): 8,945 on
+2026-11-26, from shareware to commercial games, which the Archive runs in a browser in
+DOSBox. `backend/archive.py` is the source. It needs no account.
+
+**It is off unless a console's owner turns it on**: most of these games are still
+under their makers' copyright, and the Archive's
+[terms](https://archive.org/about/terms.php) grant access "for scholarship and research
+purposes only".
+
+```sh
+sh ~/games/get-games/setup-archive.sh        # on the console: DOSBox from apt if missing, "archive": true
+sh ~/games/get-games/setup-archive.sh --off
+```
+
+- **What it lists.** **Most played**: the collection's 60 most downloaded games, fetched
+  as the source opens and kept in `~/store/archive/popular.json` for when the Archive
+  cannot be reached. **Search**: a phone's words, each matched against titles
+  (`advancedsearch.php`; only letters, digits and spaces reach it), the 60 most
+  downloaded matches. **Installed**. Pictures are the Archive's tile for each game
+  (`/services/img/ID`), fetched when a screen first shows one. Every game is badged Not
+  tested.
+- **Installing.** The game's record (`/metadata/ID`) says how the Archive runs it:
+  `emulator: dosbox`, a zip that is its C: drive, and `emulator_start`, the program or
+  batch file to start (`TrafficD/IAFIX.BAT`). In the 40 most played on 2026-11-26 every
+  game but one, a page of links, was so, most of them a few MB. The zip is downloaded
+  from `/download/ID/FILE`, checked against its size and MD5 in the record, and
+  unpacked into `~/store/archive/games/<id>`, taking nothing outside it. A game the
+  Archive runs otherwise is refused, saying so, and so is a start command with
+  anything but a path and its words: DOSBox runs it.
+- **Starting it.** The menu entry, `~/games/archive-<id>`, starts the console's DOSBox
+  with a settings file of its own: the TV's whole screen, `mount c` on the game's
+  folder, into the start command's folder, and the command (a batch file through
+  `call`). DOSBox finds DOS's file names in any case. DOSBox's joystick is off
+  (`joysticktype=none`): phones and controllers press keys, and a pad DOSBox made a
+  DOS joystick of read as held down. Traffic Department 2192's menu ran through its
+  choices by itself with wizardbox's SNES pad plugged in, whose axes rested centred;
+  with it off, the game's own setup said "Keyboard Only" and its screens held still.
+- **Phones.** The Archive does not say whether a game is played with a mouse, so the
+  entry gives phones the gamepad first, its buttons pressing the keys DOS games most
+  use (as GOG's), with the console's touchpad a key away (`"input": ["pad", "mouse",
+  "keyboard"]`). The phone's Keyboard types what a game asks for, such as a number to
+  choose from its own menu.
+- **Removing** takes the menu entry and the game's folder, and with it the game's saves.
+
+Checked: `dev/test_archive.py` (11 tests against a stand-in Archive). The page's search
+and an install, in WebKit. On wizardbox, 2026-11-26: the real Archive's most played and
+a search for "traffic department" listed, and Traffic Department 2192 (the item
+`msdos_Traffic_Department_2192_1994`) downloaded with its MD5 matching, installed
+through the source's code, and started from the menu on the TV, at its own episode
+menu. Not yet: a game played from a phone, a search from a real phone, and how many
+of the collection start this way.
+
+**Nothing of it is on the image**: `os-image/check.sh` fails an image with
+`~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.
+
+## Signing in to itch.io
 
 The console never sees a password. butler, itch.io's own installer, does the signing
 in and keeps what it gets in its own database, `~/store/butler.db`.
@@ -339,7 +580,9 @@ about 59 frames a second.
 ```
 the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: sign in, download, unpack)
                             |           --starts-->  screen/         (Godot: the TV)
-                            +-- hub.py: the sources, itch.io (store.py) and PortMaster (portmaster.py)
+                            +-- hub.py: the sources, itch.io (store.py), PortMaster (portmaster.py)
+                            |           GOG (gog.py) and the Internet Archive (archive.py),
+                            |           where config.json turns them on
                             +-- web server on port 8080
                                   /            the phones' page
                                   /api/state   a source's state: who is signed in, the sections,
@@ -349,6 +592,7 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
                                   /api/owned   itch.io: the account's own games
                                                (POST /api/owned/again asks itch.io again)
                                   /api/section the section, and free or paid, chosen on a phone
+                                  /api/search  a source's search (the Internet Archive's)
                                   /api/...     install, update, cancel, remove, sign in, leave
 ```
 
@@ -469,6 +713,11 @@ On the Pi:
 ~/games/itch-<id>/     a menu entry for each game installed from itch.io
 ~/games/portmaster-<id>/  and for each from PortMaster
 ~/store/portmaster/    PortMaster's list (ports.json), and its ports, in ports/
+~/games/gog-<id>/      a menu entry for each game installed from GOG
+~/store/gog/           GOG's sign-in (auth.json), the account's games (library.json),
+                       and the games themselves, in games/
+~/games/archive-<id>/  a menu entry for each game installed from the Internet Archive
+~/store/archive/       its most played (popular.json), and its games, in games/
 ~/.local/share/PortMaster/  the stand-in for PortMaster's control folder (pi/portmaster)
 ~/store/butler/        butler, by version, and "current"
 ~/store/butler.db      butler's database: the sign-in, what is installed
@@ -476,7 +725,8 @@ On the Pi:
 ~/store/runtimes/      what this console can run
 ~/store/covers/        the cards' pictures
 ~/store/shipped/       for each install, the files it came with (see "Updates")
-~/store/config.json    optional: "oauth_client_id", "index_url"
+~/store/config.json    optional: "oauth_client_id", "index_url", "gog" (setup-gog.sh),
+                       "archive" (setup-archive.sh)
 ~/store/logs/          store.log, and the last run of each game
 ```
 
@@ -560,7 +810,7 @@ To take it off: remove the games in Get Games first, then
 ## Work on it
 
 ```sh
-python3 -m unittest discover -s dev -v     # 100 tests, about a minute, nothing reaches itch.io or PortMaster
+python3 -m unittest discover -s dev -v     # 141 tests, about a minute and a half, nothing reaches itch.io, PortMaster, GOG or the Archive
 python3 dev/demo.py                        # the store on this machine: http://localhost:18090
 python3 dev/shots.py /tmp/shots            # walks the page in WebKit and Chrome, with pictures
 ```
@@ -600,8 +850,9 @@ On the Pi:
   card (arrows, Z jump, X whip, Esc pause), Sonic's from the notes of its test (arrows,
   A, S or D jump, Enter for Start, Esc pause). Spelunky's bombs, ropes and running
   have no button yet: their keys are not written down.
-- **Search.** Only the index and the account's own games are shown. Most of itch.io
-  is Windows-only, which did not run well here.
+- **Search at itch.io and PortMaster.** Only the Internet Archive's source searches.
+  At itch.io only the index and the account's own games are shown: most of itch.io is
+  Windows-only, which did not run well here.
 - **Untested games for real.** Eight real downloads have been installed on wizardbox
   this way (Mushroom Oasis, and seven from PortMaster's list with
   `dev/try_untested.py`): the file and program were right for each. A game that needs

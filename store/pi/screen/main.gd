@@ -11,8 +11,9 @@ const QrCode := preload("res://qr_code.gd")
 ##
 ## It shows what the store's web server says (GET /api/state and /api/shelf on this
 ## machine, twice a second) and sends back the few presses a keyboard or gamepad can
-## make: open a source, choose a section, choose a game, install or update it or stop,
-## remove it, go back. Nothing about itch.io, PortMaster or installing is written here;
+## make: open a source, choose a section, choose a game, install it or stop, play an
+## installed one, update it or remove it, go back. Play closes the store, and the
+## console starts the game in its place: this screen says so until it closes. Nothing about itch.io, PortMaster or installing is written here;
 ## ../backend is the store. Signing in needs a browser, so it is done on a phone, whose
 ## address this screen shows.
 ##
@@ -403,6 +404,13 @@ func _input(event: InputEvent) -> void:
 		var row := _chosen()
 		if str(row.get("state", "")) == "installed":
 			_ask_remove(str(row.get("id", "")))
+	elif _is_update(event):
+		var row := _chosen()
+		if str(row.get("state", "")) == "installed" and row.get("update", false):
+			if _state.get("signsIn", false) and _state.get("account") == null:
+				_say("Sign in on a phone first: scan the code on the left.")
+			else:
+				_post("/api/update", {"id": str(row.get("id", ""))})
 	else:
 		return
 	queue_redraw()
@@ -427,12 +435,21 @@ func _choice_input(event: InputEvent) -> void:
 	queue_redraw()
 
 
-## Delete or Backspace, or X on a gamepad: removing, for when Enter updates instead.
+## Delete or Backspace, or X on a gamepad: removing an installed game, which Enter plays.
 func _is_remove(event: InputEvent) -> bool:
 	if event is InputEventKey:
 		return event.pressed and not event.echo and event.keycode in [KEY_DELETE, KEY_BACKSPACE]
 	if event is InputEventJoypadButton:
 		return event.pressed and event.button_index == JOY_BUTTON_X
+	return false
+
+
+## U, or Y on a gamepad: updating an installed game that has an update ready.
+func _is_update(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and event.keycode == KEY_U
+	if event is InputEventJoypadButton:
+		return event.pressed and event.button_index == JOY_BUTTON_Y
 	return false
 
 
@@ -488,12 +505,7 @@ func _accept() -> void:
 			if _stoppable(row):
 				_post("/api/cancel", {"id": id})
 		"installed":
-			if not row.get("update", false):
-				_ask_remove(id)
-			elif _state.get("signsIn", false) and _state.get("account") == null:
-				_say("Sign in on a phone first: scan the code on the left.")
-			else:
-				_post("/api/update", {"id": id})
+			_post("/api/play", {"id": id})
 		"blocked":
 			_say(str(row.get("error", "")))
 		"buy", "no":
@@ -522,9 +534,7 @@ func _verb(row: Dictionary) -> String:
 		"queued", "working":
 			return "Stop" if _stoppable(row) else ""
 		"installed":
-			if row.get("update", false):
-				return "Update"
-			return "Again to remove" if _asking == str(row.get("id", "")) else "Remove"
+			return "Play"
 	return ""
 
 
@@ -560,6 +570,15 @@ func _draw() -> void:
 	if _state.is_empty():
 		_text(_small, SMALL, "Opening the store", 320, 190, MIST, 0)
 		return
+	# Play was pressed: the store is closing, and the console starts the game next.
+	var starting := str(_state.get("starting", ""))
+	if not starting.is_empty():
+		_box(0, BAND_TOP, 640, BAND_HEIGHT, SHELL)
+		_box(0, BAND_TOP, 640, 2, BEZEL)
+		_box(0, BAND_TOP + BAND_HEIGHT - 2, 640, 2, BEZEL)
+		_text(_small, SMALL, "Starting", 320, BAND_TOP + 80, MIST, 0)
+		_text(_big, BIG, _ellipsis(_big, BIG, starting, 592.0), 320, BAND_TOP + 128, BONE, 0)
+		return
 	if _source.is_empty():
 		_draw_choice()
 		return
@@ -574,7 +593,7 @@ func _draw() -> void:
 	elif account is Dictionary:
 		var name := _ellipsis(_small, SMALL, str(account.get("name", "")), 200.0)
 		_text(_small, SMALL, name, 616, 26, BONE, 1)
-		_text(_small, SMALL, "signed in to itch.io" + (", offline" if _state.get("offline", false) else ""),
+		_text(_small, SMALL, "signed in to " + _source_title() + (", offline" if _state.get("offline", false) else ""),
 			616, 46, MIST, 1)
 	else:
 		_text(_small, SMALL, "Not signed in", 616, 26, BONE, 1)
@@ -831,23 +850,37 @@ func _draw_foot() -> void:
 			x = _hint(x, ["A" if _pad else "Enter"], "Open")
 		_hint(x, ["B" if _pad else "Esc"], "Menu")
 		return
+	var hints: Array = []  # [caps, label], left to right
 	var caps: Array = []
 	if _sections.size() > 1:
 		caps += ["left", "right"]
 	if _rows.size() > 1:
 		caps += ["up", "down"]
 	if not caps.is_empty():
-		x = _hint(x, caps, "Choose")
+		hints.append([caps, "Choose"])
 	var row := _chosen()
 	if not row.is_empty():
 		var verb := _verb(row)
 		if not verb.is_empty():
-			x = _hint(x, ["A" if _pad else "Enter"], verb)
-		# Enter updates, so removing has a key of its own.
-		if str(row.get("state", "")) == "installed" and row.get("update", false):
+			hints.append([["A" if _pad else "Enter"], verb])
+		# Enter plays, so updating and removing have keys of their own.
+		if str(row.get("state", "")) == "installed":
+			if row.get("update", false):
+				hints.append([["Y" if _pad else "U"], "Update"])
 			var asked := _asking == str(row.get("id", ""))
-			x = _hint(x, ["X" if _pad else "Del"], "Again to remove" if asked else "Remove")
-	_hint(x, ["B" if _pad else "Esc"], "Back")
+			hints.append([["X" if _pad else "Del"], "Again to remove" if asked else "Remove"])
+	hints.append([["B" if _pad else "Esc"], "Back"])
+	# When they would run off the screen, the arrows are left out, then Back: the least
+	# needed. (An update ready, and Remove asked: "Again to remove".)
+	for spare in ["Choose", "Back"]:
+		var width := 0.0
+		for hint: Array in hints:
+			width += _hint_width(hint[0], hint[1])
+		if width <= 640.0 - 16.0 - x:
+			break
+		hints = hints.filter(func(hint: Array) -> bool: return hint[1] != spare)
+	for hint: Array in hints:
+		x = _hint(x, hint[0], hint[1])
 
 
 # ----------------------------------------------------- drawing helpers (grid squares in)
@@ -940,6 +973,14 @@ func _cap(x: float, what: String) -> float:
 			"right":
 				_box(middle.x + 1.0 - k, middle.y - k - 1.0, 1.0, length, SHELL)
 	return x + 12.0
+
+
+## How far _hint() moves along for these caps and label.
+func _hint_width(caps: Array, label: String) -> float:
+	var width := 0.0
+	for cap: String in caps:
+		width += (12.0 if cap in ["up", "down", "left", "right"] else _width(_small, SMALL, cap) + 6.0) + 2.0
+	return width + 3.0 + _width(_small, SMALL, label) + 14.0
 
 
 func _hint(x: float, caps: Array, label: String) -> float:

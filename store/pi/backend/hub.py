@@ -18,16 +18,20 @@ A source has:
     choose_section(section, choice)
     install(id), update(id), cancel(id), remove(id)
     cover_file(key)           a picture it holds, or None
+    entry(id) -> Path         an installed game's folder in the menu's games folder
     summary() -> dict         {"installed": how many, "busy": whether a job is on}
 
 Only one job writes to the card at a time, whichever source it is for: they share one
 lock (`card`), which main.py hands to each.
 
 The hub also holds what belongs to Get Games as a whole: the secret in the TV's code
-that trusts a phone, and the player's wish to go back to the menu.
+that trusts a phone, and the player's wish to go back to the menu, or to play a game
+installed here (play()): Get Games then closes and the console starts that game in its
+place, with no menu between (main.py hands it to session.py).
 """
 from __future__ import annotations
 
+import json
 import secrets
 import threading
 from pathlib import Path
@@ -56,7 +60,10 @@ class Hub:
         self.free_space = free_space or (lambda: None)
         self.hardware = hardware
         self.log = log
-        self.leave = threading.Event()  # set when the player asks for the menu
+        self.leave = threading.Event()  # set when the player asks for the menu, or to play
+        # The game Play was pressed on, {"entry": its folder's name, "title"}: the one the
+        # console starts once Get Games has closed. None for the menu.
+        self.starting: Optional[dict] = None
         # The secret in the TV's code for phones: a phone that opens the page from it has
         # scanned the TV, so it is trusted, as one that typed the menu's code is. Only
         # the TV is told it (web.py serves it to this machine alone), and a new one is
@@ -92,6 +99,30 @@ class Hub:
                 self._source = str(source_id)
                 self._rev += 1
 
+    def play(self, source_id: object, game_id: object) -> dict:
+        """Play, on an installed game: Get Games closes and the console starts the game.
+
+        Refused while any game is being installed, updated or removed, which closing
+        would cut short. Returns {"title"}."""
+        folder = self.get(source_id).entry(game_id)
+        try:
+            entry = json.loads((folder / "game.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entry = None
+        if not isinstance(entry, dict) or not entry.get("command"):
+            raise Refused("That game's menu entry is missing. Remove the game and install it again.")
+        if any(self.sources[s].summary()["busy"] for s in self.order):
+            raise Refused("Another game is still being installed. Wait for it to finish, or stop it.")
+        title = str(entry.get("title") or folder.name)
+        with self._lock:
+            if self.starting is None:
+                self.starting = {"entry": folder.name, "title": title}
+                self._rev += 1
+            title = self.starting["title"]  # two phones at once: the first press wins
+        self.log(f"play: {title} ({folder.name})")
+        self.leave.set()
+        return {"title": title}
+
     def paired(self, secret: object) -> bool:
         """Whether `secret` is the one in the TV's code now. If so, the code changes, so a
         picture of the TV cannot pair another phone."""
@@ -115,9 +146,12 @@ class Hub:
         for the choice of sources (""), the sources and what is common to all.
 
         "rev" moves when anything shown changes; "hubRev" when the TV's source or the
-        TV's code does, which a source's own "rev" does not count."""
+        TV's code does, which a source's own "rev" does not count. "starting" is the
+        title of the game Play was pressed on, once Get Games is closing for it, else "".
+        """
         with self._lock:
-            common = {"sources": None, "source": self._source, "hubRev": self._rev}
+            common = {"sources": None, "source": self._source, "hubRev": self._rev,
+                      "starting": self.starting["title"] if self.starting else ""}
         common["sources"] = self.listing()
         if source_id:
             state = self.get(source_id).snapshot()

@@ -36,8 +36,9 @@ ENV_NAME = re.compile(r"^[A-Z_][A-Z0-9_]{0,62}$")
 SEED_ROOTS = ("~/.config/", "~/.local/share/")
 MAX_SEED = 16 * 1024
 # How a game is played, as the menu's game.json says it (menu/README.md, "Add a game").
-# "phones" means the game serves its own page for phones on port 8080.
-INPUTS = ("phones", "pad", "keyboard", "hands")
+# "phones" means the game serves its own page for phones on port 8080, "mouse" that the
+# console gives phones a touchpad for it (a game played with a mouse and keyboard).
+INPUTS = ("phones", "pad", "mouse", "keyboard", "hands")
 # For a game that reads only a keyboard, "run.keys" says which key each button of a
 # phone's gamepad presses. The buttons are the console's gamepad page's (Home is the
 # console's own), and the keys are those its virtual keyboard has (menu/pi/vpad.py).
