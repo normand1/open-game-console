@@ -132,17 +132,25 @@ keymap_engine-default_DOWN=
 keymap_engine-default_LEFT=
 keymap_engine-default_RIGHT=
 """
+# How DOSBox puts a DOS game on the TV, for GOG's and the Internet Archive's: the DOS
+# picture as it is (scaler=none), each pixel made bigger by OpenGL, to the nearest
+# (openglnb). DOSBox's own 2x scaler, on unless told, took a fifth of a game's frames
+# where the processor was short: Wolfenstein 3D's largest view, turning, with DOSBox
+# held to 30% of a Pi 5's core, drew 47.7 frames a second with it and 59.2 without
+# (wizardbox, 2026-11-30). OpenGL's smoothing of the undoubled picture blurred it.
+SCREEN = {"output": "openglnb", "scaler": "none"}
 # DOSBox's settings on this console, read after GOG's: the TV's whole screen, and no
 # joystick (archive.py's SETTINGS has why: phones and controllers press keys).
-DOSBOX_SCREEN = """\
+DOSBOX_SCREEN = f"""\
 # Written by the console's store: read after GOG's own settings for the game.
 [sdl]
 fullscreen=true
 fullresolution=desktop
-output=opengl
+output={SCREEN["output"]}
 
 [render]
 aspect=true
+scaler={SCREEN["scaler"]}
 
 [joystick]
 joysticktype=none

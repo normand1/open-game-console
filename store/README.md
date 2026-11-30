@@ -288,8 +288,9 @@ GOG give the console a client of its own.
     names some `.ins`, with `FILE "music\track_01.ogg"` where the folder is `MUSIC`). Many of GOG's DOS games start on a launcher of its
     own that waits for a number key (`choice /c12345`), which a phone has not: the
     first `choice` becomes a jump to its first entry, the game (`if errorlevel 1 goto
-    game`). A last settings file of the console's makes it full screen and turns
-    DOSBox's joystick off, as for the Internet Archive's games (below). DOSBox 0.74
+    game`). A last settings file of the console's makes it full screen, shows the DOS
+    picture as it is with OpenGL making its pixels bigger, and turns DOSBox's
+    joystick off, as for the Internet Archive's games (below). DOSBox 0.74
     has no `-t overlay` mounts, which GOG uses to keep saves in `cloud_saves`, so a
     game's saves stay in its own folder.
     A DOS game reads a keyboard, so for an action game phones press keys: D-pad
@@ -396,6 +397,11 @@ sh ~/games/get-games/setup-archive.sh --off
   - the TV's whole screen, `mount c` on `emulator/c`, the screen cleared of DOSBox's
     own words (`cls`), into the start command's folder, and the command (a batch file
     through `call`). DOSBox finds DOS's file names in any case;
+  - **the DOS picture as it is**, each pixel made bigger by OpenGL to the nearest
+    (`scaler=none`, `output=openglnb`: `SCREEN` in `gog.py`, for GOG's DOS games too).
+    DOSBox's own 2x scaler, on unless told, took a fifth of Wolfenstein 3D's frames
+    where the processor was short, and OpenGL's smoothing of the undoubled picture
+    blurred it ([Wolfenstein 3D's frame rate](#wolfenstein-3ds-frame-rate-2026-11-30));
   - **cycles by the game's year** (its record's `year`, or its `date`): `max` from
     1990 on, and DOSBox's `auto` before (3000 for a game in real mode, `max` once it
     goes into protected mode). Real-mode games of the 1990s were choppy at 3000, and
@@ -415,7 +421,7 @@ sh ~/games/get-games/setup-archive.sh --off
     screens held still.
   A game installed before 2026-11-29 keeps the layout and settings it was installed
   with (its zip at the folder's top, `cycles=auto`) until it is removed and installed
-  again.
+  again, and one installed before 2026-11-30 keeps DOSBox's 2x scaler the same way.
 - **Phones.** The Archive does not say whether a game is played with a mouse, so the
   entry gives phones the gamepad first, its buttons pressing the keys DOS games most
   use (as GOG's), with the console's touchpad a key away (`"input": ["pad", "mouse",
@@ -512,6 +518,35 @@ Kombat sets its keys in its own setup (F10), so it has no custom gamepad. Prehis
 2's pace and Tomb Raider's missing CD music are as they were. Not checked at `max`:
 whether a game of 1990 to 1992 that times itself by the processor now runs too fast
 (The Incredible Machine and Scorched Earth were not played far enough to tell).
+
+### Wolfenstein 3D's frame rate (2026-11-30)
+
+Downloaded afresh through the store's own code on wizardbox (a Pi 5, at 1080p) and
+started from the menu, Wolfenstein 3D drew **60 frames a second, every second**:
+turning on the spot (Left held) and walking in a circle (Up and Left), at the game's
+own view size and at its largest (Change View, all the way up). 60 is the TV's limit;
+the game's is 70. DOSBox took 85 to 91% of a core, since `max` takes what it gets, and
+the processor stayed at 2.4 GHz and 47 to 50 °C, never throttled.
+
+Measured as above (page flips), over 10 s of play reached through the game's menus with
+`press.py`. Not in the demo: Wolfenstein 3D plays its demos at a fixed pace, so a demo
+reads 21 or 22 frames a second whatever DOSBox is given. The 14 and 26 above were in
+play with long gaps, not turning.
+
+What 50 needs: DOSBox held to a share of a core (`cycles=max 30%`, and 20% at the game's own view), turning:
+
+| | DOSBox's 2x scaler (until today) | The picture as it is (now) |
+|---|---|---|
+| Largest view, DOSBox at 28% of a core | 47.7 | 59.2 |
+| Game's own view, DOSBox at 18% of a core | 31.8 | 43.2 |
+
+So 50 at the largest view now takes under a third of a Pi 5's core. At 1.5 GHz, the
+lowest the Pi 5's processor goes, it drew 60 at the largest view even with the 2x
+scaler. **A Pi 4 has not run it.** Its core is two to three times slower than a Pi 5's,
+which by these numbers puts it near 50 to 60 at the largest view: an estimate. Not
+tried: a scene with enemies firing, and DOSBox-X (2025.02.01 in Debian) in place of
+the console's DOSBox 0.74, which on ARM64 has no dynamic core and runs every game on
+its interpreter. Sound was not recorded this time.
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.

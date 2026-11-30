@@ -478,7 +478,10 @@ class GogTest(unittest.TestCase):
         self.assertIn(f"-conf {mine / '0-dosboxQUEST.conf'} -conf {mine / '1-dosboxQUEST_single.conf'} "
                       f"-conf {mine / 'screen.conf'} -c exit in {folder / 'DOSBOX'}", printed)
         self.assertNotIn("-noconsole", printed)
-        self.assertIn("joysticktype=none", (mine / "screen.conf").read_text())  # phones press keys
+        screen = (mine / "screen.conf").read_text()
+        self.assertIn("joysticktype=none", screen)  # phones press keys
+        self.assertIn("output=openglnb", screen)  # the picture as it is, its pixels made bigger by OpenGL
+        self.assertIn("scaler=none", screen)
 
     def test_a_dos_strategy_game_gets_the_touchpad_and_no_gamepad_keys(self) -> None:
         self.world.gog.games[102]["tags"] = ["strategy", "turnbased", "fantasy"]

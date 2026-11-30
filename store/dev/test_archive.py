@@ -253,7 +253,7 @@ class ArchiveTest(unittest.TestCase):
             self.assertIn("[cpu]\ncore=auto\ncycles=auto\n", self.conf(gid))
 
     def test_a_games_own_dosbox_conf_sets_its_pc_and_sound_and_nothing_else(self) -> None:
-        own = ("[sdl]\r\nfullscreen=false\r\noutput=overlay\r\n[dosbox]\r\nmemsize=63\r\n"
+        own = ("[sdl]\r\nfullscreen=false\r\noutput=overlay\r\n[render]\r\nscaler=normal3x\r\n[dosbox]\r\nmemsize=63\r\n"
                "[cpu]\r\ncycles=fixed 400\r\n# a comment=here\r\n[gus]\r\ngus=true\r\n"
                "[sblaster]\r\noplmode=opl3\r\nirq=7; mount d /\r\n[joystick]\r\njoysticktype=auto\r\n"
                "[serial]\r\nserial1=nullmodem port:23\r\n[midi]\r\nmididevice=mt32\r\n"
@@ -264,7 +264,8 @@ class ArchiveTest(unittest.TestCase):
         client.press("/api/install", "digger-1983-1983")
         client.wait("digger-1983-1983", "installed")
         conf = self.conf("digger-1983-1983")
-        self.assertIn("[sdl]\nfullscreen=true\nfullresolution=desktop\noutput=opengl\n", conf)
+        self.assertIn("[sdl]\nfullscreen=true\nfullresolution=desktop\noutput=openglnb\n", conf)
+        self.assertIn("[render]\naspect=true\nscaler=none\n", conf)  # the picture as it is: its own scaler is left out
         self.assertIn("[dosbox]\nmemsize=63\n", conf)
         self.assertIn("[cpu]\ncore=auto\ncycles=fixed 400\n", conf)
         self.assertIn("[sblaster]\noplmode=opl3\n\n", conf)  # not the irq with a command after it

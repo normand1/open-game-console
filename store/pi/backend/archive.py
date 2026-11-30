@@ -46,7 +46,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Optional
 
 import catalogue
-from gog import DOS_KEYS, _link_inside
+from gog import DOS_KEYS, SCREEN, _link_inside
 from store import COVER_KINDS, KEEP_FREE, MAX_COVER, ROOM_PER_BYTE, Refused, _amount
 
 ARCHIVE = "https://archive.org"
@@ -169,10 +169,11 @@ def settings(title: str, drive: Path, steps: str, year: int, own: dict[str, dict
     controllers press keys in DOS games (the entry's "keys"), and a controller DOSBox
     made a DOS joystick of read as held down in some games: Traffic Department 2192's
     menu ran through its choices by itself with a pad plugged in (wizardbox,
-    2026-11-26), and its setup said "Keyboard Only" once it was off."""
+    2026-11-26), and its setup said "Keyboard Only" once it was off. The picture goes
+    to the TV as it is, each pixel made bigger by OpenGL (SCREEN)."""
     console = {
-        "sdl": {"fullscreen": "true", "fullresolution": "desktop", "output": "opengl"},
-        "render": {"aspect": "true"},
+        "sdl": {"fullscreen": "true", "fullresolution": "desktop", "output": SCREEN["output"]},
+        "render": {"aspect": "true", "scaler": SCREEN["scaler"]},
         "cpu": {"core": "auto", "cycles": "max" if year >= MORE_CYCLES_FROM else "auto"},
         "joystick": {"joysticktype": "none"},
     }
