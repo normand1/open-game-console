@@ -15,8 +15,9 @@ extends RefCounted
 ## sight that the view drifts over. A sprite's pixel is PX layout pixels, or half that for
 ## the people and the dog, who are cut from painted sheets (_k()). The parts of
 ## the painting that stand in front of people (the well, the bakery, two trees, the
-## bridge's arch, the stall's counter) are cut out of it and drawn again over anyone
-## behind them.
+## bridge's wall, the stalls) are cut out of it, each to its own shape, and drawn again
+## over anyone behind them. Its water and the mill's wheel move: frames of them
+## (art/town/moving.py) are drawn over the painting, under everything else.
 ##
 ## savers.gd's Town scene makes one, then calls step() and draw() each frame.
 ## CONSOLE_TOWN=<event>@<seconds> starts on that event ("market", "merchant", "fair",
@@ -95,6 +96,7 @@ var _glow: Texture2D
 var _frames := {}  # name -> [x, y, w, h, left, top]: its rectangle, and its corner from the foot
 var _tips := {}  # name -> [x, y]: where a line or a light starts, from the foot
 var _front := {}  # name -> {"src": Rect2, "at": Vector2, "foot": float}
+var _moving: Array = []  # what moves in the painting: each a picture of frames, and where they go (_load_moving)
 var _spots := {}
 var _windows: Array[Rect2] = []
 var _lamps: Array[Vector2] = []
@@ -216,6 +218,7 @@ func begin() -> void:
 	if _painting == null or _sheet == null or _fronts == null:
 		return
 	_ok = true
+	_load_moving()
 	_frames = data.frames
 	_tips = data.tips
 	for name: String in data.fronts:
@@ -264,6 +267,26 @@ func _load(path: String, smooth: bool) -> Texture2D:
 	texture.diffuse_texture = ImageTexture.create_from_image(image)
 	texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
 	return texture
+
+
+## The water and the wheel: a picture of frames each, and where they go on the painting.
+## Without them the painting is still.
+func _load_moving() -> void:
+	if not FileAccess.file_exists(DIR + "moving.json"):
+		return
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + "moving.json"))
+	if not data is Dictionary:
+		return
+	for name: String in data:
+		var m: Dictionary = data[name]
+		var sheet := _load("%s%s.webp" % [DIR, name], true)
+		if sheet == null:
+			continue
+		var parts: Array[Rect2] = []
+		for r: Array in m.parts:
+			parts.append(Rect2(r[0], r[1], r[2], r[3]))
+		_moving.append({"sheet": sheet, "frames": int(m.frames), "across": int(m.across), "fps": float(m.fps),
+			"at": Vector2(m.at[0], m.at[1]), "size": Vector2(m.size[0], m.size[1]), "parts": parts})
 
 
 func _points(list: Array) -> PackedVector2Array:
@@ -1850,14 +1873,11 @@ func _ambient(delta: float) -> void:
 		var from := Vector2(randf_range(1340, 1536), randf_range(0, 110)) if randf() < 0.5 \
 			else Vector2(randf_range(1300, 1530), randf_range(780, 880))
 		_bit("petal", from, Vector2(randf_range(-20, -6), randf_range(10, 20)), Color("f8c0d8"), randf_range(4.0, 7.0), 1.0)
-	# Glints on the water, and the fall off the water wheel.
+	# Glints on the water, and spray where the fall off the water wheel lands.
 	if randf() < 6.0 * delta:
 		var p := _inside_poly(_water[randi() % _water.size()])
 		if p != Vector2.INF:
 			_bit("glint", p, Vector2(randf_range(-6, 6), 0), Color(1, 1, 1, 0.8), randf_range(0.5, 1.1), 1.0)
-	if randf() < 14.0 * delta:
-		_bit("drop", _fall[0] + Vector2(randf_range(-4, 4), 0), Vector2(randf_range(-4, 8), randf_range(30, 60)),
-			Color(0.9, 0.97, 1.0, 0.9), 0.5, 1.0, 140.0)
 	if randf() < 3.0 * delta:
 		_bit("splash", _fall[1] + Vector2(randf_range(-10, 10), 0), Vector2(randf_range(-20, 20), randf_range(-26, -10)),
 			Color(1, 1, 1, 0.9), 0.4, 1.0, 120.0)
@@ -2083,6 +2103,14 @@ func draw(canvas: CanvasItem, bleed: Rect2) -> void:
 	_cam = clampf(_cam, 0.0, maxf(0.0, 1024.0 - rows))
 	_origin = bleed.position - Vector2(0, _cam) * _scale
 	canvas.draw_texture_rect_region(_painting, bleed, Rect2(0, _cam, 1536, rows), _tint)
+	for m: Dictionary in _moving:
+		var frame := int(_time * float(m.fps)) % int(m.frames)
+		var across: int = m.across
+		# The frame's corner in its picture, less its place on the painting.
+		var from: Vector2 = Vector2(frame % across, frame / across) * (m.size as Vector2) - (m.at as Vector2)
+		for part: Rect2 in m.parts:
+			canvas.draw_texture_rect_region(m.sheet, Rect2(_screen(part.position), part.size * _scale),
+				Rect2(part.position + from, part.size), _tint)
 
 	# Everything that stands on the ground, far to near, with the painting's own front
 	# parts put in where someone is behind them.
@@ -2404,7 +2432,7 @@ func _draw_bits(canvas: CanvasItem) -> void:
 			"glint":
 				canvas.draw_rect(Rect2(p, Vector2(PX * 2.0, PX * 0.67)),
 					Color(1, 1, 1, 0.75 * sin(fade * PI) * (0.5 + 0.5 * _tint.g)))
-			"drop", "splash", "drip":
+			"splash", "drip":
 				canvas.draw_rect(Rect2(p, Vector2(PX * 0.67, PX * 0.67)), Color(b.colour * _tint, fade))
 			"ripple":
 				_sprite(canvas, "prop/ripple/%d" % mini(2, int((1.0 - fade) * 3.0)), b.at, false, 0.0, Color(_tint, fade))

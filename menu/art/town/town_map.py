@@ -5,8 +5,8 @@ in its own pixels (1536 x 1024).
               forest path's deer use their own.
     SPOTS     named places: doors, seats, where to fish, where stalls go
     FRONT     parts of the painting that stand in front of whoever is behind them:
-              an outline to cut out, and the row of its foot (anyone whose feet are
-              above that row and who overlaps it is drawn behind it)
+              the row of its foot (anyone whose feet are above that row and who
+              overlaps it is drawn behind it), and the ground it takes up
     WINDOWS   the glass of each lit window at night
     LAMPS     lights that glow at night
     CHIMNEYS  where smoke comes out
@@ -101,28 +101,20 @@ SPOTS = {
     "deer_graze": (335, 236),
 }
 
+# Each is cut out of the painting to its exact shape by cut.py (masks/<name>.png). "foot"
+# is the row it stands on: whoever's feet are above that row is behind it. "block" is the
+# ground it stands on, where nobody may walk; the others are already outside WALK.
 FRONT = {
-    "well": {"outline": [(762, 398), (898, 398), (898, 468), (894, 520), (890, 572),
-                         (870, 580), (790, 580), (770, 572), (766, 520), (762, 468)],
-             "foot": 566},
-    "bakery": {"outline": [(328, 606), (420, 520), (470, 478), (498, 452), (548, 448),
-                           (560, 470), (600, 505), (650, 545), (700, 590), (712, 610),
-                           (724, 660), (724, 700), (728, 760), (700, 770), (600, 772),
-                           (440, 775), (380, 770), (345, 700)],
-               "foot": 768},
-    "tree": {"outline": [(588, 830), (610, 800), (660, 785), (720, 790), (780, 790),
-                         (830, 800), (862, 840), (868, 900), (860, 960), (850, 1024),
-                         (600, 1024), (590, 960), (580, 890)],
-             "foot": 1024},
-    "blossom": {"outline": [(1282, 840), (1310, 790), (1360, 768), (1430, 760),
-                            (1500, 770), (1536, 770), (1536, 1024), (1290, 1024),
-                            (1278, 940)],
-                "foot": 1024},
-    "arch": {"outline": [(288, 918), (330, 902), (380, 878), (425, 856), (440, 838),
-                         (466, 840), (468, 925), (445, 962), (330, 966), (288, 966)],
-             "foot": 950},
-    "stalls": {"outline": [(1098, 522), (1536, 522), (1536, 612), (1098, 612)],
-               "foot": 600},
+    # The foot of the well is the middle of its wall, so somebody beside it is behind it
+    # or before it by which side of the middle they are.
+    "well": {"foot": 552,
+             "block": [(898, 552), (893, 562), (878, 570), (856, 576), (830, 578), (804, 576), (782, 570), (767, 562),
+                       (762, 552), (767, 542), (782, 534), (804, 528), (830, 526), (856, 528), (878, 534), (893, 542)]},
+    "bakery": {"foot": 768},
+    "tree": {"foot": 1024},
+    "blossom": {"foot": 1024},
+    "arch": {"foot": 950},
+    "stalls": {"foot": 600, "block": [(1098, 522), (1536, 522), (1536, 612), (1098, 612)]},
 }
 
 WINDOWS = [
@@ -157,5 +149,5 @@ WATER = [
 DUCK_LOOP = [(330, 420), (380, 395), (440, 410), (450, 445), (400, 455), (345, 450)]
 DUCK_LOOP2 = [(300, 520), (360, 510), (395, 550), (370, 600), (315, 610), (300, 570)]
 
-# The water wheel's fall: where the water leaves the race, and where it lands.
-FALL = ((508, 272), (512, 330))
+# The water wheel's fall: where the water leaves the hub, and where it lands.
+FALL = ((514, 268), (494, 344))

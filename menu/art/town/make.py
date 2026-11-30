@@ -10,7 +10,8 @@ It writes, to pi/launcher/town/:
     willowbend.webp  the painting (gen-images/villages/willowbend.png), at WebP's
                      quality 92: a fifth of the size, and no change to see on a TV
     front.png        the parts of it that stand in front of people, cut out of that
-                     same WebP, so they match the picture they are drawn over
+                     same WebP, so they match the picture they are drawn over, each
+                     to its own shape (masks/, which cut.py makes)
     folk.png         every frame of every person, animal, bubble and prop, packed
     town.json        where each frame is in folk.png, and its foot; the cast; the
                      map (where people walk, doors, seats, windows, chimneys, water)
@@ -27,7 +28,7 @@ import random
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -42,7 +43,9 @@ MENU = HERE.parent.parent
 REPO = MENU.parent
 PAINTING = REPO / "gen-images" / "villages" / "willowbend.png"
 OUT = MENU / "pi" / "launcher" / "town"
+MASKS = HERE / "masks"
 CELL = 8  # the walking grid's squares, in the painting's pixels
+EDGE = 3  # the painting's pixels a front part keeps past its edge, clear
 
 # ---------------------------------------------------------------------- the cast
 # Each person: how they look (folk.figure's person: the sheet their body and head come
@@ -437,9 +440,9 @@ def walk_grid() -> list:
         ImageDraw.Draw(people).polygon(poly, fill=255)
     for poly in M.DEER_WALK:
         ImageDraw.Draw(deer).polygon(poly, fill=255)
-    for name, front in M.FRONT.items():  # nobody stands inside a thing that hides them
-        if name in ("well", "stalls"):
-            ImageDraw.Draw(people).polygon(front["outline"], fill=0)
+    for front in M.FRONT.values():  # nobody stands where a thing stands
+        if "block" in front:
+            ImageDraw.Draw(people).polygon(front["block"], fill=0)
     for poly in M.WALK_AFTER:
         ImageDraw.Draw(people).polygon(poly, fill=255)
     rows = []
@@ -453,21 +456,24 @@ def walk_grid() -> list:
 
 
 def cut_fronts(painting: Image.Image) -> tuple:
-    """Each front part cut out of the painting, packed. Returns the sheet and each
-    part's place in it, where it goes on the painting, and its foot."""
+    """Each front part cut out of the painting by its mask, packed. Returns the sheet
+    and each part's place in it, where it goes on the painting, and its foot.
+
+    A part keeps the painting's colours for EDGE pixels past its edge, clear. Drawn
+    over the painting it then meets it with no line: a clear pixel that was black would
+    darken the edge wherever the two are blended."""
     images = {}
     where = {}
     for name, front in M.FRONT.items():
-        xs = [x for x, _ in front["outline"]]
-        ys = [y for _, y in front["outline"]]
-        box = (max(0, min(xs)), max(0, min(ys)), min(1536, max(xs)), min(1024, max(ys)))
-        mask = Image.new("L", painting.size, 0)
-        ImageDraw.Draw(mask).polygon(front["outline"], fill=255)
+        mask = Image.open(MASKS / f"{name}.png").convert("L").point(lambda v: 255 if v > 127 else 0)
+        near = mask.filter(ImageFilter.MaxFilter(2 * EDGE + 1))
+        x0, y0, x1, y1 = near.getbbox()
         part = Image.new("RGBA", painting.size, (0, 0, 0, 0))
-        part.paste(painting, (0, 0), mask)
-        images[name] = part.crop(box)
-        where[name] = {"at": [box[0], box[1]], "foot": front["foot"]}
-    sheet, places = pack(images, width=1024)
+        part.paste(painting, (0, 0), near)
+        part.putalpha(mask)
+        images[name] = part.crop((x0, y0, x1, y1))
+        where[name] = {"at": [x0, y0], "foot": front["foot"]}
+    sheet, places = pack(images, width=1024, gap=2)
     for name in where:
         where[name]["src"] = list(places[name])
     return sheet, where
