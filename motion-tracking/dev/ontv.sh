@@ -35,7 +35,7 @@ for i in 1 2 3 4 5 6; do
 done
 echo "sound: $(cat /proc/asound/card*/pcm*p/sub*/status 2>/dev/null | grep -c RUNNING) output running"
 echo "processor, by thread, over 4 s:"
-top -H -b -n 2 -d 4 -w 120 | awk '/^top/{n++} n==2' | grep -E "godot|python|rpicam|v4l2|cage" | head -7 | awk '{printf "   %-10s %5s%%\n", $12, $9}'
+top -H -b -n 2 -d 4 -w 120 | awk '/^top/{n++} n==2' | grep -E "godot|console-mo|python|rpicam|v4l2|cage" | head -7 | awk '{printf "   %-10s %5s%%\n", $12, $9}'
 XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY=wayland-0 grim -l 1 /tmp/motion-ontv.png && echo "screenshot: /tmp/motion-ontv.png"
 sudo python3 $HOME/console/dev/press.py esc
 sleep 4
@@ -51,4 +51,4 @@ echo "hands: $(column 9 | uniq -c | awk '{printf "%s in %d readings  ", $2, $1}'
 echo "strings: most $(column 15 | tail -1); notes sounded: $(column 17 | tail -1)"
 grep -a "motion\] [a-z]\|console " $HOME/console/console.log | cut -c1-150
 grep -aE "SCRIPT ERROR|MESA: error|ALSA|tracker\] (ERROR|Traceback)" $HOME/console/console.log | sort | uniq -c | head -6 | cut -c1-200
-echo "left: $(pgrep -f '^[^ ]*python[^ ]* [^ ]*tracker/tracker.py|^rpicam-vid' | wc -l) tracker or camera; entry restored: $(cmp -s $G /tmp/motion-game.json && echo yes || echo NO)"
+echo "left: $(pgrep -f '^[^ ]*python[^ ]* [^ ]*/console-motion( |$)|^rpicam-vid' | wc -l) tracker or camera; entry restored: $(cmp -s $G /tmp/motion-game.json && echo yes || echo NO)"

@@ -7,8 +7,10 @@ extends Control
 ## their 21 points:
 ##
 ##   a pinch   the tips of the thumb and first finger less than a third of the palm's
-##             length apart. A hand that starts a pinch within reach of a string's end
-##             takes that end; two hands pinching with nothing in them make a new string.
+##             length apart: the motion library's addon reads it (fingers.gd, which has
+##             the two numbers). A hand that starts a pinch within reach of a string's
+##             end takes that end; two hands pinching with nothing in them make a new
+##             string.
 ##   a flick   any fingertip of an open hand going from one side of a string to the
 ##             other between two looks. The string catches on the finger and is pulled
 ##             aside with it, then slips off and rings once pulled far enough. A fast
@@ -20,6 +22,7 @@ extends Control
 ## lines and rectangles on a layer above, only when a frame brings new hands.
 
 const SHADER := preload("res://string.gdshader")
+const Fingers := preload("res://addons/console_motion/fingers.gd")
 
 const SHELL := Color("222326")
 const BEZEL := Color("f2796b")
@@ -36,20 +39,12 @@ const TUNED := 110.0 * 720.0
 const LOWEST := 70.0
 const HIGHEST := 2200.0
 const BASES: Array[int] = [110, 220, 440, 880, 1760]  # the notes in sounds/, in Hz
-const PINCH_BEGINS := 0.30  # thumb tip to fingertip, as a share of the palm's length
-const PINCH_ENDS := 0.45  # wider than PINCH_BEGINS, so a pinch does not flutter
 const FORGET_AFTER := 0.5  # seconds out of sight before a hand's pinch is let go
 const SETTLE := 0.3  # seconds after a pinch opens before that hand's fingers can flick
 const FOLLOW := 0.7  # how much of the way a held end moves to the pinch at each look
 const PAD := 12.0  # room round a string in its rectangle, for the glow
 const EDGE := 6.0  # ends are kept this far inside the picture
 
-const THUMB := 4
-const INDEX := 8
-const TIPS: Array[int] = [8, 12, 16, 20, 4]
-# The lines of a hand, as pairs of its points.
-const BONES: Array[int] = [0, 1, 1, 2, 2, 3, 3, 4, 0, 5, 5, 6, 6, 7, 7, 8, 5, 9, 9, 10, 10, 11,
-	11, 12, 9, 13, 13, 14, 14, 15, 15, 16, 13, 17, 17, 18, 18, 19, 19, 20, 0, 17]
 const NAMES: Array[String] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
@@ -131,7 +126,8 @@ func count() -> int:
 
 
 ## The middles of the hands that hold nothing and are not pinching: the ones that may
-## press EXIT, so that carrying a string's end into a corner does not.
+## press the square that changes the mode, so that carrying a string's end into its
+## corner does not.
 func idle_spots() -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for hand: Hand in _hands.values():
@@ -155,8 +151,9 @@ func hush() -> void:
 		wire.changed = true
 
 
-## The hands in the newest frame: each {id, box, points}, in this node's pixels.
-func feed(seen: Array[Dictionary]) -> void:
+## The hands in the newest frame: each with an id, a box and 21 points (the addon's
+## Tracker.Hand), in this node's pixels.
+func feed(seen: Array) -> void:
 	var now := _now()
 	for hand: Hand in _hands.values():
 		hand.here = false
@@ -238,13 +235,10 @@ func _hertz(wire: Wire) -> float:
 
 
 func _read_pinch(hand: Hand, now: float) -> void:
-	var p := hand.points
-	# The palm seen flat is as long as from the wrist to the middle finger's knuckle.
-	# Turned edge-on that shortens, and its width across the knuckles stands in.
-	hand.palm = maxf(maxf(p[0].distance_to(p[9]), 1.4 * p[5].distance_to(p[17])), 8.0)
+	hand.palm = Fingers.palm(hand.points)
 	var was := hand.pinched
-	hand.pinched = p[THUMB].distance_to(p[INDEX]) < hand.palm * (PINCH_ENDS if was else PINCH_BEGINS)
-	hand.pinch = (p[THUMB] + p[INDEX]) / 2.0
+	hand.pinched = Fingers.pinching(hand.points, was)
+	hand.pinch = Fingers.pinch_at(hand.points)
 	hand.began = hand.pinched and not was
 	if was and not hand.pinched:
 		hand.opened = now
@@ -390,7 +384,7 @@ func _flick(now: float) -> void:
 				if not _astride(hand, a, along):
 					wire.passed = 0
 				continue
-			for tip in TIPS:
+			for tip in Fingers.TIPS:
 				var from := hand.before[tip]
 				var met: Variant = Geometry2D.segment_intersects_segment(from, hand.points[tip], a, b)
 				if met == null:
@@ -412,7 +406,7 @@ func _flick(now: float) -> void:
 func _astride(hand: Hand, a: Vector2, along: Vector2) -> bool:
 	var one := false
 	var other := false
-	for tip in TIPS:
+	for tip in Fingers.TIPS:
 		var side := along.cross(hand.points[tip] - a)
 		one = one or side > 0.0
 		other = other or side < 0.0
@@ -567,8 +561,8 @@ func _draw_marks() -> void:
 		if not hand.here:
 			continue
 		var p := hand.points
-		for i in range(0, BONES.size(), 2):
-			_marks.draw_line(p[BONES[i]], p[BONES[i + 1]], Color(MIST, 0.75), 2.0)
+		for i in range(0, Fingers.BONES.size(), 2):
+			_marks.draw_line(p[Fingers.BONES[i]], p[Fingers.BONES[i + 1]], Color(MIST, 0.75), 2.0)
 		for i in p.size():
 			_square(p[i].round(), 2.0, BONE)
 		if hand.pinched:
@@ -577,7 +571,7 @@ func _draw_marks() -> void:
 				_square(hand.pinch.round(), 5.0, BEZEL)
 		else:
 			# The two tips that pinch, so that it shows how far apart they are.
-			for tip: int in [THUMB, INDEX]:
+			for tip: int in [Fingers.THUMB, Fingers.INDEX]:
 				_square(p[tip].round(), 5.0, SHELL)
 				_square(p[tip].round(), 3.0, BEZEL)
 

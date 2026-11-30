@@ -37,9 +37,9 @@ display=$(ls -t "$XDG_RUNTIME_DIR" | grep -E '^wayland-[0-9]+$' | head -1)
 # Matched from the start of the command line, so that the shells whose own command
 # lines quote these do not count.
 screen=$(pgrep -f "^[^ ]*godot .*--path app" | head -1)
-tracker=$(pgrep -f "^[^ ]*python[^ ]* [^ ]*tracker/tracker.py" | head -1)
+tracker=$(pgrep -f "^[^ ]*python[^ ]* [^ ]*/console-motion( |$)" | head -1)
 echo "processor, by thread, over 4 s (100% is one core of four):"
-top -H -b -n 2 -d 4 -w 120 | awk '/^top/{n++} n==2' | grep -E "godot|python|rpicam|v4l2|cage" | head -8 |
+top -H -b -n 2 -d 4 -w 120 | awk '/^top/{n++} n==2' | grep -E "godot|console-mo|python|rpicam|v4l2|cage" | head -8 |
     awk '{printf "   %-10s %5s%%\n", $12, $9}'
 echo "memory: screen $(awk '/VmRSS/{print int($2/1024)}' /proc/$screen/status 2>/dev/null) MB," \
      "tracker $(awk '/VmRSS/{print int($2/1024)}' /proc/$tracker/status 2>/dev/null) MB"
@@ -71,6 +71,6 @@ if [ "$count" -gt 0 ]; then
 fi
 grep -a "motion\] [a-z]" $log
 grep -aE "SCRIPT ERROR|MESA: error|tracker\] (ERROR|Traceback)" $log | cut -c1-200
-left=$(pgrep -f "^[^ ]*python[^ ]* [^ ]*tracker/tracker.py|^rpicam-vid" | wc -l)
+left=$(pgrep -f "^[^ ]*python[^ ]* [^ ]*/console-motion( |$)|^rpicam-vid" | wc -l)
 [ "$left" -gt 0 ] && echo "left running: $left tracker or camera processes"
 echo "log: $log"

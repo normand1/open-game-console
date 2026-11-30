@@ -2,33 +2,39 @@ extends Control
 ## Motion tracking test: the camera's picture, with a box on every hand found in it, or
 ## in its second mode strings to stretch between the hands and play (strings.gd).
 ##
-## tracker/tracker.py does the looking. It is started from here and writes each camera
-## frame down a pipe together with the hands found in that frame, so a box is always
-## drawn on the picture it was measured from. The comment at the top of tracker.py
-## describes the messages.
+## The console's tracker does the looking: a program of its own, from the Open Game
+## Console Motion library. It is started from here through that library's Godot addon
+## (addons/console_motion/, a copy), and sends each camera frame together with the
+## hands found in that frame, so a box is always drawn on the picture it was measured
+## from.
 ##
-## There is nothing to press: holding a hand on EXIT closes it, and on the square in
-## the other corner changes the mode. Everything is drawn with rectangles, one shaded
+## There is nothing to press: holding a hand on the square in the corner changes the
+## mode. Nothing on the screen leaves, since a hand held there by chance would end the
+## test: Home held on a gamepad does, the phone's or a real one, as in any game on the
+## console (Esc on a keyboard too). Everything is drawn with rectangles, one shaded
 ## rectangle for the picture, and text, because the Pi's graphics driver is slow at
 ## anything else.
 ##
 ## Arguments after `--` go to the tracker (--rotate=180, --hands=1, --source=FILE ...),
 ## but for these:
-##   --python=PATH     the Python to run the tracker with
+##   --tracker=COMMAND the tracker to start, where it is not the console's own
 ##   --print-rates     write the panel's numbers to the log twice a second
 ##   --mode=strings    start in the strings mode
 ##   --puppet          hands from a script (puppet.gd) in place of the tracker's, which
 ##                     still runs and sends the picture; --puppet=alone starts no tracker
 
+# Named here, not with class_name: run with `godot --path` and never opened in the
+# editor, the project has no list of class names.
 const Strings := preload("res://strings.gd")
-const Puppet := preload("res://puppet.gd")
+const StringsScript := preload("res://puppet.gd")
+const Tracker := preload("res://addons/console_motion/tracker.gd")
+const Picture := preload("res://addons/console_motion/picture.gd")
+const Hold := preload("res://addons/console_motion/hold.gd")
 
 const SCREEN := Vector2(960, 540)
 const PICTURE := Rect2(0, 0, 720, 540)
 const PANEL := Rect2(720, 0, 240, 540)
 const PANEL_TEXT := 736.0  # the left edge of the panel's text
-const EXIT := Rect2(588, 12, 120, 120)
-const EXIT_AFTER := 2.0  # seconds a hand must stay on EXIT
 const MODE := Rect2(12, 12, 120, 120)  # the square that changes the mode
 const MODE_AFTER := 1.5
 const HINT_AFTER := 2.0  # seconds without a hand before the hint shows
@@ -50,14 +56,6 @@ const MIST := Color("a9d9d3")
 # the font is ever rendered at.
 const FONT_SIZE := 56
 
-# The tracker's messages.
-const MAGIC := "MTRK"
-const HEADER_BYTES := 32
-const HAND_BYTES := 196
-const FRAME := 1
-const LAST_WORDS := 3
-const PLANES: Array[StringName] = [&"brightness", &"blue_shift", &"red_shift"]
-
 # What the panel says in the strings mode: a heading, then its lines.
 const HOW_TO := [
 	["MAKE ONE", "Pinch with both", "hands and pull", "them apart."],
@@ -69,40 +67,25 @@ const HOW_TO := [
 var _font: FontFile
 var _stage: Control
 var _picture: ColorRect
-var _planes: Array[ImageTexture] = []
-var _plane_size := Vector2i.ZERO
 var _strings: Strings
 var _overlay: Control
 
-var _pipe: FileAccess
-var _errors: FileAccess
-var _pid := -1
-var _reader: Thread
-var _logger: Thread
-# Written by the reader thread, taken by _process.
-var _mutex := Mutex.new()
-var _newest := {}
-var _said: Array[Dictionary] = []
-var _ended := false
+var _tracker := Tracker.new()
+var _camera := Picture.new()  # the camera's picture, for _picture to draw
+# The square that changes the mode. The hand that changed it must leave the square
+# before it counts again.
+var _mode_square := Hold.new(MODE, MODE_AFTER)
 
 var _mode := &"boxes"
-var _python := ""
-var _for_tracker := PackedStringArray()
-var _puppet: Puppet
-var _puppet_alone := false
-var _puppet_due := 0.0
-var _puppet_from := -1.0  # when its script began
 var _live := false  # frames have begun to arrive
-var _hands: Array[Dictionary] = []  # each {id, box, points}, in screen pixels
+var _hands: Array = []  # the newest frame's, each a Tracker.Hand in screen pixels
 var _boxes: Array[Rect2] = []
 var _words := "Starting the camera"
+var _heard := ""  # the tracker's words last put on the screen
 var _problem := false
 var _leave_in := 0.0
 var _since_frame := 0.0
 var _since_hand := 0.0
-var _exit_held := 0.0
-var _mode_held := 0.0
-var _mode_waits := false  # the hand that changed the mode has not yet left its square
 var _frames := 0
 var _spent := 0.0
 var _shown_hands := 0
@@ -142,9 +125,7 @@ func _ready() -> void:
 	_picture.position = PICTURE.position
 	_picture.size = PICTURE.size
 	_picture.visible = false
-	var material := ShaderMaterial.new()
-	material.shader = load("res://picture.gdshader")
-	_picture.material = material
+	_picture.material = _camera.material
 	_stage.add_child(_picture)
 
 	_strings = Strings.new()
@@ -160,109 +141,40 @@ func _ready() -> void:
 	_overlay.draw.connect(_draw_overlay)
 	_stage.add_child(_overlay)
 
+	var command := ""
+	var for_tracker := PackedStringArray()
+	var alone := false
 	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--python="):
-			_python = argument.trim_prefix("--python=")
+		if argument.begins_with("--tracker="):
+			command = argument.trim_prefix("--tracker=")
 		elif argument == "--print-rates":
 			_log_rates = true
 		elif argument == "--mode=strings":
 			_set_mode(&"strings")
 		elif argument == "--puppet" or argument == "--puppet=alone":
-			_puppet = Puppet.new()
-			_puppet_alone = argument.ends_with("alone")
+			# With the tracker running, its picture and its pace and the script's hands.
+			_tracker.puppet = StringsScript.hands()
+			_tracker.puppet_looks = PUPPET_LOOKS
+			alone = argument.ends_with("alone")
 		else:
-			_for_tracker.append(argument)
+			for_tracker.append(argument)
 
 	print("[motion] screen ready %.1f s after starting" % (Time.get_ticks_msec() / 1000.0))
-	if not _puppet_alone:
-		_start_tracker()
-
-
-func _start_tracker() -> void:
-	var home := ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-	var python := home.path_join("venv/bin/python") if _python.is_empty() else _python
-	var arguments := PackedStringArray([home.path_join("tracker/tracker.py")])
-	arguments.append_array(_for_tracker)
-	if not FileAccess.file_exists(python):
-		_fail("The hand tracker is not set up.\nRun setup.sh in this game's folder.")
-		return
-	var started := OS.execute_with_pipe(python, arguments)
-	if started.is_empty():
-		_fail("The hand tracker did not start.")
-		return
-	_pipe = started.stdio
-	_errors = started.stderr
-	_pid = started.pid
-	_reader = Thread.new()
-	_reader.start(_read_messages)
-	_logger = Thread.new()
-	_logger.start(_copy_errors)
-
-
-## Runs on its own thread: reads whole messages, keeping only the newest frame.
-func _read_messages() -> void:
-	while true:
-		var header := _read(HEADER_BYTES)
-		if header.size() < HEADER_BYTES or header.slice(0, 4).get_string_from_ascii() != MAGIC:
-			break
-		var first_bytes := header.decode_u32(24)
-		var second_bytes := header.decode_u32(28)
-		var first := _read(first_bytes)
-		var second := _read(second_bytes)
-		if first.size() < first_bytes or second.size() < second_bytes:
-			break
-		_mutex.lock()
-		if header[4] == FRAME:
-			_newest = {"header": header, "hands": first, "picture": second}
-		else:
-			_said.append({"words": first.get_string_from_utf8(), "last": header[4] == LAST_WORDS})
-		_mutex.unlock()
-	_mutex.lock()
-	_ended = true
-	_mutex.unlock()
-
-
-## Waits for `count` bytes from the tracker. Fewer come back only once it has gone.
-func _read(count: int) -> PackedByteArray:
-	var bytes := PackedByteArray()
-	while bytes.size() < count:
-		var more := _pipe.get_buffer(count - bytes.size())
-		if more.is_empty():
-			break
-		if bytes.is_empty():
-			bytes = more
-		else:
-			bytes.append_array(more)
-	return bytes
-
-
-## Runs on its own thread: what the tracker and the camera print goes into the log.
-func _copy_errors() -> void:
-	while true:
-		var line := _errors.get_line()
-		if line.is_empty() and _errors.get_error() != OK:
-			break
-		if not line.is_empty():
-			print("[tracker] ", line)
+	_tracker.area = PICTURE  # hands then come in the pixels they are drawn at
+	if not alone:
+		var trouble := _tracker.start(for_tracker, command)
+		if not trouble.is_empty():
+			_fail(trouble)
 
 
 func _process(delta: float) -> void:
-	_mutex.lock()
-	var frame := _newest
-	_newest = {}
-	var said := _said
-	_said = []
-	var ended := _ended
-	_mutex.unlock()
-
-	for message in said:
-		if message.last:
-			_fail(message.words)
-		elif not _problem:
-			_words = message.words
-			_overlay.queue_redraw()
-	if ended and said.is_empty() and frame.is_empty() and not _problem and _pid > 0:
-		_fail("The hand tracker stopped.")
+	var frame := _tracker.take()
+	if not _tracker.problem.is_empty() and not _problem:
+		_fail(_tracker.problem)
+	elif not _problem and _tracker.words != _heard:
+		_heard = _tracker.words
+		_words = _heard
+		_overlay.queue_redraw()
 
 	if _problem:
 		_leave_in -= delta
@@ -270,31 +182,13 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 		return
 
-	if _puppet != null:
-		if _puppet_from < 0.0:
-			_puppet_from = Time.get_ticks_msec() / 1000.0
-		var seconds := Time.get_ticks_msec() / 1000.0 - _puppet_from
-		if _puppet_alone:
-			_puppet_due -= delta
-			if _puppet_due <= 0.0:
-				_puppet_due += 1.0 / PUPPET_LOOKS
-				frame = _puppet.frame(seconds, PUPPET_LOOKS)
-		elif not frame.is_empty():
-			# The tracker's picture and its pace, the puppet's hands.
-			var hands := _puppet.records(seconds)
-			var header: PackedByteArray = frame.header
-			@warning_ignore("integer_division")
-			header[5] = hands.size() / HAND_BYTES
-			frame.header = header
-			frame.hands = hands
-
-	var before := [_boxes.size(), _since_hand > HINT_AFTER, _exit_held, _mode_held, _strings.count()]
+	var before := [_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count()]
 	_since_frame += delta
-	if not frame.is_empty():
+	if frame != null:
 		_show(frame)
 		_since_frame = 0.0
 	elif _since_frame > QUIET_FOR and not _hands.is_empty():
-		_hands.clear()
+		_hands = []
 		_boxes.clear()
 		_strings.feed(_hands)
 	_since_hand = 0.0 if not _boxes.is_empty() else _since_hand + delta
@@ -306,21 +200,10 @@ func _process(delta: float) -> void:
 	else:
 		for box in _boxes:
 			spots.append(box.get_center())
-	var on_exit := false
-	var on_mode := false
-	for spot in spots:
-		on_exit = on_exit or EXIT.has_point(spot)
-		on_mode = on_mode or MODE.has_point(spot)
-	# A hand that slips off for a moment loses some of its time, not all of it.
-	_exit_held = clampf(_exit_held + (delta if on_exit else -2.0 * delta), 0.0, EXIT_AFTER)
-	if _exit_held >= EXIT_AFTER:
-		get_tree().quit()
-	if _mode_waits:
-		_mode_waits = on_mode
-	else:
-		_mode_held = clampf(_mode_held + (delta if on_mode else -2.0 * delta), 0.0, MODE_AFTER)
-		if _mode_held >= MODE_AFTER:
-			_set_mode(&"boxes" if _mode == &"strings" else &"strings")
+	# The square fills while a hand stays on it (hold.gd): a hand that slips off for a
+	# moment loses some of its time, not all of it.
+	if _mode_square.update(delta, spots):
+		_set_mode(&"boxes" if _mode == &"strings" else &"strings")
 
 	# Numbers that change thirty times a second cannot be read: show them twice a second.
 	_readout_wait -= delta
@@ -343,8 +226,8 @@ func _process(delta: float) -> void:
 	# Draw again only when the screen has something new to show. The picture changes
 	# thirty times a second at most, and each frame drawn between takes processor time
 	# from the tracker. (project.godot has low_processor_mode on for the same reason.)
-	if not frame.is_empty() or before != [
-			_boxes.size(), _since_hand > HINT_AFTER, _exit_held, _mode_held, _strings.count()]:
+	if frame != null or before != [
+			_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count()]:
 		_overlay.queue_redraw()
 
 
@@ -354,26 +237,13 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
-	if _pid <= 0:
-		return
-	# Ask the tracker to stop, so that it stops the camera too. Both threads end when
-	# its pipes close.
-	OS.execute("kill", [str(_pid)])
-	var patience := 20
-	while _reader.is_alive() and patience > 0:
-		OS.delay_msec(50)
-		patience -= 1
-	if _reader.is_alive():
-		OS.kill(_pid)
-	_reader.wait_to_finish()
-	_logger.wait_to_finish()
+	_tracker.stop()  # and with it the camera
 
 
 ## Boxes on the hands, or strings between them.
 func _set_mode(mode: StringName) -> void:
 	_mode = mode
-	_mode_held = 0.0
-	_mode_waits = true
+	_mode_square.wait()
 	_strings.visible = mode == &"strings" and not _problem
 	if mode == &"strings":
 		# The hands now in view, so that the one on the square is known to be there
@@ -381,8 +251,7 @@ func _set_mode(mode: StringName) -> void:
 		_strings.feed(_hands)
 	else:
 		_strings.hush()
-	(_picture.material as ShaderMaterial).set_shader_parameter(
-		&"light", DIMMED if mode == &"strings" else 1.0)
+	_camera.material.set_shader_parameter(&"light", DIMMED if mode == &"strings" else 1.0)
 	print("[motion] mode: %s" % mode)
 	_overlay.queue_redraw()
 
@@ -396,52 +265,20 @@ func _fail(words: String) -> void:
 	_picture.visible = false
 	_strings.visible = false
 	_strings.hush()
-	_hands.clear()
+	_hands = []
 	_boxes.clear()
 	_overlay.queue_redraw()
 
 
-func _show(frame: Dictionary) -> void:
-	var header: PackedByteArray = frame.header
-	var width := header.decode_u16(12)
-	var height := header.decode_u16(14)
-	var picture: PackedByteArray = frame.picture
-	var pixels := width * height
-	@warning_ignore("integer_division")
-	if pixels > 0 and picture.size() == pixels * 3 / 2:
-		var images: Array[Image] = [
-			Image.create_from_data(width, height, false, Image.FORMAT_R8, picture.slice(0, pixels)),
-			Image.create_from_data(width / 2, height / 2, false, Image.FORMAT_R8,
-				picture.slice(pixels, pixels + pixels / 4)),
-			Image.create_from_data(width / 2, height / 2, false, Image.FORMAT_R8,
-				picture.slice(pixels + pixels / 4)),
-		]
-		if _plane_size == Vector2i(width, height):
-			for i in 3:
-				_planes[i].update(images[i])
-		else:
-			_plane_size = Vector2i(width, height)
-			_planes.clear()
-			for i in 3:
-				_planes.append(ImageTexture.create_from_image(images[i]))
-				(_picture.material as ShaderMaterial).set_shader_parameter(PLANES[i], _planes[i])
-			_picture.visible = true
+func _show(frame: Tracker.Frame) -> void:
+	if _camera.show(frame):
+		_picture.visible = true
 
-	# A hand is its number, two scores, its box and its 21 points (tracker.py).
-	_hands.clear()
+	# A hand is its number, two scores, its box and its 21 points.
+	_hands = frame.hands
 	_boxes.clear()
-	var records: PackedByteArray = frame.hands
-	for i in header[5]:
-		var at := i * HAND_BYTES
-		var box := Rect2(records.decode_float(at + 12), records.decode_float(at + 16),
-			records.decode_float(at + 20), records.decode_float(at + 24))
-		box = Rect2(PICTURE.position + box.position * PICTURE.size, box.size * PICTURE.size)
-		var points := PackedVector2Array()
-		for j in 21:
-			points.append(PICTURE.position + PICTURE.size * Vector2(
-				records.decode_float(at + 28 + 8 * j), records.decode_float(at + 32 + 8 * j)))
-		_hands.append({"id": records.decode_u32(at), "box": box, "points": points})
-		_boxes.append(box)
+	for hand: Tracker.Hand in frame.hands:
+		_boxes.append(hand.box)
 	if _mode == &"strings":
 		_strings.feed(_hands)
 
@@ -450,9 +287,9 @@ func _show(frame: Dictionary) -> void:
 	_live = true
 	_words = ""
 	_frames += 1
-	_spent += header.decode_float(16)
+	_spent += frame.spent
 	_shown_hands = _boxes.size()
-	_shown_rate = roundi(header.decode_float(20))
+	_shown_rate = roundi(frame.rate)
 
 
 func _draw_overlay() -> void:
@@ -469,8 +306,7 @@ func _draw_overlay() -> void:
 				_outline(seen, 3.0, BEZEL)
 
 	if _live:
-		_square(EXIT, "EXIT", _exit_held / EXIT_AFTER)
-		_square(MODE, "BOXES" if _mode == &"strings" else "STRINGS", _mode_held / MODE_AFTER)
+		_square(MODE, "BOXES" if _mode == &"strings" else "STRINGS", _mode_square.share())
 		var hint := ""
 		if _since_hand > HINT_AFTER:
 			hint = "Hold a hand up to the camera"
@@ -497,8 +333,9 @@ func _draw_overlay() -> void:
 		# With no hand to follow, the searching is all on the tracker's other thread.
 		_readout("TIME PER LOOK", "%d ms" % _shown_spent if _shown_hands > 0 else "-", 324)
 	if _live:
-		_write(_overlay, "To leave, hold a", Vector2(PANEL_TEXT, 484), 2, MIST)
-		_write(_overlay, "hand on EXIT.", Vector2(PANEL_TEXT, 510), 2, MIST)
+		# Not a square to hold: leaving is a gamepad's, the phone's or a real one.
+		_write(_overlay, "To leave, hold", Vector2(PANEL_TEXT, 484), 2, MIST)
+		_write(_overlay, "Home on a pad.", Vector2(PANEL_TEXT, 510), 2, MIST)
 
 
 ## A square to hold a hand on, filling from the bottom as it is held.

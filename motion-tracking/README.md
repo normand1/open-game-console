@@ -2,31 +2,37 @@
 
 A game for the console's menu that shows the camera's picture on the TV and draws a box
 on every hand it finds, to see how well the Pi can follow hands. Nothing is pressed:
-holding a hand on the EXIT square for two seconds goes back to the menu, and on the
-STRINGS square for a second and a half changes to its second mode,
-[strings to stretch between your hands and play](#strings).
+holding a hand on the STRINGS square for a second and a half changes to its second mode,
+[strings to stretch between your hands and play](#strings). Nothing on the screen
+leaves: Home held on a gamepad goes back to the menu, the phone's or a real one.
 
 ![the screen](docs/screen.png)
 
 This is from a Mac, through the real tracker. The hand is a photo played to it in place
-of the camera (`dev/make_clip.py`), over a plain background. The rates on the panel are
-the Mac's: the Pi's are below.
+of the camera, over a plain background. The rates on the panel are the Mac's: the Pi's
+are below. It was taken before the EXIT square was taken out, and still shows it.
+
+The tracker itself is not here. It is the Open Game Console Motion library's, a repo of
+its own, with the Godot addon this app reads it through: a copy of that addon is in
+`pi/app/addons/console_motion/`. A game played with the hands is made with that
+library, and this app is one worked example of it. Its README has how hands are found,
+the tracker's options, the tools for working with no camera, and what it measured.
 
 ## Put it on the Pi
 
 ```sh
-./deploy.sh                       # to pi@wizardbox.local
+/path/to/open-game-console-motion/deploy.sh   # the console's tracker, once
+./deploy.sh                       # this app, to pi@wizardbox.local
 PI=pi@otherbox.local ./deploy.sh  # to a different Pi
 ```
 
-It copies `pi/` to `~/games/motion-tracking` and runs `setup.sh` there, which makes a
-Python environment (`venv/`, 150 MB, downloaded the first time). The Pi needs a camera:
-a USB webcam, or the Pi's own on its ribbon connector. The one chosen in the console's
-menu (Menu, then Camera) is used, which the console hands the game in `CONSOLE_CAMERA`;
-with none chosen, or that one not plugged in, a webcam if one is plugged in
-(`tracker/camera_choice.py`, tested by `tracker/test_camera_choice.py`). The log says
-which camera was opened and why. It also needs `rpicam-vid` and `v4l2-ctl` (both part of Raspberry Pi OS)
-and `python3-venv`. No other system packages are installed.
+The first puts the tracker in `~/console-motion` on the Pi, with a Python environment
+of its own (155 MB, downloaded the first time). The second copies `pi/` to
+`~/games/motion-tracking`. The Pi needs a camera: a USB webcam, or the Pi's own on its
+ribbon connector. The one chosen in the console's menu (Menu, then Camera) is used,
+which the console hands the game in `CONSOLE_CAMERA`; with none chosen, or that one not
+plugged in, a webcam if one is plugged in. The log says which camera was opened and
+why.
 
 The menu lists it the next time it opens: after a game, a restart, or
 `sudo systemctl restart console`.
@@ -39,9 +45,13 @@ The menu lists it the next time it opens: after a game, a restart, or
   frame on the screen has been searched, so a box sits on the hand in its own frame,
   never on where the hand was a moment ago.
 - **Time per look** is how long finding the hands in one frame took.
-- To leave, hold a hand on EXIT until the square fills. Esc on a keyboard also leaves.
-- The square in the other corner changes the mode the same way: STRINGS, and from
-  there BOXES to come back. The hand must leave the square before it counts again.
+- To leave, hold Home on a gamepad for a second: the console's gamepad on a phone (a
+  phone on the menu's remote opens it as the test starts), or a controller plugged in.
+  Esc on a keyboard also leaves. There is no EXIT square to hold on the screen any
+  more: it was too easy to hold by accident.
+- The square in the corner changes the mode: hold a hand on it until it fills.
+  STRINGS, and from there BOXES to come back. The hand must leave the square before it
+  counts again.
 - If the camera cannot start, or is found but sends no picture (a ribbon cable not
   pressed home does this), the screen says why and goes back to the menu after eight
   seconds.
@@ -52,16 +62,14 @@ Add these to `command` in `pi/game.json`, after ` -- `:
 
 | | |
 |---|---|
-| `--follow=arms` | Find the player's body and put a fist at the end of each arm, where the default finds each hand by its fingers. No fingers, but it holds through a punch (see "Hands or arms") |
-| `--hands=1` | Follow one hand only. Quicker: nothing is spent looking for a second |
-| `--rotate=180` | For a camera mounted upside down |
-| `--no-mirror` | Show the picture as the camera sees it |
 | `--print-rates` | Write the panel's numbers to `~/console/console.log` twice a second |
-| `--shutter=4` | A webcam's exposure in milliseconds. It is kept at 8.3 so a fast arm stays sharp, with the gain turned up to suit; `0` leaves it to the webcam |
-| `--camera=ribbon` | Use the Pi's own camera even with a USB webcam plugged in, or chosen in the menu (`usb` insists on a webcam: the chosen one if it is a webcam, else the first) |
-| `--source=FILE` | Play a clip in place of the camera (see "Without a hand" below) |
 | `--mode=strings` | Start in the strings mode |
 | `--puppet` | Hands from a script in place of the tracker's, to work the strings with nobody there (see "Without a hand"). `--puppet=alone` starts no tracker at all, so there is no picture either |
+| `--tracker=COMMAND` | The tracker to start, where it is not the console's own: on a Mac, the `console-motion` of an environment the library was installed into |
+
+Anything else goes to the tracker: `--hands=1`, `--rotate=180`, `--no-mirror`,
+`--camera=ribbon`, `--shutter=4`, `--source=FILE`, and `--follow=arms`, which puts a
+box on each fist found from the arms. The library's README has what each does.
 
 ## How it works
 
@@ -69,36 +77,11 @@ Three programs, each feeding the next through a pipe:
 
 1. **`rpicam-vid`** reads the ribbon camera and writes raw frames, 704 x 528, thirty a
    second. For a USB webcam **`v4l2-ctl`** does the same at 640 x 480.
-2. **`pi/tracker/tracker.py`** finds the hands in each frame (`hands.py`) and writes the
-   frame on, with its hands in front of it.
-3. **`pi/app/`**, a Godot project, starts the tracker, shows each frame and draws the boxes.
-
-Two of MediaPipe's models do the finding. The palm model searches a picture for hands
-and takes 50 to 100 ms on the Pi. The hand model takes 25 ms, but must be told where to
-look. So a hand found by the first is then followed by the second alone, each frame's
-result saying where to look in the next, and the palm model runs on its own thread at
-low priority only while there is room for another hand. The comments at the top of
-`hands.py` and `tracker.py` have the detail.
-
-### Hands or arms
-
-Following a hand from where it last was breaks when the hand is thrown: between two
-looks it has left its square. `hands.py` now moves the square on by the hand's speed,
-tries a wider one if that misses, and keeps looking for a moment before giving a hand
-up. In made-up punches (`dev/punch_test.py`) that took it from holding the hand in 10
-of 65 looks to 55 at 3 metres a second. At 6 it still loses most of them.
-
-So there is a second way, `body.py`, for games where the hands move fast. MoveNet finds
-the whole body, and a fist is placed just beyond each wrist, along the forearm. It needs
-nothing from the frame before, so a fast arm is simply found where it now is, and one
-25 ms look finds both arms. On the Pi it gave both fists 27 times a second in a clip of
-a person; following two hands by their fingers gave 18. It reports nothing unless it is
-sure a player is there: in a dark or empty room the model offers a faint figure, and
-that is turned away.
-
-The palm model sees its picture at 192 pixels, where a hand across the room is too
-small to find. So every other search takes one of six overlapping squares of the
-picture at twice the size, going round the six in turn.
+2. **`console-motion`**, the library's tracker, finds the hands in each frame and
+   writes the frame on, with its hands in front of it.
+3. **`pi/app/`**, a Godot project, starts the tracker, shows each frame and draws the
+   boxes. The addon does the starting and the reading (`tracker.gd`), keeps the picture
+   for the shader (`picture.gd`), and fills the two squares (`hold.gd`).
 
 ## Strings
 
@@ -125,11 +108,9 @@ From a Mac, with no camera and no tracker: the hand is the script's
 `pi/app/strings.gd` works all of it out from each hand's 21 points:
 
 - **A pinch** is the tips of the thumb and first finger less than 0.30 of the palm's
-  length apart, and it lasts until they are more than 0.45 apart. Run through the
-  tracker's own model (`dev/pinch_check.py`), two photos and a drawing of pinching
-  hands came out at 0.07 to 0.15, and three photos of open hands at 0.77 to 1.32. Two
-  relaxed hands with the thumb lying beside the finger gave 0.40 and 0.46. A fist
-  gave 0.24: it counts as a pinch, so a string can be taken in a fist too.
+  length apart, and it lasts until they are more than 0.45 apart. The addon reads it
+  (`fingers.gd`, which has the two numbers and the photos they were set by). A fist
+  counts as a pinch, so a string can be taken in a fist too.
 - **A flick** is any fingertip of an open hand going from one side of a string to
   the other between two looks. A hand sounds a string once each time it goes
   through: its other fingers following the first do not sound it again.
@@ -189,14 +170,28 @@ In clips, a hand was found from nothing down to 30 to 50 pixels tall, which is 2
 4 m from this camera, and followed once found down to 15 pixels. A real room will do
 worse than a clean photo: expect less in dim light and with fast movement.
 
+## Since the tracker became a library
+
+On 23 November 2026 the tracker moved out of this app into the library, and the app
+onto the library's addon. Measured off-screen on the Pi 4 (4 GB) just before and just
+after, with the same clips:
+
+| | Before | After |
+|---|---|---|
+| Boxes, a clip of two hands: looks a second | 14 (13 to 18) | 15 (13 to 19) |
+| The same: time a look | 69 ms | 68 ms |
+| Strings, the script's hands over that clip: looks a second | 13 (11 to 18) | 14 (12 to 18) |
+| The same: frames drawn a second | 60 | 60 |
+| The same: notes sounded in a minute | 22 | 22 |
+| Memory, the screen and the tracker | 195 MB and 82 MB | 195 MB and 81 MB |
+
 ## Use the tracker in a game
 
-`tracker.py` knows nothing about this screen. A game starts it, reads its messages
-(described at the top of `tracker.py`) and gets for each hand a box and 21 points:
-wrist, knuckles and fingertips. `--no-picture` sends the hands without the picture,
-and `--picture=240x180` sends it shrunk to that size. Punch Quarry, a game
-kept in a repo of its own, is built this way.
-`_start_tracker`, `_read_messages` and `_show` in `pi/app/main.gd` are the Godot side.
+A game does not copy anything from here. It takes the tracker and the addon from the
+Open Game Console Motion library, whose README starts with the least a game does.
+Punch Quarry, a game kept in a repo of its own, is built that way, and so is this app:
+`_ready`, `_process` and `_show` in `pi/app/main.gd` are the whole of its use of the
+tracker.
 
 Two things learned here that a game with a camera should keep:
 
@@ -210,20 +205,18 @@ Two things learned here that a game with a camera should keep:
 
 ## Without a hand
 
+The library's tools make clips to play in place of the camera (`make_clip.py`), run the
+tracker alone (`watch.py`), and check a pinch on photos (`pinch_check.py`). On the Pi
+they are in `~/console-motion/tools/`, and its Python is
+`~/console-motion/venv/bin/python`.
+
 ```sh
-# A clip of a hand photo moving about, to play in place of the camera:
-python3 dev/make_clip.py hand.jpg clip.yuv --background room.png
-
-# The tracker alone, a line a second (on the Pi: ~/games/motion-tracking/venv/bin/python):
-python3 dev/watch.py --seconds 10 --source=clip.yuv
-python3 dev/watch.py --seconds 10 --save frame.png        # the live camera
-
 # The whole game on the Pi with no TV: rates, memory, a screenshot.
 sh ~/games/motion-tracking/dev/offscreen.sh 30 --source=$HOME/clip.yuv
 
-# The screen on a Mac, with screenshots:
+# The screen on a Mac, with screenshots, through a tracker installed there:
 PLAN=wait:4,shot:/tmp/a.png godot --path pi/app -s "$PWD/dev/shots.gd" --windowed \
-    --resolution 960x540 -- --python=/path/to/python --source=/path/to/clip.yuv
+    --resolution 960x540 -- --tracker=/path/to/console-motion --source=/path/to/clip.yuv
 
 # The strings, worked by the script's hands. On a Mac, with no tracker or camera:
 PLAN=wait:9.5,shot:/tmp/a.png godot --path pi/app -s "$PWD/dev/shots.gd" --windowed \
@@ -236,42 +229,33 @@ sh ~/games/motion-tracking/dev/ontv.sh 66 '--mode=strings --puppet --source=/hom
 # The strings worked by photos of real hands, through the real tracker:
 python3 dev/make_pinch_clip.py pinching.jpg open.png pinch.yuv --background room.png
 sh ~/games/motion-tracking/dev/offscreen.sh 45 --mode=strings --source=$HOME/pinch.yuv
-
-# Would the strings take the hands in these photos for pinching?
-python3 dev/pinch_check.py pinching.jpg open.png fist.jpg --save /tmp/points
 ```
 
-`make_clip.py --still 0.9,0.14` holds the hand on EXIT, to test leaving, and
-`--still 0.1,0.13` on the square that changes the mode. On a Mac the Python needs
-`pip install -r pi/requirements.txt`.
+The library's `make_clip.py --still 0.1,0.13` holds the hand on the square that
+changes the mode.
 
-The script's hands (`pi/app/puppet.gd`) make a string, flick it both ways, make a
-second, run a finger down through both, move an end of the first, pull it slowly
-aside until it slips, flick the second while its end is held and moved, and take both
-away: eight or nine notes in 24.5 seconds, then round again. `--print-rates` adds the
-frames drawn a second, the strings and the notes sounded so far to each line, and
-`offscreen.sh` and `ontv.sh` report them. `offscreen.sh` runs the game silent;
-`ontv.sh` does not.
+The script's hands (`pi/app/puppet.gd`, moved by the addon's `puppet.gd`) make a
+string, flick it both ways, make a second, run a finger down through both, move an end
+of the first, pull it slowly aside until it slips, flick the second while its end is
+held and moved, and take both away: eight or nine notes in 24.5 seconds, then round
+again. `--print-rates` adds the frames drawn a second, the strings and the notes
+sounded so far to each line, and `offscreen.sh` and `ontv.sh` report them.
+`offscreen.sh` runs the game silent; `ontv.sh` does not.
 
 ## What is where
 
 ```
-deploy.sh                 copy to the Pi and run the setup
+deploy.sh                 copy to the Pi
 pi/game.json, cover.png   the menu entry
-pi/setup.sh               makes venv/ on the Pi from requirements.txt
-pi/app/                   the screen: main.gd, picture.gdshader (YUV to RGB)
+pi/app/                   the screen: main.gd
 pi/app/strings.gd         the strings mode: pinches, flicks, notes
 pi/app/string.gdshader    draws one string, at rest, pulled aside or ringing
-pi/app/puppet.gd          the script's hands, for --puppet
+pi/app/puppet.gd          the script the made-up hands follow, for --puppet
 pi/app/sounds/            the five notes, made by dev/make_sounds.py
-pi/tracker/tracker.py     camera in, messages out
-pi/tracker/hands.py       finding and following hands, by their fingers
-pi/tracker/body.py        finding fists, from the pose of the arms
-pi/tracker/models/        MediaPipe's palm and hand models
-dev/                      make_clip.py, watch.py, offscreen.sh, shots.gd, make_cover.py,
-                          punch_test.py (does it hold a fast hand?), camera_watch.sh,
-                          ontv.sh (the game from the menu on the TV), make_sounds.py,
-                          make_pinch_clip.py, pinch_check.py
+pi/app/addons/console_motion/   the motion library's Godot addon, a copy: bring it up
+                          to date with that library's tools/add_to_game.sh pi/app
+dev/                      offscreen.sh, ontv.sh (the game from the menu on the TV),
+                          shots.gd, make_cover.py, make_sounds.py, make_pinch_clip.py
 ```
 
 ## On the TV
@@ -283,22 +267,31 @@ was ready at 1.7 s and the first picture up at 2.9 s.
 
 ## Not checked yet
 
+- **The TV and a camera, since the tracker became a library.** That day's runs were
+  off-screen, with clips: no camera was plugged into the Pi. What is under "On the TV"
+  and "Strings" was seen before.
 - **Distance and speed.** The one real hand was a hand's length from the camera. How
   far away a real hand is found, and how well a fast one is followed, are still to
   see: the figures above for those come from photos.
 - **The rest of the console's checklist** (the top-level `CLAUDE.md`) on the TV: the
-  rates for two hands, leaving by holding a hand on EXIT, and memory over a few minutes.
-  All three were seen off-screen only.
+  rates for two hands, leaving by Home on the phone's gamepad, and memory over a few
+  minutes. The rates and memory were seen off-screen only, and leaving by Home not at
+  all in this test.
 - **The camera in the case.** If the picture is upside down there, add `--rotate=180`.
 - **The strings with real hands.** Nobody has played them. The script's hands and
   photos of hands have: a real pinch across the room, two hands brought close
   together to start a string, how fast a real flick is and whether the tracker holds
-  the hand through it, and how the notes sound are all still to find out. The two
-  numbers for a pinch and the rest are at the top of `pi/app/strings.gd`.
+  the hand through it, and how the notes sound are all still to find out. The numbers
+  for a pinch are in the addon's `fingers.gd`, and the rest at the top of
+  `pi/app/strings.gd`.
 - **The mode square under a real hand**, on the TV. A photo held on it off-screen
   changed the mode once and left it there.
 
 ## Licences
 
-The palm and hand models are from [MediaPipe](https://github.com/google-ai-edge/mediapipe)
-and the body model is Google's MoveNet (Lightning, 8-bit), all Apache License 2.0. The font is Jersey 10, SIL Open Font License (`pi/app/fonts/OFL.txt`).
+The font is Jersey 10, SIL Open Font License (`pi/app/fonts/OFL.txt`). The addon in
+`pi/app/addons/console_motion/` is the Open Game Console Motion library's, MIT licence
+(its `LICENSE` is beside it). The tracker and its models are not in this repo: a
+console has them from that library, the palm and hand models from
+[MediaPipe](https://github.com/google-ai-edge/mediapipe) and the body model Google's
+MoveNet, all Apache License 2.0.

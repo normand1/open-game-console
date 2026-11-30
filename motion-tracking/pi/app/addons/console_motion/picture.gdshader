@@ -1,5 +1,8 @@
 // The camera's picture arrives as YUV: brightness at full size and two colour planes at
 // half size. Three texture reads and a little arithmetic per pixel turn it into RGB.
+//
+// picture.gd fills the three textures. A game that wants its own look (big pixels, a
+// tint) writes its own shader with these three uniforms and gives it to picture.gd.
 shader_type canvas_item;
 
 uniform sampler2D brightness : filter_linear;
