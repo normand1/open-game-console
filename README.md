@@ -37,7 +37,8 @@ It is early, and has run on one console: a Raspberry Pi 4 with 4 GB, called
   yet.
 - The first release, 0.3.0, was made from main by a GitHub action on 2 Dec 2026
   ([Updates](menu/README.md#updates)). A console looks for a newer one as it starts
-  and from its Update screen. No console has taken one from GitHub yet.
+  and from its Update screen: `wizardbox` took 0.3.0 from that screen, and 0.3.1 from
+  the question it asked at its next start.
 - Of the nine cases, the Arcade Wedge is the one that has been printed whole.
 
 Each README says what was measured, and has a list of what has not been checked.

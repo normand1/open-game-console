@@ -1252,9 +1252,10 @@ On the Mac, without the action: `./release.sh` makes the same three files in
 A release carries `release-signers`, and a console has the new list once it has taken
 that release (`~/console/release-signers`, and root's copy in `/etc/console`). To take
 the action's key away, delete its line and its secret, and make the next release on
-the Mac. A console set up before a key was added does not know it: wizardbox has the
-Mac's key alone until it is next deployed to (`deploy.sh`), and refuses what the
-action signs until then, as does an image built before 29 Nov 2026.
+the Mac. A console set up before a key was added does not know it, and refuses what the
+action signs until it has the new file, by `deploy.sh` or copied by hand to both
+places. wizardbox had the Mac's key alone until 2 Dec 2026, when the file was copied to
+it; an image built before 29 Nov 2026 needs the same.
 
 **As it starts.** `session.py` passes `--look-for-update` to the menus of a start until
 one of them has looked: the menu leaves `console-update-looked` in the session's
@@ -1321,10 +1322,12 @@ The look as it starts, and the Release action, were added on 29 Nov 2026:
 - The action's steps ran in an Ubuntu 24.04 container on the Mac, with the action's
   key and a stand-in for `gh`: both tests, `release.sh`, and its release checked
   against `pi/release-signers`. `release.sh` and its test ran only on the Mac before.
-- Not seen: the question on a TV, a real phone answering it, and a look as a console
-  boots (whether the network is up by then, and what a look costs the opening run).
+- Not seen then: the question on a TV, a real phone answering it, and a look as a
+  console boots (whether the network is up by then, and what a look costs the opening
+  run). The question on a TV and a look at a boot were seen three days later (below).
 
-The action first ran on GitHub on 2 Dec 2026, and published 0.3.0 in 39 s:
+The action first ran on GitHub on 2 Dec 2026, and published 0.3.0 in 39 s, then 0.3.1
+in 36 s:
 
 - The three files, fetched on the Mac from the address consoles use: the manifest's
   signature was the action's key's, good for a release and refused as an index's, and
@@ -1335,9 +1338,18 @@ The action first ran on GitHub on 2 Dec 2026, and published 0.3.0 in 39 s:
 - On wizardbox (a Pi 4 at 0.2.0, with the Mac's key alone): its own `update.py check`
   refused the release ("signature"), as above. A copy of its console in a scratch
   folder beside it, with the action's line added to its `release-signers`, found,
-  fetched and applied 0.3.0. The console itself was not changed.
-- Not seen: a console taking the action's release for real, from its Update screen or
-  from the question as it starts, with the root helper and the restart that follow.
+  fetched and applied 0.3.0.
+- wizardbox then took both releases for real, on its TV and on Wi-Fi, its keys pressed
+  over SSH (`dev/press.py`). With the new `release-signers` copied to it by hand, its
+  Update screen said "Version 0.3.0 is ready": 0.3.0 was in place 12.8 s after OK, and
+  the console restarted at 18 s with "Updated to 0.3.0.", kept by the first press. 0.3.1
+  was released next, and the console restarted from the menu's Restart row. It was
+  back 39 s later, and within 36 s of its kernel starting the menu had looked and
+  asked "Update to version 0.3.1?" by itself. OK had 0.3.1 (32.7 MB) in place in
+  15.8 s, and the console restarted at 21 s with "Updated to 0.3.1.", kept by the first
+  press.
+- Not seen: a person answering the question, from a phone or a pad, and what a look
+  costs the opening run.
 
 Tests: `sh pi/dev/test_release.sh`, `python3 pi/dev/test_update.py`,
 `python3 pi/dev/test_update_look.py` (when `session.py` tells a menu to look), and
