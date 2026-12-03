@@ -9,9 +9,10 @@ name: Release
 # newest release still in the file, this stops before it makes anything.
 #
 # It signs with a key of its own, the secret RELEASE_SIGNING_KEY, which
-# menu/pi/release-signers names for releases only. A console takes nothing that is not
-# signed by a key in its copy of that file, whoever serves it. menu/README.md has how
-# the secret was set, and how to take the key's trust away.
+# menu/pi/release-signers names for releases only. The secret belongs to the environment
+# this job names, `release`, which only main may use. A console takes nothing that is
+# not signed by a key in its copy of that file, whoever serves it. menu/README.md has
+# how the secret is set, and how to take the key's trust away.
 
 on:
   workflow_dispatch:
