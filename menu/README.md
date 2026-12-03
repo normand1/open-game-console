@@ -947,15 +947,33 @@ Pi.
 **Factory reset** puts the console back as a new card would be, for one that is sold on
 or handed back. It asks twice: OK to go on, then OK held for three seconds while a bar
 fills (letting go starts it over; Back leaves). Then `session.py` runs `pi/reset.py`,
-which deletes the saved Wi-Fi networks, the itch.io sign-in and what the store keeps
-(`~/store/butler.db`, installs, covers, logs), the games installed from Get Games or a
-USB stick (`~/games/itch-*`, `~/games/usb-*`), Godot's saves
-(`~/.local/share/godot/app_userdata`), the folders the store's index names as each
-game's saves, and all of `~/.config/console`. The games the console came with, Godot,
-butler and the runtimes stay. The menu then starts as on a new console: the opening,
-then the controller guide. `python3 pi/reset.py --dry-run` lists it all and deletes
-nothing, and `python3 pi/dev/test_reset.py` runs a whole reset against a made-up home
-(4 tests). The phone's remote tells the menu when a button is let go, for the hold.
+which deletes:
+
+- the saved Wi-Fi networks;
+- the itch.io sign-in and what the store keeps (`~/store/butler.db`, installs, shipped,
+  covers, logs);
+- the GOG sign-in with the list of that account's games (`~/store/gog`), the Internet
+  Archive's games (`~/store/archive`), PortMaster's ports (`~/store/portmaster`), and
+  `~/store/config.json`, where a console's owner turned the GOG and Internet Archive
+  sources on: they are off again, as on a new card;
+- the games installed from Get Games or a USB stick (`~/games/itch-*`, `gog-*`,
+  `archive-*`, `portmaster-*`, `usb-*`);
+- Godot's saves (`~/.local/share/godot/app_userdata`), ScummVM's saves and settings,
+  and the folders the store's index names as each game's saves;
+- all of `~/.config/console`.
+
+The games the console came with, Godot, butler, the runtimes, and the programs
+`setup-gog.sh` and `setup-archive.sh` installed stay. The menu then starts as on a new
+console: the opening, then the controller guide. `python3 pi/reset.py --dry-run` lists
+it all and deletes nothing, and `python3 pi/dev/test_reset.py` runs a whole reset
+against a made-up home (5 tests). The phone's remote tells the menu when a button is
+let go, for the hold.
+
+Until 3 Dec 2026 a reset left the GOG sign-in, and every game from GOG, the Internet
+Archive and PortMaster: `reset.py` was older than those sources. A dry run on
+wizardbox then listed 62 paths where it had listed 21, and left `~/store` with butler
+and the runtimes alone. Not reset: Bluetooth controllers that were paired, the
+console's name, its Wi-Fi country, and whether SSH is on.
 
 **Phones must show they can see the TV** before they change the console. Scanning
 the code on the TV shows it: the guide's code and the games list's (and Get Games' "On

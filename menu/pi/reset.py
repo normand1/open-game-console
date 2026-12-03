@@ -8,16 +8,24 @@ menu's system menu, which session.py runs this for once it has been asked twice.
 What goes:
     every saved Wi-Fi network (nmcli; setup-pi.sh's polkit rule lets the menu's user)
     the itch.io sign-in and what the store keeps of it: ~/store/butler.db*, installs,
-    covers, logs; and the games installed from it or from a USB stick (~/games/itch-*,
-    ~/games/usb-*)
-    save files: what Godot games keep (~/.local/share/godot/app_userdata) and the
-    folders the store's index names for each game ("saves", and the folders its
-    "seed" files go in)
+    shipped, covers, logs
+    the GOG sign-in, with the list of that account's games and the games themselves
+    (~/store/gog), the games from the Internet Archive (~/store/archive) and
+    PortMaster's ports (~/store/portmaster)
+    ~/store/config.json, which is where a console's owner turned the GOG and Internet
+    Archive sources on (setup-gog.sh, setup-archive.sh): a new card has them off
+    the games installed from any of those or from a USB stick: ~/games/itch-*, gog-*,
+    archive-*, portmaster-* and usb-*, and what a stopped install left (.*.part)
+    save files: what Godot games keep (~/.local/share/godot/app_userdata), ScummVM's
+    saves and settings (the GOG source's games run in it), and the folders the
+    store's index names for each game ("saves", and the folders its "seed" files go
+    in). A DOSBox game keeps its saves in its own folder, which has gone above.
     everything in ~/.config/console: the guide's mark, the time zone's, the screen's
     size, the theme, the games played, the phones trusted
 
 What stays: the games that came with the console, the console itself, Godot, butler
-and its runtimes.
+and its runtimes, and the programs setup-gog.sh and setup-archive.sh installed
+(ScummVM, DOSBox, innoextract).
 
 CONSOLE_HOME stands in for the home folder and NMCLI for nmcli, for tests
 (dev/test_reset.py). Each line of output is one thing, "wifi NAME" or "path PATH".
@@ -72,10 +80,20 @@ def save_folders() -> list[Path]:
     return folders
 
 
+# What each of Get Games' sources puts in ~/games, by how its folders begin (PREFIX in
+# store/pi/backend/entries.py, gog.py, archive.py and portmaster.py), and a USB stick's.
+INSTALLED = ("itch-", "gog-", "archive-", "portmaster-", "usb-")
+
+
 def paths() -> list[Path]:
-    found = sorted(STORE.glob("butler.db*")) + [STORE / "installs", STORE / "covers", STORE / "logs"]
-    found += sorted(GAMES.glob("itch-*")) + sorted(GAMES.glob("usb-*"))
+    found = sorted(STORE.glob("butler.db*"))
+    found += [STORE / name for name in ("installs", "shipped", "covers", "logs",
+                                        "gog", "archive", "portmaster", "config.json")]
+    for prefix in INSTALLED:
+        found += sorted(GAMES.glob(prefix + "*"))
+        found += sorted(GAMES.glob("." + prefix + "*.part"))  # an install that was stopped
     found.append(HOME / ".local/share/godot/app_userdata")
+    found += [HOME / ".local/share/scummvm", HOME / ".config/scummvm"]
     found += save_folders()
     found.append(HOME / ".config/console")
     unique = []

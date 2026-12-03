@@ -52,10 +52,21 @@ class ResetTest(unittest.TestCase):
             "games/itch-spelunky/game.json": "{}",
             "games/itch-sonic/game.json": "{}",
             "games/usb-tetro/game.json": "{}",
+            "games/gog-1207658753/game.json": "{}", "games/archive-msdos_Keen_1990/game.json": "{}",
+            "games/portmaster-cavestory/game.json": "{}",
+            "games/.gog-1207658999.part/game.json": "{}",  # an install the power stopped
             "store/butler.db": "x", "store/butler.db-wal": "x",
             "store/installs/spelunky/file": "x", "store/covers/sonic.png": "x",
+            "store/shipped/9f1c.json": "{}",
             "store/logs/butler.log": "x",
+            "store/gog/auth.json": '{"refresh_token": "x"}', "store/gog/library.json": "{}",
+            "store/gog/games/1207658753/SAVE.DAT": "x",
+            "store/archive/games/msdos_Keen_1990/KEEN1.EXE": "x", "store/archive/popular.json": "{}",
+            "store/portmaster/ports/cavestory/Profile.dat": "x", "store/portmaster/ports.json": "{}",
+            "store/config.json": '{"gog": true, "archive": true}',
             "store/butler/15.32.0/butler": "x", "store/runtimes/box64-0.4.4/box64": "x",
+            "store/runtimes/innoextract-1.13.0/innoextract": "x",
+            ".local/share/scummvm/saves/monkey.s01": "x", ".config/scummvm/scummvm.ini": "x",
             ".local/share/godot/app_userdata/Wizard Siege/save.json": "x",
             ".local/share/godot/export_templates/x": "x",
             ".config/console/guide-seen": "", ".config/console/played.json": "{}",
@@ -83,11 +94,16 @@ class ResetTest(unittest.TestCase):
         lines = log.read_text().splitlines() if log.exists() else []
         return [line for line in lines if " delete " in f" {line} "]
 
-    GONE = ["store/butler.db", "store/butler.db-wal", "store/installs", "store/covers", "store/logs",
+    GONE = ["store/butler.db", "store/butler.db-wal", "store/installs", "store/shipped", "store/covers",
+            "store/logs", "store/gog", "store/archive", "store/portmaster", "store/config.json",
             "games/itch-spelunky", "games/itch-sonic", "games/usb-tetro",
-            ".local/share/godot/app_userdata", ".config/Spelunky", ".config/Sonic", ".config/console"]
+            "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
+            "games/.gog-1207658999.part",
+            ".local/share/godot/app_userdata", ".local/share/scummvm", ".config/scummvm",
+            ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",
+            "store/runtimes/innoextract-1.13.0/innoextract",
             ".local/share/godot/export_templates/x", ".config/other-program/keep",
             "console/session.py", "godot/godot", "elsewhere/keep"]
 
@@ -115,6 +131,17 @@ class ResetTest(unittest.TestCase):
         code, lines = self.reset("--dry-run")
         self.assertEqual(code, 0)
         self.assertEqual([line for line in lines if line.startswith("path ")], [])
+
+    def test_no_sign_in_and_no_source_turned_on_outlasts_a_reset(self) -> None:
+        """A console handed on: the next owner is signed in to nothing, and the sources
+        its last owner turned on (GOG, the Internet Archive) are off again."""
+        self.reset()
+        store = self.home / "store"
+        self.assertEqual(sorted(child.name for child in store.iterdir()), ["butler", "runtimes"])
+        left = [path for path in self.home.rglob("*") if path.is_file() and "token" in path.read_text()]
+        self.assertEqual(left, [])
+        installed = [child.name for child in (self.home / "games").iterdir()]
+        self.assertEqual(sorted(installed), ["get-games", "punch-quarry", "wizard-siege"])
 
     def test_saves_outside_the_home_folder_are_never_named(self) -> None:
         self.reset()
