@@ -35,9 +35,9 @@ It is early, and has run on one console: a Raspberry Pi 4 with 4 GB, called
 
 - The SD card image builds and passes its own checks. It has not been booted on a Pi
   yet.
-- There is no release yet, so a console finds nothing to fetch when it looks, as it
-  starts or from its Update screen. A GitHub action makes one from main
-  ([Updates](menu/README.md#updates)); it has not run yet.
+- The first release, 0.3.0, was made from main by a GitHub action on 2 Dec 2026
+  ([Updates](menu/README.md#updates)). A console looks for a newer one as it starts
+  and from its Update screen. No console has taken one from GitHub yet.
 - Of the nine cases, the Arcade Wedge is the one that has been printed whole.
 
 Each README says what was measured, and has a list of what has not been checked.

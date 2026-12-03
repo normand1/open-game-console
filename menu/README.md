@@ -1186,8 +1186,16 @@ unpacked) and `manifest.json.sig`. `pi/update-url` names
 `https://github.com/normand1/open-game-console/releases/latest/download`, where GitHub
 serves each file of the newest release by name (TASK-15), and the action ends by
 fetching the manifest from that address, to see that consoles are served the release
-it made. Until the repo has a release that address answers 404: a console that looks
-shows nothing as it starts, and its Update screen says it could not look.
+it made. The first release there is 0.3.0, which the action made on 2 Dec 2026. Where
+a repo has no release, as a fork has none, that address answers 404: a console that
+looks shows nothing as it starts, and its Update screen says it could not look.
+
+GitHub may not list the action until a push to main has changed its file. It did not
+here: the repo's first push carried `release.yml`, and three days later GitHub listed
+no workflow and `gh workflow run release.yml` answered 404. A commit to main that
+changed a comment in the file had it listed ten seconds later. A push of the same to
+another branch did not: GitHub reads a workflow that is started by hand from the
+default branch.
 
 A version is released once. The action stops before it makes anything when
 `pi/VERSION` is released already, or is not above the newest release
@@ -1206,8 +1214,8 @@ On the Mac, without the action: `./release.sh` makes the same three files in
   signed with it is refused. Whoever can run the action with that secret can publish a
   release that consoles take. So the secret belongs to an environment, `release`, that
   only main may use: a workflow on another branch cannot read it. The key was made on
-  the Mac (`~/.config/open-game-console/ci_release_ed25519`), and is set once from
-  there:
+  the Mac (`~/.config/open-game-console/ci_release_ed25519`), and was set from there
+  on 2 Dec 2026:
 
   ```sh
   R=normand1/open-game-console
@@ -1289,9 +1297,23 @@ The look as it starts, and the Release action, were added on 29 Nov 2026:
 - The action's steps ran in an Ubuntu 24.04 container on the Mac, with the action's
   key and a stand-in for `gh`: both tests, `release.sh`, and its release checked
   against `pi/release-signers`. `release.sh` and its test ran only on the Mac before.
-- Not seen: the question on a TV, a real phone answering it, a look as a console boots
-  (whether the network is up by then, and what a look costs the opening run), and the
-  action itself on GitHub, where the repo is not yet.
+- Not seen: the question on a TV, a real phone answering it, and a look as a console
+  boots (whether the network is up by then, and what a look costs the opening run).
+
+The action first ran on GitHub on 2 Dec 2026, and published 0.3.0 in 39 s:
+
+- The three files, fetched on the Mac from the address consoles use: the manifest's
+  signature was the action's key's, good for a release and refused as an index's, and
+  the archive (24.7 MB) matched the manifest's SHA-256.
+- `update.py` in a scratch home on the Mac, at 0.2.0 with both keys: `check` found
+  0.3.0, `fetch` and `apply` put it in place with 0.2.0 kept as `console.old`, and the
+  next `check` found nothing newer.
+- On wizardbox (a Pi 4 at 0.2.0, with the Mac's key alone): its own `update.py check`
+  refused the release ("signature"), as above. A copy of its console in a scratch
+  folder beside it, with the action's line added to its `release-signers`, found,
+  fetched and applied 0.3.0. The console itself was not changed.
+- Not seen: a console taking the action's release for real, from its Update screen or
+  from the question as it starts, with the root helper and the restart that follow.
 
 Tests: `sh pi/dev/test_release.sh`, `python3 pi/dev/test_update.py`,
 `python3 pi/dev/test_update_look.py` (when `session.py` tells a menu to look), and
