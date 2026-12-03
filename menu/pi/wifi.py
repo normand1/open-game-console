@@ -13,11 +13,18 @@ command ends, so the menu never waits on the network:
                                              else raises the console's own Wi-Fi (the
                                              setup hotspot), for a phone to join
     python3 wifi.py hotspot-down --out=FILE  takes the console's own Wi-Fi down
+    python3 wifi.py rejoin --out=FILE        with the console's own Wi-Fi up: looks for a
+                                             saved network, and joins one in reach;
+                                             else the same hotspot comes back
 
 The setup hotspot gets a new name and password each time, shown on the TV. Joining a
 network while it is up takes it down first; a wrong password brings it back, so the
-phone that typed it can find the console again. What a scan found before it went up is
-kept (HOTSPOT_FILE), in case the radio cannot scan while it serves.
+phone that typed it can find the console again. The radio cannot scan while it serves
+(on wizardbox nmcli lists nothing, and iw says the device is busy), so what a scan
+found before it went up is kept (HOTSPOT_FILE) for the Wi-Fi screen, and NetworkManager
+never joins a saved network by itself while it is up: a router that starts after the
+console would leave it on its own Wi-Fi for good. `rejoin` is the look that mends that,
+and the menu asks for it now and then while no phone is on the hotspot.
 
 Everything goes through NetworkManager's nmcli. setup-pi.sh lets the console's user
 scan and join without a password (a polkit rule), and gives it the one root command it
@@ -54,6 +61,11 @@ WPA_LONGEST = 63
 HOTSPOT = "console-setup"
 HOTSPOT_ADDRESS = "10.42.0.1"
 HOTSPOT_FILE = Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "console-hotspot.json"
+# A look for a saved network (rejoin): how long it waits for the radio's first list once
+# the hotspot is down (wizardbox's had nothing for 5.4 s, then seven networks), and how
+# many looks a saved network may refuse to join before it is left alone.
+LOOK_WAIT = float(os.environ.get("CONSOLE_WIFI_LOOK_WAIT") or 9)
+REFUSALS = 3
 # Letters a person can read off a TV and type without mistaking one for another.
 PLAIN = "abcdefghjkmnpqrstuvwxyz23456789"
 
@@ -300,20 +312,45 @@ def setup() -> dict:
         nmcli("radio", "wifi", "on")
         time.sleep(3)
     networks = scan()["networks"]
-    saved = saved_networks()
-    for network in networks:  # strongest first
-        if network["saved"]:
-            done = subprocess.run([NMCLI, "--wait", "30", "connection", "up", saved[network["ssid"]]],
+    joined, refused = join_saved(networks, saved_networks(), {})
+    if joined:
+        return {"ok": True, "hotspot": {}, "why": "saved", "ssid": joined}
+    return raise_hotspot(device, networks, refused)
+
+
+def join_saved(networks: list, saved: dict[str, str], refused: dict[str, int]) -> tuple[str, dict[str, int]]:
+    """Joins the strongest saved network among `networks` (strongest first, as scan()
+    gives them), leaving out those that have refused REFUSALS times. Returns its name,
+    or "" if none joined, and `refused` with each that would not join counted once
+    more. A count is not for good: a router just started may not answer yet."""
+    refused = dict(refused)
+    for network in networks:
+        ssid = network["ssid"]
+        if not network.get("saved") or ssid not in saved or refused.get(ssid, 0) >= REFUSALS:
+            continue
+        try:
+            done = subprocess.run([NMCLI, "--wait", "30", "connection", "up", saved[ssid]],
                                   capture_output=True, text=True, timeout=60)
             if done.returncode == 0:
-                return {"ok": True, "hotspot": {}, "why": "saved", "ssid": network["ssid"]}
-    return raise_hotspot(device, networks)
+                return ssid, refused
+        except subprocess.TimeoutExpired:
+            pass
+        refused[ssid] = refused.get(ssid, 0) + 1
+    return "", refused
 
 
-def raise_hotspot(device: str, networks: list) -> dict:
+def write_hotspot_info(info: dict) -> None:
+    part = HOTSPOT_FILE.with_suffix(".part")
+    part.write_text(json.dumps(info))
+    part.chmod(0o600)
+    os.replace(part, HOTSPOT_FILE)
+
+
+def raise_hotspot(device: str, networks: list, refused: dict[str, int] | None = None) -> dict:
     """The console's own network, with a new name and password: a WPA2 network on its
     radio, NetworkManager handing out addresses (10.42.0.x) and the console at
-    10.42.0.1. Not joined again by itself at the next start."""
+    10.42.0.1. Not joined again by itself at the next start. `refused` is the saved
+    networks that would not join, for the looks that follow (rejoin)."""
     import secrets
     subprocess.run([NMCLI, "connection", "delete", HOTSPOT], capture_output=True)  # an old one
     ssid = "Console-" + "".join(secrets.choice(PLAIN) for _ in range(4)).upper()
@@ -323,18 +360,64 @@ def raise_hotspot(device: str, networks: list) -> dict:
           "password", password, timeout=60)
     nmcli("connection", "modify", HOTSPOT, "connection.autoconnect", "no")
     info = {"ssid": ssid, "password": password, "address": address_of(device) or HOTSPOT_ADDRESS,
-            "device": device, "networks": networks}
-    part = HOTSPOT_FILE.with_suffix(".part")
-    part.write_text(json.dumps(info))
-    part.chmod(0o600)
-    os.replace(part, HOTSPOT_FILE)
-    return {"ok": True, "hotspot": {k: v for k, v in info.items() if k != "networks"}, "why": "raised"}
+            "device": device, "networks": networks, "refused": refused or {}}
+    write_hotspot_info(info)
+    return {"ok": True, "hotspot": {k: v for k, v in info.items() if k not in ("networks", "refused")},
+            "why": "raised"}
 
 
 def hotspot_down() -> dict:
     subprocess.run([NMCLI, "connection", "delete", HOTSPOT], capture_output=True, timeout=60)
     HOTSPOT_FILE.unlink(missing_ok=True)
     return {"ok": True}
+
+
+def rejoin() -> dict:
+    """With the setup hotspot up: a look for a saved network, joined if one is in reach.
+    The hotspot goes down for the look, as the radio cannot scan while it serves, and
+    the same one comes back, name and password, unless a network was joined: about
+    seven seconds on wizardbox either way. "again" says
+    whether a later look could find anything: not with no network saved, or with every
+    saved one having refused REFUSALS times."""
+    device = wifi_device()
+    if not device or not hotspot_up(device):
+        return {"ok": True, "why": "not up", "hotspot": False, "again": False}
+    saved = saved_networks()
+    info = hotspot_info()
+    kept = info.get("refused")
+    refused = {ssid: int(count) for ssid, count in kept.items()
+               if isinstance(count, int)} if isinstance(kept, dict) else {}
+    if not any(refused.get(ssid, 0) < REFUSALS for ssid in saved):
+        return {"ok": True, "why": "given up" if saved else "none saved", "hotspot": True, "again": False}
+    nmcli("connection", "down", HOTSPOT, timeout=60)
+    networks, joined, before = [], "", dict(refused)
+    try:
+        # The radio's list is empty for some seconds after it stops serving.
+        deadline = time.monotonic() + LOOK_WAIT
+        while True:
+            networks = scan()["networks"]
+            if networks or time.monotonic() >= deadline:
+                break
+            time.sleep(1)
+        joined, refused = join_saved(networks, saved, refused)
+    except (Failed, OSError, subprocess.SubprocessError):
+        pass  # whatever went wrong, the hotspot comes back below
+    if joined:
+        hotspot_down()
+        return {"ok": True, "why": "saved", "ssid": joined, "hotspot": False, "again": False}
+    again = any(refused.get(ssid, 0) < REFUSALS for ssid in saved)
+    back = subprocess.run([NMCLI, "--wait", "30", "connection", "up", HOTSPOT],
+                          capture_output=True, text=True, timeout=60)
+    if back.returncode != 0 or not info.get("ssid"):
+        # It would not come back, or its name and password are lost: a new one.
+        answer = raise_hotspot(device, networks or info.get("networks", []), refused)
+        return {**answer, "again": again}
+    info["refused"] = refused
+    if networks:  # a newer list for the Wi-Fi screen than the one from before it went up
+        info["networks"] = networks
+    write_hotspot_info(info)
+    return {"ok": True, "why": "would not join" if refused != before else "none in reach",
+            "hotspot": True, "again": again}
 
 
 def join(ssid: str, password: str) -> dict:
@@ -503,6 +586,20 @@ class Fake:
         self.save()
         return {"ok": True}
 
+    def rejoin(self) -> dict:
+        self.wait()
+        s = self.state
+        if not s.get("hotspot"):
+            return {"ok": True, "why": "not up", "hotspot": False, "again": False}
+        if not s.get("saved"):
+            return {"ok": True, "why": "none saved", "hotspot": True, "again": False}
+        for network in sorted(s.get("networks", []), key=lambda n: -n["signal"]):
+            if network["ssid"] in s["saved"]:
+                s["ssid"] = network["ssid"]
+                self.hotspot_down()
+                return {"ok": True, "why": "saved", "ssid": network["ssid"], "hotspot": False, "again": False}
+        return {"ok": True, "why": "none in reach", "hotspot": True, "again": True}
+
     def join(self, ssid: str, password: str) -> dict:
         hotspot = self.state.get("hotspot")
         answer = self.join_network(ssid, password)
@@ -558,6 +655,8 @@ def run(args: list[str]) -> dict:
             return wifi.setup()
         if command == "hotspot-down":
             return wifi.hotspot_down()
+        if command == "rejoin":
+            return wifi.rejoin()
         return {"ok": False, "why": "error", "detail": f"unknown command: {' '.join(args)}"}
     except Failed as failure:
         return {"ok": False, "why": failure.why, "detail": failure.detail}

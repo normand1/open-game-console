@@ -378,7 +378,8 @@ start. The guide opens on its first page with a code a phone's camera offers to 
 (`WIFI:T:WPA;S:...;P:...;;`), the name and the password in words. Once a phone is on it
 (the kernel's ARP table has heard from one), the code becomes the menu's address there,
 `http://10.42.0.1:8080`. From that phone, Menu, then Wi-Fi lists the networks around
-(scanned before the hotspot went up, if the radio cannot scan while it serves). A join
+(scanned before the hotspot went up, or at the last look below, as the radio cannot
+scan while it serves). A join
 takes the hotspot down first, as the radio cannot do both: a right password keeps it
 down, and the guide opens on the code for the console's new address, for phones to
 follow it back to the home network; a wrong password, or a network that does not
@@ -386,7 +387,43 @@ answer, brings the same hotspot back, with the box asked again. A cable plugged 
 while it is up takes it down. After a game the menu starts again and asks `wifi.py`
 for the hotspot already up, and the games list shows its name and password.
 
-`CONSOLE_HOTSPOT_AFTER=5` makes the wait five seconds. With `CONSOLE_WIFI_FAKE`, the
+**And it looks for its home network again.** The radio cannot scan while it serves
+phones: on wizardbox `nmcli` listed one network where it had listed six, the home
+network not among them, and `iw` said the device was busy. So NetworkManager never joins a saved network while the hotspot is up, and a
+router that starts after the console would leave it on its own Wi-Fi for good. That
+happened on 3 Dec 2026: wizardbox started with no saved network in reach in its first
+47 seconds, raised the hotspot, and sat on it for five hours, until its owner joined
+the home network again by hand. Now, while the hotspot is up, the menu runs
+`wifi.py rejoin` now and then:
+
+- Only with a network saved, no phone on the hotspot and the Wi-Fi screen closed. A
+  console that has never joined a network never looks, and a phone that is setting
+  one up is not cut off.
+- The first look comes a minute after the hotspot, and each wait is twice the last, up
+  to ten minutes: one, three, seven and fifteen minutes in, then every ten.
+- A look takes the hotspot down, waits for the radio's list (empty for 5.4 s after it
+  stopped serving, then seven networks), and joins the strongest saved network in it.
+  With none to join, the same hotspot comes back, name and password, so the code on
+  the TV stays good, and the list is kept for the Wi-Fi screen.
+- A saved network that will not join is tried at three looks and then left alone
+  until a hotspot is raised anew: a router just started may not answer yet, and one
+  whose password has changed never will.
+- When a look joins, the menu is as it would have been had the router been there at
+  the start. The guide closes, if only the hotspot opened it and nothing has been
+  pressed since, so the menu can rest and can ask about an update.
+
+On wizardbox's radio (3 Dec 2026, scripts left running on it while its Wi-Fi was away):
+a look with nothing to join (the list of saved networks made up, so that none was in
+reach) took 6.5 s and brought back the same name and password at `10.42.0.1`; and the
+menu's own look, a minute after it learned of a hotspot raised under it, had the
+console on its home network 6.7 s after the hotspot went down, the games list showing
+the code for its address there. On the Mac with the stand-in Wi-Fi, the
+guide the hotspot opened closed when a look joined, and stayed open when a button had
+been pressed in it. Not seen: a router that really starts late, and a saved network
+that refuses.
+
+`CONSOLE_HOTSPOT_AFTER=5` makes the wait five seconds, and `CONSOLE_REJOIN_AFTER=5` the
+wait before the first look. With `CONSOLE_WIFI_FAKE`, the
 stand-in Wi-Fi decides the menu's address too (its cable, the network it joined, or its
 hotspot), and its `"clients"` says whether a phone is on the hotspot, so the whole way
 can be walked on a console that has a network. `setup-pi.sh`'s polkit rule lets the
@@ -1613,7 +1650,7 @@ The Wi-Fi screen works on a Mac against a made-up Wi-Fi: `--wifi` opens it at th
 start, and `CONSOLE_WIFI_FAKE=/some/file.json` gives `wifi.py` the networks in that file
 in place of `nmcli` (its shape is in `Fake` in `pi/wifi.py`). `dev/shots.gd` has a
 `type:` step for typing a password. `python3 pi/dev/test_wifi.py` tests `wifi.py`
-against a stand-in for `nmcli` that answers as the Pi's did (14 tests, 10 s).
+against a stand-in for `nmcli` that answers as the Pi's did (32 tests, 24 s).
 
 A screen saver shows on a Mac as on the Pi: OK on its row of the Screen screen, or the
 menu started with `CONSOLE_IDLE=5` once one is chosen. `godot --headless --path
@@ -1694,10 +1731,14 @@ up. `cage` has no option to start in 1080p.
   was on it, Wi-Fi from the phone (after the TV's code), a wrong password with the
   hotspot back, the right one with the guide showing the new address's code. The
   three codes read back as they should (OpenCV). The real radio raised it once as root
-  (TASK-10), and the console's user is now allowed to (pkcheck). Not yet: the cable out
-  and a real phone joining it, which is what shows whether a phone stays on a network
-  with no internet (an iPhone may), and how long a phone takes to find it again after
-  a wrong password.
+  (TASK-10), and the console's user is now allowed to (pkcheck). On 3 Dec 2026 its owner
+  walked it for real, on wizardbox with no cable: the menu raised the hotspot as its
+  own user, a phone joined it and had an address 4 s later, and stayed 53 s on a
+  network with no internet. The home network was joined 3.6 s after the hotspot went
+  down for it. In the 28 s after that the phone followed to the new address's code,
+  the guide was closed, the menu looked for an update and asked about one, and the
+  owner said OK (the system's journal and the menu's log). Which phone was not noted.
+  Not yet: how long a phone takes to find the hotspot again after a wrong password.
 - The Wi-Fi screen has been worked from a phone page (WebKit through the tunnel), and
   checked on the Mac with a keyboard. Not yet with a real phone, a keyboard on the Pi,
   or on a new console that has no country set (wizardbox already had one). The

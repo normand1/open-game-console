@@ -416,10 +416,24 @@ var _code_job_made: Array = []  # what that thread makes of it: one item, the sq
 const HOTSPOT_AFTER := 20.0
 var _hotspot_after := HOTSPOT_AFTER
 var _offline := 0.0  # seconds the console has had no address
-var _hotspot_job := ""  # "setup" or "hotspot-down", while wifi.py runs it
+var _hotspot_job := ""  # "setup", "hotspot-down" or "rejoin", while wifi.py runs it
 var _hotspot_pid := -1
 var _hotspot_out := ""
 var _hotspot_asked := false  # asked whether the console's own Wi-Fi is up already
+## With its own Wi-Fi up, the radio cannot look for networks, so NetworkManager never
+## joins a saved one by itself: a router that starts after the console would leave it
+## there for good (wizardbox sat five hours so on 3 Dec 2026). So the menu asks for a
+## look now and then (wifi.py rejoin), which takes the hotspot down for about seven
+## seconds and brings the same one back if it joins nothing. The first comes a minute
+## after the hotspot, and each wait is twice the last, up to ten minutes. None while a
+## phone is on the hotspot or the Wi-Fi screen is open: someone is setting it up.
+## CONSOLE_REJOIN_AFTER changes the first wait.
+const REJOIN_AFTER := 60.0
+const REJOIN_LONGEST := 600.0
+var _rejoin_after := REJOIN_AFTER
+var _rejoin_every := REJOIN_AFTER  # the wait before the next look
+var _rejoin_wait := -1.0  # seconds to the next look; negative, none is coming
+var _guide_for_hotspot := false  # the guide is open because the hotspot went up, and untouched
 var _pad_art: ImageTexture
 var _icon_art: ImageTexture
 var _blink := false
@@ -503,6 +517,8 @@ func _ready() -> void:
 		_rest_after = maxf(float(OS.get_environment("CONSOLE_IDLE")), 1.0)
 	if OS.has_environment("CONSOLE_HOTSPOT_AFTER"):
 		_hotspot_after = maxf(float(OS.get_environment("CONSOLE_HOTSPOT_AFTER")), 1.0)
+	if OS.has_environment("CONSOLE_REJOIN_AFTER"):
+		_rejoin_after = maxf(float(OS.get_environment("CONSOLE_REJOIN_AFTER")), 1.0)
 	_load_pad_layouts()
 	_look_for_inputs()
 	_library = Library.new()
@@ -1017,11 +1033,13 @@ func _open_guide(first_run: bool) -> void:
 	_warm_letters()
 	_guide = Guide.new(_remote)
 	_guide.first_run = first_run
+	_guide_for_hotspot = false
 
 
 func _close_guide() -> void:
 	Guide.mark_seen()
 	_guide = null
+	_guide_for_hotspot = false
 
 
 func _open_wifi() -> void:
@@ -1179,6 +1197,7 @@ func _press(what: String) -> void:
 	if _leaving >= 0.0:
 		return
 	_idle = 0.0
+	_guide_for_hotspot = false  # someone is here: the guide is theirs to close
 	_update_good()
 	if _resting:  # the first press only wakes the menu
 		_wake()
@@ -2923,7 +2942,8 @@ static func _qr_escape(text: String) -> String:
 
 ## Each frame: with no network for HOTSPOT_AFTER seconds, asks wifi.py to join a saved
 ## network or raise the console's own; with its own up and another network come (a
-## cable), takes it down.
+## cable), takes it down; and with its own up and no one on it, asks for a look for a
+## saved network now and then.
 func _watch_network(delta: float) -> void:
 	if not _hotspot_job.is_empty():
 		if OS.is_process_running(_hotspot_pid):
@@ -2935,15 +2955,21 @@ func _watch_network(delta: float) -> void:
 		var job := _hotspot_job
 		_hotspot_job = ""
 		_offline = 0.0
+		if job == "rejoin":
+			_rejoined(answer)
+			return
 		if job != "setup":
 			return
 		if answer is Dictionary and answer.get("ok", false) and not (answer.get("hotspot", {}) as Dictionary).is_empty():
 			print("[menu] no network: the console's own Wi-Fi is up (%s)" % answer.hotspot.ssid)
 			_set_hotspot(answer.hotspot)
+			_rejoin_every = _rejoin_after
+			_rejoin_wait = _rejoin_every
 			if answer.get("why") == "raised" and _guide == null and _nothing_open():
 				if _resting:
 					_wake()
 				_open_guide(false)
+				_guide_for_hotspot = true
 		else:
 			print("[menu] no network: no hotspot raised (%s)" % (answer.get("why", "no answer") if answer is Dictionary else "no answer"))
 		return
@@ -2965,6 +2991,50 @@ func _watch_network(delta: float) -> void:
 		print("[menu] a network came (%s): the console's own Wi-Fi goes" % address)
 		_set_hotspot({})
 		_start_hotspot_job("hotspot-down")
+	elif _rejoin_wait >= 0.0 and _wifi == null and _leaving < 0.0 and not _remote.hotspot_client:
+		_rejoin_wait -= delta
+		if _rejoin_wait <= 0.0:
+			_rejoin_wait = -1.0  # the answer says whether another look is worth it
+			_start_hotspot_job("rejoin")
+
+
+## A look for a saved network is over (wifi.py rejoin). One joined: the console is as it
+## would have been had its router been there when it started, with the guide, if only
+## the hotspot opened it and nobody has pressed anything since, closed again.
+func _rejoined(answer: Variant) -> void:
+	if not (answer is Dictionary) or not answer.get("ok", false):
+		# Whatever is up now, the next frames find out: as at a start.
+		print("[menu] own Wi-Fi: the look for a saved network failed (%s)" % (
+			answer.get("detail", answer.get("why", "")) if answer is Dictionary else "no answer"))
+		_set_hotspot({})
+		_hotspot_asked = false
+		return
+	var why := str(answer.get("why", ""))
+	if why == "saved":
+		print("[menu] own Wi-Fi: %s is in reach again, and joined: the console's own Wi-Fi goes" % answer.get("ssid", ""))
+		_set_hotspot({})
+		_hotspot_asked = true  # known to be down, though the address is the old one for a moment yet
+		if _guide != null and _guide_for_hotspot:
+			_guide = null
+			_guide_for_hotspot = false
+			_idle = 0.0
+			_tell_phones()
+			_canvas.queue_redraw()
+		return
+	if not answer.get("hotspot", false):  # "not up": something else took it down
+		print("[menu] own Wi-Fi: gone before the look (%s)" % why)
+		_set_hotspot({})
+		_hotspot_asked = false
+		return
+	if why == "raised":  # the old one would not come back: a new name and password
+		print("[menu] own Wi-Fi: a new one is up (%s)" % answer.hotspot.ssid)
+		_set_hotspot(answer.hotspot)
+	if answer.get("again", false):
+		_rejoin_every = minf(_rejoin_every * 2.0, REJOIN_LONGEST)
+		_rejoin_wait = _rejoin_every
+		print("[menu] own Wi-Fi: no saved network joined (%s); the next look in %d s" % [why, int(_rejoin_every)])
+	else:
+		print("[menu] own Wi-Fi: no more looks for a saved network (%s)" % why)
 
 
 func _start_hotspot_job(job: String) -> void:

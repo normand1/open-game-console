@@ -56,7 +56,12 @@ elif args[:4] == ["-t", "-g", "802-11-wireless.ssid", "connection"]:
     if not found: sys.exit(10)
     out(found[0] + "\n")
 elif args[:3] == ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY"]:
-    out(state.get("scan_in_ap", "") if state["active"] == HOTSPOT else state["scan"])
+    if state["active"] == HOTSPOT:  # the radio serving phones lists nothing, as wizardbox's
+        out(state.get("scan_in_ap", ""))
+    elif state.get("scan_empty", 0) > 0:  # nor for some seconds after it stops serving
+        state["scan_empty"] -= 1; save()
+    else:
+        out(state["scan"])
 elif args[:2] == ["connection", "delete"]:
     gone = profile_named(args[2])
     if gone is None:
@@ -344,6 +349,94 @@ class WifiTest(unittest.TestCase):
         self.save()
         saved = [n for n in self.run_wifi("scan")["networks"] if n["saved"]]
         self.assertEqual(saved, [])
+
+    # --------------------------------- a look for a saved network, with the hotspot up
+
+    # What the radio finds with the home router off.
+    AWAY = " :Cafe\\: free:44:--\n :Office:30:WPA2 802.1X\n"
+
+    def stranded(self, **more) -> dict:
+        """The console on its own Wi-Fi with Elmwood saved and out of reach, as after a
+        power cut that its router is slower to come back from. Returns the hotspot."""
+        self.no_network(scan=self.AWAY, **more)
+        answer = self.run_wifi("setup")
+        self.assertEqual(answer["why"], "raised")
+        self.state = self.load()
+        return answer["hotspot"]
+
+    def test_a_look_joins_the_saved_network_once_it_is_back(self) -> None:
+        self.stranded()
+        self.state.update(scan=SCAN, scan_empty=2)  # the router is back; the radio's list is empty at first
+        self.save()
+        answer = self.run_wifi("rejoin")
+        self.assertEqual((answer["why"], answer["ssid"], answer["hotspot"], answer["again"]),
+                         ("saved", "Elmwood", False, False))
+        state = self.load()
+        self.assertEqual(state["active"], "Elmwood")
+        self.assertNotIn("console-setup", [p["name"] for p in state["profiles"]])
+        self.assertFalse((self.dir / "console-hotspot.json").exists())
+        self.assertEqual(self.run_wifi("status")["hotspot"], {})
+
+    def test_a_look_that_finds_nothing_brings_the_same_hotspot_back(self) -> None:
+        hotspot = self.stranded()
+        self.state["scan"] = self.AWAY + " :Library:50:--\n"
+        self.save()
+        answer = self.run_wifi("rejoin")
+        self.assertEqual((answer["why"], answer["hotspot"], answer["again"]), ("none in reach", True, True))
+        state = self.load()
+        self.assertIn(["connection", "down", "console-setup"], state["calls"])  # the radio cannot look while it serves
+        self.assertEqual(state["active"], "console-setup")
+        profile = next(p for p in state["profiles"] if p["name"] == "console-setup")
+        self.assertEqual((profile["ssid"], profile["psk"]), (hotspot["ssid"], hotspot["password"]))
+        up = self.run_wifi("setup")["hotspot"]  # what the TV's code is made from: as it was
+        self.assertEqual((up["ssid"], up["password"]), (hotspot["ssid"], hotspot["password"]))
+        # The Wi-Fi screen's list is the look's, newer than the one from before the hotspot.
+        self.assertIn("Library", [n["ssid"] for n in self.run_wifi("scan")["networks"]])
+
+    def test_a_look_with_no_network_saved_leaves_the_hotspot_alone(self) -> None:
+        self.no_network(profiles=[])
+        self.run_wifi("setup")
+        answer = self.run_wifi("rejoin")
+        self.assertEqual((answer["why"], answer["hotspot"], answer["again"]), ("none saved", True, False))
+        state = self.load()
+        self.assertNotIn(["connection", "down", "console-setup"], state["calls"])
+        self.assertEqual(state["active"], "console-setup")
+
+    def test_a_look_with_no_hotspot_up_does_nothing(self) -> None:
+        self.no_network()
+        answer = self.run_wifi("rejoin")
+        self.assertEqual((answer["why"], answer["hotspot"], answer["again"]), ("not up", False, False))
+        self.assertIsNone(self.load()["active"])
+
+    def test_a_saved_network_that_keeps_refusing_is_left_alone(self) -> None:
+        # In reach, and its password changed at the router. setup tries it once.
+        self.no_network(profiles=[{"name": "Elmwood", "ssid": "Elmwood", "uuid": "u-elmwood", "psk": "changed!"}])
+        self.assertEqual(self.run_wifi("setup")["why"], "raised")
+        looks = [self.run_wifi("rejoin") for _ in range(3)]
+        self.assertEqual([look["why"] for look in looks], ["would not join", "would not join", "given up"])
+        self.assertEqual([look["again"] for look in looks], [True, False, False])
+        self.assertTrue(all(look["hotspot"] for look in looks))
+        state = self.load()
+        tries = [call for call in state["calls"] if call[-3:] == ["connection", "up", "Elmwood"]]
+        self.assertEqual(len(tries), 3)
+        self.assertEqual(state["active"], "console-setup")
+        self.assertEqual(state["calls"].count(["connection", "down", "console-setup"]), 2)  # not for the third look
+
+    def test_the_made_up_look(self) -> None:
+        fake = self.dir / "fake.json"
+        state = {"country": "US", "radio": True, "delay": 0, "saved": ["Home"], "networks": []}
+        fake.write_text(json.dumps(state))
+        env = {"CONSOLE_WIFI_FAKE": str(fake)}
+        self.assertEqual(self.run_wifi("setup", extra=env)["why"], "raised")
+        look = self.run_wifi("rejoin", extra=env)
+        self.assertEqual((look["why"], look["hotspot"], look["again"]), ("none in reach", True, True))
+        state = json.loads(fake.read_text())
+        state["networks"] = [{"ssid": "Home", "signal": 80, "password": "letmein1"}]
+        fake.write_text(json.dumps(state))
+        look = self.run_wifi("rejoin", extra=env)
+        self.assertEqual((look["why"], look["ssid"], look["hotspot"]), ("saved", "Home", False))
+        status = self.run_wifi("status", extra=env)
+        self.assertEqual((status["ssid"], status["hotspot"]), ("Home", {}))
 
     def test_the_made_up_hotspot(self) -> None:
         fake = self.dir / "fake.json"
