@@ -7,11 +7,25 @@ in its own pixels (1536 x 1024).
     FRONT     parts of the painting that stand in front of whoever is behind them:
               the row of its foot (anyone whose feet are above that row and who
               overlaps it is drawn behind it), and the ground it takes up
-    WINDOWS   the glass of each lit window at night
+    WINDOWS   a box round the panes of each window that lights at night: make.py
+              finds the glass in it by its colour, and lights only that
     LAMPS     lights that glow at night
+    LANTERN   a box round the glass of the inn's lantern, the first of LAMPS
     CHIMNEYS  where smoke comes out
     WATER     outlines of open water, for glints, ripples and ducks
+    SEASONS   the seasons, in the order they come: a painting of the village in each,
+              every one the same village to the pixel
 """
+from pathlib import Path
+
+VILLAGES = Path(__file__).resolve().parents[3] / "gen-images" / "villages"
+SEASONS = ["spring", "summer", "autumn", "winter"]
+
+
+def painting(season: str) -> Path:
+    """The painting of Willowbend in a season: summer's is the first painted."""
+    return VILLAGES / ("willowbend.png" if season == "summer" else f"willowbend-{season}.jpg")
+
 
 WALK = [
     # The square: from the mill round the well to the stalls, and past the bakery.
@@ -118,19 +132,21 @@ FRONT = {
 }
 
 WINDOWS = [
-    (697, 130, 722, 155), (804, 125, 826, 150), (692, 212, 718, 234), (840, 202, 865, 222),
-    (695, 297, 720, 325),
-    (1058, 180, 1090, 212), (976, 266, 1010, 294),
-    (1263, 178, 1287, 208), (1373, 200, 1399, 230), (1251, 272, 1280, 300),
-    (1486, 240, 1505, 270),
-    (525, 578, 545, 602), (600, 568, 620, 597), (416, 596, 440, 632), (421, 676, 454, 710),
-    (611, 686, 644, 710),
+    (697, 130, 720, 159), (802, 123, 824, 152), (690, 212, 716, 241), (840, 203, 864, 233),
+    (692, 294, 717, 323),
+    (1060, 185, 1088, 217), (978, 269, 1008, 301),
+    (1266, 180, 1287, 209), (1377, 200, 1398, 231), (1255, 273, 1280, 307),
+    (1482, 242, 1502, 274),
+    (523, 585, 543, 616), (599, 569, 617, 596), (418, 596, 438, 630), (425, 675, 449, 712),
+    (616, 683, 640, 712),
 ]
 
 LAMPS = [
     (1330, 306),  # the lantern by the inn's door
     (835, 318),   # the mill's open door
 ]
+
+LANTERN = (1318, 290, 1344, 322)
 
 CHIMNEYS = [(822, 12), (1078, 62), (1460, 100), (526, 452)]
 

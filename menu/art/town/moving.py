@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Makes the parts of the painting of Willowbend that move: its water, and the mill's
-wheel.
+wheel, in each season's painting.
 
-    python3 art/town/moving.py              (from the menu/ folder; numpy, scipy, Pillow)
-    python3 art/town/moving.py --check=DIR  also writes pictures to look over into DIR
+    python3 art/town/moving.py                 (from the menu/ folder; numpy, scipy, Pillow)
+    python3 art/town/moving.py --season=winter only that season's (or several, with commas)
+    python3 art/town/moving.py --check=DIR     also writes pictures to look over into DIR
 
-It writes, to pi/launcher/town/:
+It writes, to pi/launcher/town/<season>/:
     water.webp   the water's frames, side by side: the painting's own water with its
                  ripples carried along the river, clear wherever there is none
-    wheel.webp   the wheel's, turned a little more each frame
+    wheel.webp   the wheel's, turned a little more each frame; none in winter, when
+                 it is painted with snow on it and stands still
     moving.json  where each goes on the painting, how its frames are laid out, how
                  fast they play, and the rectangles of a frame worth drawing
 
@@ -38,8 +40,11 @@ from PIL import Image, ImageDraw
 from scipy import ndimage
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import town_map as M  # noqa: E402
+
 MENU = HERE.parent.parent
-PAINTING = MENU.parent / "gen-images" / "villages" / "willowbend.png"
 MASKS = HERE / "masks"
 OUT = MENU / "pi" / "launcher" / "town"
 QUALITY = 92  # WebP's, as the painting's
@@ -56,6 +61,11 @@ RIVER = [
 ]
 # Petals and lily flowers float on it, and stay as painted: what is pink inside these.
 FLOATS = [(330, 370, 480, 490), (280, 560, 356, 616)]
+# In winter, ice lies along the banks: paler than the water, and as white as foam at
+# its edge. Then water is only the darker blue, and foam only where the water falls or
+# runs fast, inside these.
+ICY = {"winter"}
+FOAM = [(478, 260, 530, 362), (0, 380, 60, 480), (60, 600, 160, 700), (60, 760, 160, 830)]
 # The way it flows: points down a stream, how far its ripples are carried in a turn (in
 # the painting's pixels), and how many turns a loop. Each pixel takes after the lines
 # near it.
@@ -92,15 +102,21 @@ def without_small(mask: np.ndarray, least: int) -> np.ndarray:
     return np.isin(parts, np.nonzero(sizes >= least)[0] + 1)
 
 
-def water_mask(painting: Image.Image) -> np.ndarray:
+def water_mask(painting: Image.Image, season: str) -> np.ndarray:
     rgb = np.asarray(painting).astype(np.float64)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     hue, sat, val = hsv_of(painting)
     blue = (hue > 165) & (hue < 222) & (sat > 0.28) & (val > 0.18) & (b > r + 18)
     light = (val > 0.70) & (sat < 0.40) & (b >= r - 10)
+    if season in ICY:
+        blue &= (val < 0.62) & (sat > 0.5)
+        foam = np.zeros_like(light)
+        for x0, y0, x1, y1 in FOAM:
+            foam[y0:y1, x0:x1] = True
+        light &= foam
     river = outline_mask(painting.size, RIVER)
     for name in ("bakery", "arch"):  # their roof and their shade are blue too
-        front = np.asarray(Image.open(MASKS / f"{name}.png").convert("L")) > 127
+        front = np.asarray(Image.open(MASKS / season / f"{name}.png").convert("L")) > 127
         river &= ~ndimage.binary_dilation(front, iterations=3)
     water = blue & river
     for _ in range(6):  # foam and glints: light pixels that touch water
@@ -145,10 +161,10 @@ def flow_field(shape: tuple) -> tuple:
     return vx / size, vy / size, far / total, turns
 
 
-def water_frames(painting: Image.Image) -> tuple:
+def water_frames(painting: Image.Image, season: str) -> tuple:
     """The frames as RGBA arrays the size of the water's box, and that box."""
     rgb = np.asarray(painting).astype(np.float64)
-    water = water_mask(painting)
+    water = water_mask(painting, season)
     h, w = water.shape
     ys, xs = np.nonzero(water)
     box = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
@@ -402,14 +418,14 @@ def wheel_frames(painting: Image.Image, water: np.ndarray) -> tuple:
 
 # ---------------------------------------------------------------------- writing
 
-def save(frames: list, name: str, across: int) -> int:
+def save(frames: list, name: str, across: int, folder: Path) -> int:
     """The frames in one picture, `across` to a row. Returns the file's size."""
     h, w = frames[0].shape[:2]
     down = -(-len(frames) // across)
     sheet = np.zeros((down * h, across * w, 4), np.uint8)
     for i, frame in enumerate(frames):
         sheet[(i // across) * h:(i // across + 1) * h, (i % across) * w:(i % across + 1) * w] = frame
-    path = OUT / f"{name}.webp"
+    path = folder / f"{name}.webp"
     # exact: the colours of clear pixels are kept, so an edge blends to water and not to black
     Image.fromarray(sheet).save(path, quality=QUALITY, method=6, exact=True)
     return path.stat().st_size
@@ -417,42 +433,52 @@ def save(frames: list, name: str, across: int) -> int:
 
 def main() -> None:
     check = next((Path(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--check=")), None)
-    painting = Image.open(PAINTING).convert("RGB")
-    OUT.mkdir(parents=True, exist_ok=True)
+    seasons = next((a.split("=", 1)[1].split(",") for a in sys.argv[1:] if a.startswith("--season=")), M.SEASONS)
+    for season in seasons:
+        make(season, check)
 
-    water, water_box, wet = water_frames(painting)
-    wheel, wheel_box, turning = wheel_frames(painting, wet)
-    data = {
-        # Drawn in this order. "at" and "size" are a frame's place on the painting,
-        # "across" how many frames are in a row of the picture, and "parts" the
-        # rectangles of a frame (x, y, width, height on the painting) to draw.
-        "wheel": {"at": list(wheel_box[:2]), "size": [wheel_box[2] - wheel_box[0], wheel_box[3] - wheel_box[1]],
-                  "frames": len(wheel), "across": 6, "fps": WHEEL_FPS,
-                  "parts": rectangles(turning, wheel_box, 1)},
-        "water": {"at": list(water_box[:2]), "size": [water_box[2] - water_box[0], water_box[3] - water_box[1]],
-                  "frames": len(water), "across": 4, "fps": WATER_FPS,
-                  "parts": rectangles(wet[water_box[1]:water_box[3], water_box[0]:water_box[2]], water_box)},
-    }
-    sizes = {name: save(frames, name, data[name]["across"]) for name, frames in (("water", water), ("wheel", wheel))}
-    (OUT / "moving.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    for name, part in data.items():
+
+def make(season: str, check) -> None:
+    painting = Image.open(M.painting(season)).convert("RGB")
+    folder = OUT / season
+    folder.mkdir(parents=True, exist_ok=True)
+
+    water, water_box, wet = water_frames(painting, season)
+    data = {}
+    moving = {}
+    # Drawn in this order. "at" and "size" are a frame's place on the painting,
+    # "across" how many frames are in a row of the picture, and "parts" the
+    # rectangles of a frame (x, y, width, height on the painting) to draw.
+    if season != "winter":
+        wheel, wheel_box, turning = wheel_frames(painting, wet)
+        data["wheel"] = {"at": list(wheel_box[:2]), "size": [wheel_box[2] - wheel_box[0], wheel_box[3] - wheel_box[1]],
+                         "frames": len(wheel), "across": 6, "fps": WHEEL_FPS,
+                         "parts": rectangles(turning, wheel_box, 1)}
+        moving["wheel"] = (wheel, wheel_box)
+    data["water"] = {"at": list(water_box[:2]), "size": [water_box[2] - water_box[0], water_box[3] - water_box[1]],
+                     "frames": len(water), "across": 4, "fps": WATER_FPS,
+                     "parts": rectangles(wet[water_box[1]:water_box[3], water_box[0]:water_box[2]], water_box)}
+    moving["water"] = (water, water_box)
+    for name, (frames, _) in moving.items():
+        size = save(frames, name, data[name]["across"], folder)
+        part = data[name]
         covered = sum(r[2] * r[3] for r in part["parts"])
-        print(f"{name}: {part['frames']} frames of {part['size'][0]} x {part['size'][1]}, {sizes[name] // 1024} KB, "
+        print(f"{season} {name}: {part['frames']} frames of {part['size'][0]} x {part['size'][1]}, {size // 1024} KB, "
               f"{len(part['parts'])} rectangles of {covered} pixels")
+    (folder / "moving.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
 
     if check:
         check.mkdir(parents=True, exist_ok=True)
         base = np.asarray(painting).copy()
-        for f in range(max(len(water), len(wheel))):
+        for f in range(max(len(frames) for frames, _ in moving.values())):
             full = base.copy()
-            for frames, box in ((wheel, wheel_box), (water, water_box)):
+            for frames, box in moving.values():
                 frame = frames[f % len(frames)]
                 region = full[box[1]:box[3], box[0]:box[2]]
                 shown = frame[..., 3] > 127
                 region[shown] = frame[..., :3][shown]
-            Image.fromarray(full).crop((0, 150, 660, 1024)).save(check / f"moving-{f:02d}.png")
-        print(f"wrote {check}/moving-*.png")
-
+            Image.fromarray(full).crop((0, 150, 660, 1024)).save(check / f"{season}-moving-{f:02d}.png")
+        print(f"wrote {check}/{season}-moving-*.png")
 
 if __name__ == "__main__":
     main()

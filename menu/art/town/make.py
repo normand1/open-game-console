@@ -6,12 +6,15 @@ Willowbend with its people, animals and fairs drawn as pixel art over it.
     python3 art/town/make.py --check=DIR also writes pictures to look over into DIR:
                                          every frame, and the map over the painting
 
-It writes, to pi/launcher/town/:
-    willowbend.webp  the painting (gen-images/villages/willowbend.png), at WebP's
-                     quality 92: a fifth of the size, and no change to see on a TV
+It writes, to pi/launcher/town/, for each season (town_map.SEASONS) in a folder of
+its own:
+    painting.webp    the season's painting (gen-images/villages/willowbend*), at
+                     WebP's quality 92: a fifth of the size, and no change to see on a TV
     front.png        the parts of it that stand in front of people, cut out of that
                      same WebP, so they match the picture they are drawn over, each
-                     to its own shape (masks/, which cut.py makes)
+                     to its own shape (masks/<season>/, which cut.py makes)
+and for them all:
+    lights.png       the glass of the windows, lit, and of the inn's lantern
     folk.png         every frame of every person, animal, bubble and prop, packed
     town.json        where each frame is in folk.png, and its foot; the cast; the
                      map (where people walk, doors, seats, windows, chimneys, water)
@@ -40,8 +43,6 @@ from pixels import bounds, hexc, lay, outline, pack, picture  # noqa: E402
 from things import ANIMALS, FLY_PALS, ITEMS, bubbles  # noqa: E402
 
 MENU = HERE.parent.parent
-REPO = MENU.parent
-PAINTING = REPO / "gen-images" / "villages" / "willowbend.png"
 OUT = MENU / "pi" / "launcher" / "town"
 MASKS = HERE / "masks"
 CELL = 8  # the walking grid's squares, in the painting's pixels
@@ -455,7 +456,7 @@ def walk_grid() -> list:
     return rows
 
 
-def cut_fronts(painting: Image.Image) -> tuple:
+def cut_fronts(painting: Image.Image, season: str) -> tuple:
     """Each front part cut out of the painting by its mask, packed. Returns the sheet
     and each part's place in it, where it goes on the painting, and its foot.
 
@@ -465,7 +466,7 @@ def cut_fronts(painting: Image.Image) -> tuple:
     images = {}
     where = {}
     for name, front in M.FRONT.items():
-        mask = Image.open(MASKS / f"{name}.png").convert("L").point(lambda v: 255 if v > 127 else 0)
+        mask = Image.open(MASKS / season / f"{name}.png").convert("L").point(lambda v: 255 if v > 127 else 0)
         near = mask.filter(ImageFilter.MaxFilter(2 * EDGE + 1))
         x0, y0, x1, y1 = near.getbbox()
         part = Image.new("RGBA", painting.size, (0, 0, 0, 0))
@@ -479,17 +480,110 @@ def cut_fronts(painting: Image.Image) -> tuple:
     return sheet, where
 
 
+def glass(painting: Image.Image, box: tuple) -> set:
+    """The panes of a window: the pixels in its box that are bluer than they are red
+    (its frame is wood), in pieces, with only the pieces at least half in the box. A
+    piece is looked at whole, past the box, so the slates of a roof beside a dormer,
+    which are blue too, are left out."""
+    def bluish(xy) -> bool:
+        r, g, b = painting.getpixel(xy)
+        return b - r >= 6 or (max(r, g, b) < 40 and b >= r - 2)
+
+    x0, y0, x1, y1 = box
+    near = (x0 - 12, y0 - 12, x1 + 12, y1 + 12)
+    seen = set()
+    panes = set()
+    for y in range(near[1], near[3]):
+        for x in range(near[0], near[2]):
+            if (x, y) in seen or not bluish((x, y)):
+                continue
+            seen.add((x, y))
+            todo = [(x, y)]
+            piece = []
+            while todo:
+                px, py = todo.pop()
+                piece.append((px, py))
+                for n in ((px + 1, py), (px - 1, py), (px, py + 1), (px, py - 1)):
+                    if near[0] <= n[0] < near[2] and near[1] <= n[1] < near[3] and n not in seen and bluish(n):
+                        seen.add(n)
+                        todo.append(n)
+            inside = [p for p in piece if x0 <= p[0] < x1 and y0 <= p[1] < y1]
+            if len(piece) >= 8 and 2 * len(inside) >= len(piece):
+                panes.update(inside)
+    return panes
+
+
+def cut_lights(painting: Image.Image, masks: dict) -> tuple:
+    """What lights up at night, packed: the glass of each window (town_map.WINDOWS)
+    in the colours of a lamp-lit room, and the glass of the inn's lantern as painted
+    (it is painted lit). The saver draws them over the painting and under the people,
+    so the frames and bars stay dark and anyone passing is in front of the light.
+    Returns the sheet, each window's place in it, where it goes and the front part it
+    is on, if any (drawn again over that part), and the lantern's."""
+    dim, bright = (214, 116, 40), (255, 226, 146)
+    images = {}
+    windows = []
+    for i, box in enumerate(M.WINDOWS):
+        panes = glass(painting, box)
+        x0, y0, x1, y1 = box
+        lum = {p: sum(painting.getpixel(p)) for p in panes}
+        low, high = min(lum.values()), max(lum.values())
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        image = Image.new("RGBA", (x1 - x0, y1 - y0))
+        for (x, y), v in lum.items():
+            # Lighter where the painted glass is lighter, and toward the middle.
+            middle = 1.0 - min(1.0, math.hypot((x - cx) / (x1 - x0), (y - cy) / (y1 - y0)) * 1.6)
+            t = 0.45 * (v - low) / max(1, high - low) + 0.55 * middle
+            image.putpixel((x - x0, y - y0), tuple(round(a + (b - a) * t) for a, b in zip(dim, bright)) + (255,))
+        images[f"w{i}"] = clear_as(image)
+        on = [name for name, mask in masks.items() if sum(1 for p in panes if mask.getpixel(p)) * 2 > len(panes)]
+        windows.append({"at": [x0, y0], "front": on[0] if on else ""})
+    x0, y0, x1, y1 = M.LANTERN
+    image = Image.new("RGBA", (x1 - x0, y1 - y0))
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            r, g, b = painting.getpixel((x, y))
+            if r >= 170 and r - b >= 70:
+                image.putpixel((x - x0, y - y0), (r, g, b, 255))
+    images["lantern"] = clear_as(image)
+    sheet, places = pack(images, width=256, gap=2)
+    for i, window in enumerate(windows):
+        window["src"] = list(places[f"w{i}"])
+    return sheet, windows, {"at": [x0, y0], "src": list(places["lantern"])}
+
+
+def clear_as(image: Image.Image) -> Image.Image:
+    """The clear pixels of a light given the mean colour of the rest: drawn with linear
+    filtering, its edge then fades out rather than darkening (front.png's black line)."""
+    shown = [image.getpixel((x, y)) for y in range(image.height) for x in range(image.width)
+             if image.getpixel((x, y))[3]]
+    mean = tuple(round(sum(c[k] for c in shown) / len(shown)) for k in range(3))
+    out = Image.new("RGBA", image.size, mean + (0,))
+    out.paste(image, (0, 0), image)
+    return out
+
+
 def main() -> None:
     check = None
     for arg in sys.argv[1:]:
         if arg.startswith("--check="):
             check = Path(arg.split("=", 1)[1])
-    OUT.mkdir(parents=True, exist_ok=True)
-    Image.open(PAINTING).convert("RGB").save(OUT / "willowbend.webp", quality=92, method=6)
-    painting = Image.open(OUT / "willowbend.webp").convert("RGB")
+    front_places = {}
+    for season in M.SEASONS:
+        folder = OUT / season
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.open(M.painting(season)).convert("RGB").save(folder / "painting.webp", quality=92, method=6)
+        painting = Image.open(folder / "painting.webp").convert("RGB")
+        fronts, front_places[season] = cut_fronts(painting.convert("RGBA"), season)
+        fronts.save(folder / "front.png", optimize=True)
+        print(f"{season}: front.png {fronts.width} x {fronts.height}")
 
-    fronts, front_places = cut_fronts(painting.convert("RGBA"))
-    fronts.save(OUT / "front.png", optimize=True)
+    # The windows are where they are in every season, and their glass is told best in
+    # summer's, where none is painted lit.
+    painting = Image.open(OUT / "summer" / "painting.webp").convert("RGB")
+    masks = {name: Image.open(MASKS / "summer" / f"{name}.png").convert("1") for name in M.FRONT}
+    lights, windows, lantern = cut_lights(painting, masks)
+    lights.save(OUT / "lights.png", optimize=True)
 
     cast = dict(CAST)
     cast.update(visitors())
@@ -527,19 +621,24 @@ def main() -> None:
                    for name in sorted(frames)},
         "tips": tips,
         "cast": {who: {"kit": spec["kit"], "kid": spec["look"]["build"] == "kid"} for who, spec in cast.items()},
+        # The seasons in the order they come, and in each, where each front part is in
+        # its front.png, where it goes, and its foot.
+        "seasons": M.SEASONS,
         "fronts": front_places,
         "walk": walk_grid(),
         "spots": {k: list(v) for k, v in M.SPOTS.items()},
-        "windows": [list(w) for w in M.WINDOWS],
+        # Each window's lit glass: where it goes, its place in lights.png, and the
+        # front part it is on, if any.
+        "windows": windows,
         "lamps": [list(p) for p in M.LAMPS],
+        "lantern": lantern,
         "chimneys": [list(p) for p in M.CHIMNEYS],
         "water": [[list(p) for p in poly] for poly in M.WATER],
         "ducks": [[list(p) for p in M.DUCK_LOOP], [list(p) for p in M.DUCK_LOOP2]],
         "fall": [list(p) for p in M.FALL],
     }
     (OUT / "town.json").write_text(json.dumps(data, separators=(",", ":")) + "\n")
-    print(f"{len(frames)} frames, folk.png {sheet.width} x {sheet.height}, "
-          f"front.png {fronts.width} x {fronts.height}")
+    print(f"{len(frames)} frames, folk.png {sheet.width} x {sheet.height}, lights.png {lights.width} x {lights.height}")
 
     if check:
         check.mkdir(parents=True, exist_ok=True)

@@ -1093,7 +1093,9 @@ on the Screen screen's third row. Each plays itself:
   meadow holds something: a farmers' market, a travelling merchant's wagon, a fair
   (a big top, a roundabout, a Ferris wheel, a game, a high striker, a fortune teller,
   and fireworks at night), or kites and a picnic. A day lasts eleven minutes: at dusk
-  the windows light up and most go in, and at night a few stay out.
+  the windows light up and most go in, and at night a few stay out. The seasons turn
+  every two days, spring, summer, autumn and winter, each its own painting of the
+  village, and it begins in the season of the year.
 - **All seven, shuffled** plays one of the seven, another each time and every three
   minutes.
 
@@ -1108,10 +1110,11 @@ screen (each such draw costs this Pi about 9 ms). They play on the menu's grid, 
 the margin, and in the printed case's colours whatever the theme.
 
 Town is the exception: a painting covers the screen
-(`gen-images/villages/willowbend.png`), in its own colours, with nothing kept from the
+(`gen-images/villages/willowbend.png`, and `willowbend-spring.jpg`, `-autumn.jpg` and
+`-winter.jpg` for the other seasons), in its own colours, with nothing kept from the
 margin but the painting's edges. It is not one to leave on a TV that keeps ghosts:
-only its water, the mill's wheel, the light through the day and the view drifting up
-and down over the painting change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
+only its water, the mill's wheel, the light through the day, the seasons and the view
+drifting up and down over the painting change it. It is `pi/launcher/town.gd`, with pictures made by `art/town/make.py`
 ([Change how it looks](#change-how-it-looks)). Its people are cut from four painted
 sprite sheets of villagers walking (`gen-images/villages/willowbend-sprites/`): an old
 angler, a woman with a basket, a girl from the well and a lad from the bridge, each
@@ -1132,7 +1135,23 @@ carried down the river, eight frames that go round in about a second; lily pads,
 petals, rocks and the dock stay as painted. The wheel turns once in twelve seconds, 24
 frames: its rim and spokes are drawn again for each, in the wood's painted colours,
 and the boards on its near side are one painted board, moved. Both are drawn over the
-painting and under everyone ([Change how it looks](#change-how-it-looks)).
+painting and under everyone ([Change how it looks](#change-how-it-looks)). So are
+the lit windows at night: only their glass lights, found in the painting by its
+colour, so the frames and bars stay dark and anyone walking past is in front of the
+light. The bakery's are drawn again on its front part, when it is drawn.
+
+The four seasons are four paintings of the same village, to the pixel, so one map, one
+walking grid and one set of windows serve them all; each has its own front parts, water
+and wheel, cut from its own painting. A season lasts two days (22 minutes). The evening
+before the next, its pictures are read on a thread and made into textures one a frame,
+and 58 seconds into its first day it spreads down over the village from the woods at
+the top, in 40 seconds, faded through the last over a band of 160 rows drawn in 10
+strips: only the band is drawn twice. In winter the river has ice along its banks,
+which stays still, the wheel is painted with snow on it and stands still, snow falls
+and the chimneys smoke more. Leaves fall in autumn and petals in spring and summer;
+butterflies come out by day only in spring and summer, and fireflies at night only in
+summer. Winter's two bare trees are cut to their bark and the snow lying on it, so
+someone behind one shows between its branches.
 
 On wizardbox's TV, started from the menu as a game with `pi/dev/saver_bench.gd`,
 it drew 36 frames a second when asked for 60 (uneven against the TV's 60), with Godot
@@ -1149,7 +1168,12 @@ Town still held 30 (300 to 302 in ten seconds), its main thread went from 26% of
 core to 31%, the driver from 107 buffers (131 MB) to 116 (150 MB), and the time to
 load its pictures from 0.3 s to 0.7 s. Asked for 60, it drew 34 to 36 frames a second
 where it had drawn 37 to 41. The menu resting on it then took a fifth of a core, and
-held 231 buffers (183 MB) with its own. No person has watched it for hours.
+held 231 buffers (183 MB) with its own. In winter, which has no turning wheel, it held
+30 with 115 buffers (130 MB) and its main thread at 31% of a core. Through a turn of
+the seasons, with both seasons' pictures in memory, it held 30 (300 or 301 in every
+ten seconds) with 122 to 124 buffers (176 MB); with the band first tried, 240 rows in
+16 strips, it fell to 289 and 297 in the two ten seconds when the band was all in view.
+No person has watched it for hours, nor a turn of the seasons on the TV.
 
 Dogfight's cockpit is the one thing a saver keeps in place: it is dark, covers about a
 fifth of the screen, and sways a little with each turn, and its lamps and screens never
@@ -1406,21 +1430,26 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   Without `pi/launcher/opening/` the menu plays only the logo intro, and the same
   happens if a picture fails to load.
 - **Town.** `python3 art/town/make.py` (Pillow) makes the Town saver's pictures, into
-  `pi/launcher/town/`: the painting as a WebP, the parts of it that stand in front of
-  people, one sheet of every frame of every person, animal, bubble and prop (1,628 of
-  them), and `town.json`, with where each frame is and the map. Each front part is cut
-  by a mask, `art/town/masks/<name>.png`, and keeps the painting's colours for three
-  clear pixels past its edge: clear pixels left black darkened the edge into a line
-  round the bakery. `python3 art/town/cut.py` makes the masks with Meta's SAM (torch,
-  transformers and scipy, as the opening's `cut.py`), from boxes and points clicked on
-  each thing, in pieces: `--check=DIR` writes each cut to look over. Run it only when
-  the painting or a cut changes, and then `make.py`. `town_map.py` has each part's
+  `pi/launcher/town/`: for each season, in a folder of its own, its painting as a WebP
+  and the parts of it that stand in front of people; and for all of them one sheet of
+  every frame of every person, animal, bubble and prop (1,628 of them), the windows'
+  lit glass, and `town.json`, with where each frame is and the map. The seasons, and
+  where each one's painting is, are at the top of `town_map.py`. Each front part is cut
+  by a mask, `art/town/masks/<season>/<name>.png`, and keeps the painting's colours for
+  three clear pixels past its edge: clear pixels left black darkened the edge into a
+  line round the bakery. `python3 art/town/cut.py` makes the masks with Meta's SAM
+  (torch, transformers and scipy, as the opening's `cut.py`), from boxes and points
+  clicked on each thing, in pieces, the same in every season but where its
+  `SEASON_CUTS` says otherwise: `--season=winter` cuts one season's, and `--check=DIR`
+  writes each cut to look over. Run it only when a painting or a cut changes, and then
+  `make.py`. `town_map.py` has each part's
   foot (whoever's feet are above that row is behind it) and the ground it takes up.
-  `python3 art/town/moving.py` (numpy, scipy and Pillow) makes what moves, into the
-  same folder: `water.webp` and `wheel.webp`, each a sheet of frames, and
-  `moving.json`, with where they go. What is water is told by its colour inside an
-  outline drawn round the river, and which way it flows by lines drawn down it; the
-  wheel's middle, reach, spokes and boards are numbers at the top of its half. Its
+  `python3 art/town/moving.py` (numpy, scipy and Pillow) makes what moves, into each
+  season's folder: `water.webp` and `wheel.webp` (none in winter), each a sheet of
+  frames, and `moving.json`, with where they go. What is water is told by its colour
+  inside an outline drawn round the river (in winter only the darker blue, so the ice
+  stays), and which way it flows by lines drawn down it; the wheel's middle, reach,
+  spokes and boards are numbers at the top of its half. Its
   comment has how each is made. Without those three files the painting is still. The people come from
   the sprite sheets in `gen-images/villages/willowbend-sprites/`, by `art/town/folk.py`:
   `art/town/labels/` holds each sheet again with every pixel marked by what it is
@@ -1433,9 +1462,10 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   `things.py`, the
   stalls, tents and rides are drawn from shapes in `props.py`, and where people may
   walk, the doors, seats, windows and chimneys are outlines on the painting in
-  `town_map.py`. `--check=DIR` also writes every frame, large, and the walking grid
-  over the painting. What they do through the day, and when each event comes, is
-  `town.gd`.
+  `town_map.py`. A window there is a box round its panes: `make.py` lights the bluish
+  pixels in it (the glass; its frame is wood), into `lights.png`. `--check=DIR` also
+  writes every frame, large, and the walking grid over the painting. What they do
+  through the day, and when each event comes, is `town.gd`.
 - **Sounds.** Footsteps on each world's ground, each world's own sound, a rush of air
   for each dive, the landing, the box rising and its start-up chime, then the name's
   blips, the button and the panel flooding. All are made from waves and noise by
@@ -1564,7 +1594,8 @@ and the townsperson who did least). It ends with 1 if one has stuck.
 `CONSOLE_SAVER_TRACE=1` has the menu print the frames a saver drew, every ten seconds.
 `CONSOLE_TOWN=fair@520` starts Town on that day's event (`market`, `merchant`, `fair`,
 `kites` or `none`) that many seconds into its 660-second day: 520 is the fair's
-fireworks, 440 dusk. `pi/dev/town_shot.gd` stands people at points of the painting
+fireworks, 440 dusk. `fair@520@winter` starts it in winter, and `none@50@summer@turn`
+in summer with autumn coming eight seconds later. `pi/dev/town_shot.gd` stands people at points of the painting
 and saves pictures, to see that a front part hides them as it should, and the water
 and the wheel from one frame to the next (its comment has the command).
 `pi/dev/saver_bench.gd` draws one saver as the resting menu does

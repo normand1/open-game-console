@@ -32,7 +32,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   for the layers by distance, and
   [Stable Diffusion XL's inpainting model](https://huggingface.co/diffusers/stable-diffusion-xl-1.0-inpainting-0.1)
   to paint what each layer hides. `gen-images/villages/` holds four painted villages:
-  Willowbend is the Town screen saver's, and `willowbend-sprites/` the painted villagers
+  Willowbend is the Town screen saver's, painted in each season (`willowbend-spring.jpg`
+  and so on, the same village to the pixel), and `willowbend-sprites/` the painted villagers
   its people are cut from (`menu/art/town/folk.py`; [Screen savers](menu/README.md#screen-savers)
   has how it plays and what it costs).
 - The motion library (Open Game Console Motion): `~/open-game-console-motion`, a repo

@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Cuts out the parts of the painting of Willowbend that stand in front of people, as
-masks: one for each entry of town_map.FRONT, the exact shape of the thing.
+masks: one for each entry of town_map.FRONT in each season's painting, the exact shape
+of the thing (a tree's, the snow on a roof's).
 
-    python3 art/town/cut.py [name ...]   (from the menu/ folder)
-    python3 art/town/cut.py --check=DIR  also writes each cut over a plain colour, to look over
+    python3 art/town/cut.py [name ...]      (from the menu/ folder)
+    python3 art/town/cut.py --season=winter only that season's (or several, with commas)
+    python3 art/town/cut.py --check=DIR     also writes each cut over a plain colour, to look over
 
 Needs torch, transformers and scipy, and Meta's SAM (facebook/sam-vit-large, 1.2 GB,
-fetched the first time). The masks it writes to art/town/masks/ are kept, so make.py
+fetched the first time). The masks it writes to art/town/masks/<season>/ are kept, so make.py
 runs without any of that. Run this again only after changing the painting or the cuts
 below, then make.py; pi/dev/town_shot.gd stands people behind a thing to see the cut.
 
@@ -16,6 +18,8 @@ margin, blown up: a small thing such as the well's rope then gets as fine an edg
 house. The pieces of one thing are joined; `less` pieces are then taken out of it, for
 what shows through it (the square between the well's posts, the cloth at the back of a
 stall), and `keep` pieces put back, for what stands before that (the stall's baskets).
+The seasons share the cuts below but where SEASON_CUTS has its own: the paintings are
+the same village to the pixel, but a bare tree is not the shape of one in leaf.
 """
 import sys
 from pathlib import Path
@@ -27,7 +31,10 @@ from scipy import ndimage
 from transformers import SamModel, SamProcessor
 
 HERE = Path(__file__).resolve().parent
-PAINTING = HERE.parent.parent.parent / "gen-images" / "villages" / "willowbend.png"
+sys.path.insert(0, str(HERE))
+
+import town_map as M  # noqa: E402
+
 MASKS = HERE / "masks"
 MARGIN = 24  # the painting's pixels shown to SAM round a piece's box
 ISLAND = 300  # bits smaller than this many pixels, off on their own, are dropped
@@ -101,6 +108,30 @@ CUTS = {
 }
 
 
+
+
+def _baskets(first=(), second=()) -> dict:
+    """The stalls, with the first basket's keep taller (its produce is heaped higher in
+    the other seasons than summer's), and more points on the produce of both."""
+    keep = list(CUTS["stalls"]["keep"])
+    keep[1] = ((1126, 505, 1200, 596), [(1150, 545), (1172, 545), (1160, 575)] + list(first), [])
+    keep[2] = ((1196, 540, 1256, 600), [(1224, 575)] + list(second), [])
+    return {**CUTS["stalls"], "keep": keep}
+
+
+# The bridge's wall without the bits of path beside its top.
+_ARCH = {**CUTS["arch"], "less": [[(270, 830), (400, 830), (300, 912), (270, 912)]]}
+
+# season -> name -> its own cut, in place of the one above. "bare": a tree with no
+# leaves, kept to its bark and the snow lying on it (bare()).
+SEASON_CUTS: dict = {
+    "spring": {"stalls": _baskets([(1160, 522)]), "arch": _ARCH},
+    "autumn": {"stalls": _baskets(second=[(1212, 560), (1232, 560)]), "arch": _ARCH},
+    "winter": {"stalls": _baskets([(1160, 525)]), "arch": _ARCH,
+               "tree": {**CUTS["tree"], "bare": True}, "blossom": {**CUTS["blossom"], "bare": True}},
+}
+
+
 def cut(model, processor, painting: Image.Image, piece: tuple) -> np.ndarray:
     """One piece, as a mask the size of the painting."""
     box, plus, minus = piece
@@ -135,6 +166,27 @@ def outline(painting: Image.Image, points: list) -> np.ndarray:
     return np.asarray(mask)
 
 
+def bare(painting: Image.Image, mask: np.ndarray) -> np.ndarray:
+    """A bare tree's cut kept to its bark, the snow on it and its dark lines: the snow
+    on its branches is white, and the snowfield seen between them blue. Bits with no bark
+    in them (snow on the ground) are dropped."""
+    hsv = np.asarray(painting.convert("HSV")).astype(np.float64)
+    hue, sat, val = hsv[..., 0] * 360.0 / 255.0, hsv[..., 1] / 255.0, hsv[..., 2] / 255.0
+    bark = (hue > 8) & (hue < 48) & (sat > 0.25) & (val > 0.12)
+    kept = mask & (bark | ((sat < 0.14) & (val > 0.78)) | (val < 0.3))
+    kept = ndimage.binary_closing(kept) & mask
+    parts, count = ndimage.label(kept)
+    if count:
+        sizes = ndimage.sum(np.ones_like(parts), parts, range(1, count + 1))
+        barks = ndimage.sum(bark, parts, range(1, count + 1))
+        kept = np.isin(parts, np.nonzero((sizes >= 40) & (barks >= 5))[0] + 1)
+    parts, count = ndimage.label(~kept)
+    if count:
+        sizes = ndimage.sum(np.ones_like(parts), parts, range(1, count + 1))
+        kept |= np.isin(parts, np.nonzero(sizes < 12)[0] + 1)
+    return kept
+
+
 def tidy(mask: np.ndarray) -> np.ndarray:
     """Without small islands, or small holes."""
     for flip, least in ((False, ISLAND), (True, HOLE)):
@@ -149,34 +201,43 @@ def tidy(mask: np.ndarray) -> np.ndarray:
 def main() -> None:
     only = [a for a in sys.argv[1:] if not a.startswith("--")]
     check = next((Path(a.split("=", 1)[1]) for a in sys.argv[1:] if a.startswith("--check=")), None)
+    seasons = next((a.split("=", 1)[1].split(",") for a in sys.argv[1:] if a.startswith("--season=")), M.SEASONS)
     model = SamModel.from_pretrained("facebook/sam-vit-large").eval()
     processor = SamProcessor.from_pretrained("facebook/sam-vit-large")
-    painting = Image.open(PAINTING).convert("RGB")
-    MASKS.mkdir(exist_ok=True)
-    for name, spec in CUTS.items():
-        if only and name not in only:
-            continue
-        mask = np.zeros((painting.height, painting.width), bool)
-        for piece in spec["more"]:
-            mask |= cut(model, processor, painting, piece)
-        mask = tidy(mask)
-        for piece in spec.get("less", []):
-            mask &= ~(outline(painting, piece) if isinstance(piece, list) else cut(model, processor, painting, piece))
-        for piece in spec.get("keep", []):
-            mask |= cut(model, processor, painting, piece)
-        Image.fromarray((mask * 255).astype(np.uint8)).convert("1").save(MASKS / f"{name}.png", optimize=True)
-        ys, xs = np.nonzero(mask)
-        print(f"cut {name}: {xs.min()}..{xs.max()} x {ys.min()}..{ys.max()}")
-        if check:
-            check.mkdir(parents=True, exist_ok=True)
-            pad = 16
-            box = (max(0, xs.min() - pad), max(0, ys.min() - pad), min(painting.width, xs.max() + pad),
-                   min(painting.height, ys.max() + pad))
-            rgb = np.asarray(painting).copy()
-            rgb[~mask] = (rgb[~mask] * 0.25 + np.array([255, 0, 255]) * 0.75).astype(np.uint8)
-            part = Image.fromarray(rgb).crop(box)
-            zoom = max(1, min(6, 1500 // max(part.size)))
-            part.resize((part.width * zoom, part.height * zoom), Image.NEAREST).save(check / f"{name}.png")
+    for season in seasons:
+        painting = Image.open(M.painting(season)).convert("RGB")
+        (MASKS / season).mkdir(parents=True, exist_ok=True)
+        for name in CUTS:
+            if not only or name in only:
+                cut_one(model, processor, painting, season, name, check)
+
+
+def cut_one(model, processor, painting: Image.Image, season: str, name: str, check) -> None:
+    """One part in one season's painting, saved as its mask."""
+    spec = SEASON_CUTS.get(season, {}).get(name, CUTS[name])
+    mask = np.zeros((painting.height, painting.width), bool)
+    for piece in spec["more"]:
+        mask |= cut(model, processor, painting, piece)
+    mask = tidy(mask)
+    for piece in spec.get("less", []):
+        mask &= ~(outline(painting, piece) if isinstance(piece, list) else cut(model, processor, painting, piece))
+    for piece in spec.get("keep", []):
+        mask |= cut(model, processor, painting, piece)
+    if spec.get("bare"):
+        mask = bare(painting, mask)
+    Image.fromarray((mask * 255).astype(np.uint8)).convert("1").save(MASKS / season / f"{name}.png", optimize=True)
+    ys, xs = np.nonzero(mask)
+    print(f"cut {season} {name}: {xs.min()}..{xs.max()} x {ys.min()}..{ys.max()}")
+    if check:
+        check.mkdir(parents=True, exist_ok=True)
+        pad = 16
+        box = (max(0, xs.min() - pad), max(0, ys.min() - pad), min(painting.width, xs.max() + pad),
+               min(painting.height, ys.max() + pad))
+        rgb = np.asarray(painting).copy()
+        rgb[~mask] = (rgb[~mask] * 0.25 + np.array([255, 0, 255]) * 0.75).astype(np.uint8)
+        part = Image.fromarray(rgb).crop(box)
+        zoom = max(1, min(6, 1500 // max(part.size)))
+        part.resize((part.width * zoom, part.height * zoom), Image.NEAREST).save(check / f"{season}-{name}.png")
 
 
 if __name__ == "__main__":

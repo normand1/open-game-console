@@ -19,15 +19,27 @@ extends RefCounted
 ## over anyone behind them. Its water and the mill's wheel move: frames of them
 ## (art/town/moving.py) are drawn over the painting, under everything else.
 ##
+## The seasons turn: the village is painted in each (town/<season>/, all the same
+## village to the pixel), a season lasts SEASON_DAYS days, and on the morning the next
+## comes it spreads down over the village from the woods at the top, the two faded
+## through each other in a band (_draw_turning). It is read from its files the evening
+## before, on a thread. The first is the season of the year it is.
+##
 ## savers.gd's Town scene makes one, then calls step() and draw() each frame.
-## CONSOLE_TOWN=<event>@<seconds> starts on that event ("market", "merchant", "fair",
-## "kites" or "none") that many seconds into the day (see DAY), for pictures.
+## CONSOLE_TOWN=<event>@<seconds>[@<season>[@turn]] starts on that event ("market",
+## "merchant", "fair", "kites" or "none") that many seconds into the day (see DAY), for
+## pictures: in that season, and with "turn" the next comes that morning.
 
 const DIR := "res://town/"
 const PX := 4.0  # layout pixels to a sprite's pixel
 const SP := 3.2  # the painting's pixels to a sprite's pixel, at 1080p
 const DAY := 660.0  # seconds in a day, dawn to dawn
 const MORNING := 45.0  # people come out from here
+const SEASON_DAYS := 2  # days a season lasts
+const TURN_AT := 58.0  # the next season comes from here on the morning of its first day,
+const TURN := 40.0  # taking this long to spread down over the painting,
+const BAND := 160.0  # faded through the last over this many of its rows,
+const BAND_STEPS := 10  # in strips
 const EVENING := 420.0  # and go in from here
 const NIGHT := 480.0
 const WALK := 40.0  # painting pixels a second
@@ -42,9 +54,9 @@ const LIGHT := [
 	[400.0, Color(1, 1, 1)], [440.0, Color(1.0, 0.8, 0.62)], [470.0, Color(0.62, 0.52, 0.66)],
 	[500.0, Color(0.34, 0.38, 0.64)], [660.0, Color(0.34, 0.38, 0.64)],
 ]
-const WINDOW_GLOW := Color(1.0, 0.82, 0.45)
 const FIREWORKS := [Color("ff6a6a"), Color("ffd24a"), Color("7ad8ff"), Color("9aff8a"), Color("e08aff"),
 	Color("ffffff")]
+const AUTUMN_LEAVES := ["e07a2a", "c8452a", "e8b23a", "b85a1e"]
 
 # Where the day's things go, on the meadow and spilling into the square: their feet,
 # in the painting's pixels.
@@ -89,16 +101,30 @@ var days: Array[String] = []  # each day's event as it came ("" for none)
 var catches := 0  # fish, and boots, pulled out of the water
 
 var _ok := false  # the pictures loaded
-var _painting: Texture2D
 var _sheet: Texture2D
-var _fronts: Texture2D
 var _glow: Texture2D
+var _lights: Texture2D  # the glass of the windows, lit, and of the inn's lantern
 var _frames := {}  # name -> [x, y, w, h, left, top]: its rectangle, and its corner from the foot
 var _tips := {}  # name -> [x, y]: where a line or a light starts, from the foot
-var _front := {}  # name -> {"src": Rect2, "at": Vector2, "foot": float}
-var _moving: Array = []  # what moves in the painting: each a picture of frames, and where they go (_load_moving)
+var _front := {}  # name -> its foot: the row below which people are in front of it
+var _seasons := PackedStringArray()  # in the order they come
+var _front_boxes := {}  # season -> name -> {"src": Rect2 in its front.png, "at": Vector2}
+var _season := 0  # the one shown, in _seasons
+var _season_day := 0  # its days so far: 0 on its first
+var _look := {}  # its pictures (_look_of)
+var _next := {}  # the next's, once read, until it has come
+var _turn := -1.0  # while the next comes: the painting's row its edge is at; else below 0
+var _turning := false  # the next comes this morning
+var _reading := -1  # the thread reading the next's pictures
+var _read := {}  # what it read: path -> Image
+var _to_make: Array[String] = []  # of those, the ones still to be made textures, one a frame
+var _stuck := false  # the next's pictures could not be read: this season stays
 var _spots := {}
-var _windows: Array[Rect2] = []
+var _windows: Array[Rect2] = []  # the box round each window's glass
+var _window_src: Array[Rect2] = []  # and its lit glass in _lights
+var _window_front := PackedStringArray()  # the front part it is on, or ""
+var _lantern := Rect2()  # the inn's lantern's glass in _lights
+var _lantern_at := Vector2.ZERO
 var _lamps: Array[Vector2] = []
 var _chimneys: Array[Vector2] = []
 var _water: Array[PackedVector2Array] = []
@@ -140,6 +166,7 @@ var _wagon_left := true  # facing left
 var _flags := {}
 var _start_event := ""
 var _start_clock := -1.0
+var _start_season := ""
 
 # Drawing, worked out once a frame.
 var _scale := 1.25
@@ -212,23 +239,41 @@ func begin() -> void:
 	if not data is Dictionary:
 		push_warning("town: no town.json")
 		return
-	_painting = _load(DIR + "willowbend.webp", true)
+	var start := OS.get_environment("CONSOLE_TOWN")
+	if start.contains("@"):
+		_start_event = start.get_slice("@", 0)
+		_start_clock = float(start.get_slice("@", 1))
+		_start_season = start.get_slice("@", 2)
+		_turning = start.get_slice("@", 3) == "turn"
+	for season: String in data.seasons:
+		_seasons.append(season)
+		_front_boxes[season] = {}
+		for name: String in data.fronts[season]:
+			var f: Dictionary = data.fronts[season][name]
+			_front_boxes[season][name] = {"src": Rect2(f.src[0], f.src[1], f.src[2], f.src[3]),
+				"at": Vector2(f.at[0], f.at[1])}
+			_front[name] = float(f.foot)
+	_season = _seasons.find(_start_season)
+	if _season < 0:
+		# The season of the year, as it is in the north.
+		_season = _seasons.find(["winter", "spring", "summer", "autumn"][(Time.get_date_dict_from_system().month % 12) / 3])
+	_season = maxi(_season, 0)
+	_look = _look_of(_seasons[_season], _read_all(_paths_of(_seasons[_season])))
 	_sheet = _load(DIR + "folk.png", false)
-	_fronts = _load(DIR + "front.png", true)
-	if _painting == null or _sheet == null or _fronts == null:
+	_lights = _load(DIR + "lights.png", true)
+	if _look.is_empty() or _sheet == null or _lights == null:
 		return
 	_ok = true
-	_load_moving()
 	_frames = data.frames
 	_tips = data.tips
-	for name: String in data.fronts:
-		var f: Dictionary = data.fronts[name]
-		_front[name] = {"src": Rect2(f.src[0], f.src[1], f.src[2], f.src[3]),
-			"at": Vector2(f.at[0], f.at[1]), "foot": float(f.foot)}
 	for name: String in data.spots:
 		_spots[name] = Vector2(data.spots[name][0], data.spots[name][1])
-	for w: Array in data.windows:
-		_windows.append(Rect2(w[0], w[1], w[2] - w[0], w[3] - w[1]))
+	for w: Dictionary in data.windows:
+		_window_src.append(Rect2(w.src[0], w.src[1], w.src[2], w.src[3]))
+		_windows.append(Rect2(Vector2(w.at[0], w.at[1]), _window_src[-1].size))
+		_window_front.append(w.front)
+	_lantern = Rect2(data.lantern.src[0], data.lantern.src[1], data.lantern.src[2], data.lantern.src[3])
+	_lantern_at = Vector2(data.lantern.at[0], data.lantern.at[1])
 	for p: Array in data.lamps:
 		_lamps.append(Vector2(p[0], p[1]))
 	for p: Array in data.chimneys:
@@ -245,10 +290,6 @@ func begin() -> void:
 	_lit.resize(_windows.size())
 	_dark.resize(_windows.size())
 
-	var start := OS.get_environment("CONSOLE_TOWN")
-	if start.contains("@"):
-		_start_event = start.get_slice("@", 0)
-		_start_clock = float(start.get_slice("@", 1))
 	_make_cast(data.cast)
 	_make_beasts()
 	_new_day(true)
@@ -263,30 +304,126 @@ func _load(path: String, smooth: bool) -> Texture2D:
 	if image == null or image.is_empty():
 		push_warning("town: cannot read " + path)
 		return null
+	return _texture(image, smooth)
+
+
+func _texture(image: Image, smooth: bool) -> Texture2D:
 	var texture := CanvasTexture.new()
 	texture.diffuse_texture = ImageTexture.create_from_image(image)
 	texture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if smooth else CanvasItem.TEXTURE_FILTER_NEAREST
 	return texture
 
 
-## The water and the wheel: a picture of frames each, and where they go on the painting.
-## Without them the painting is still.
-func _load_moving() -> void:
-	if not FileAccess.file_exists(DIR + "moving.json"):
-		return
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + "moving.json"))
-	if not data is Dictionary:
-		return
-	for name: String in data:
-		var m: Dictionary = data[name]
-		var sheet := _load("%s%s.webp" % [DIR, name], true)
+# ---------------------------------------------------------------------- the seasons
+
+## The pictures of a season: its painting, its front parts, and what moves in it (the
+## water and the wheel).
+func _paths_of(season: String) -> PackedStringArray:
+	var folder := DIR + season + "/"
+	var paths := PackedStringArray([folder + "painting.webp", folder + "front.png"])
+	var moving := _moving_of(season)
+	for name: String in moving:
+		paths.append(folder + name + ".webp")
+	return paths
+
+
+func _moving_of(season: String) -> Dictionary:
+	var path := DIR + season + "/moving.json"
+	if not FileAccess.file_exists(path):
+		return {}
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
+	return data if data is Dictionary else {}
+
+
+## Reads pictures: path -> Image, or null where one cannot be read.
+func _read_all(paths: PackedStringArray) -> Dictionary:
+	var read := {}
+	for path in paths:
+		read[path] = Image.load_from_file(ProjectSettings.globalize_path(path))
+	return read
+
+
+## A season's pictures as textures, and where each goes: {"painting", "fronts", "front"
+## (name -> {"src", "at"}), "moving" (each a picture of frames, where they go and the
+## rectangles of a frame worth drawing)}. Empty without its painting or front parts.
+## `textures` has those already made (path -> Texture2D); the rest are made from `read`.
+func _look_of(season: String, read: Dictionary, textures := {}) -> Dictionary:
+	var folder := DIR + season + "/"
+	var made := func(path: String) -> Texture2D:
+		if textures.has(path):
+			return textures[path]
+		var image: Image = read.get(path)
+		if image == null or image.is_empty():
+			push_warning("town: cannot read " + path)
+			return null
+		return _texture(image, true)
+	var look := {"season": season, "painting": made.call(folder + "painting.webp"),
+		"fronts": made.call(folder + "front.png"), "front": _front_boxes.get(season, {}), "moving": []}
+	if look.painting == null or look.fronts == null:
+		return {}
+	var moving := _moving_of(season)
+	for name: String in moving:
+		var m: Dictionary = moving[name]
+		var sheet: Texture2D = made.call(folder + name + ".webp")
 		if sheet == null:
 			continue
 		var parts: Array[Rect2] = []
 		for r: Array in m.parts:
 			parts.append(Rect2(r[0], r[1], r[2], r[3]))
-		_moving.append({"sheet": sheet, "frames": int(m.frames), "across": int(m.across), "fps": float(m.fps),
+		look.moving.append({"sheet": sheet, "frames": int(m.frames), "across": int(m.across), "fps": float(m.fps),
 			"at": Vector2(m.at[0], m.at[1]), "size": Vector2(m.size[0], m.size[1]), "parts": parts})
+	return look
+
+
+## The next season: read the evening before it comes, on a thread, then made into
+## textures one a frame (each is a few milliseconds' work on the Pi), and on its
+## morning spread down over the painting.
+func _step_season(delta: float) -> void:
+	var coming := _turning or (_season_day >= SEASON_DAYS - 1 and _clock >= EVENING)
+	if coming and not _stuck and _next.is_empty() and _reading < 0 and _to_make.is_empty():
+		# The task keeps only what it reads, not this: the menu may let the saver go
+		# while it reads.
+		var paths := _paths_of(_seasons[(_season + 1) % _seasons.size()])
+		var read := {}
+		_read = read
+		_reading = WorkerThreadPool.add_task(func() -> void:
+			for path in paths:
+				read[path] = Image.load_from_file(ProjectSettings.globalize_path(path)))
+	if _reading >= 0 and WorkerThreadPool.is_task_completed(_reading):
+		WorkerThreadPool.wait_for_task_completion(_reading)
+		_reading = -1
+		_to_make.assign(_read.keys())
+		_read["made"] = {}
+	if not _to_make.is_empty():
+		var path: String = _to_make.pop_back()
+		var image: Image = _read[path]
+		if image != null and not image.is_empty():
+			_read.made[path] = _texture(image, true)
+		if _to_make.is_empty():
+			_next = _look_of(_seasons[(_season + 1) % _seasons.size()], {}, _read.made)
+			_read = {}
+			_stuck = _next.is_empty()
+			_turning = _turning and not _stuck
+	if _turning and not _next.is_empty() and _clock >= TURN_AT and _turn < 0.0:
+		_turn = 0.0
+	if _turn >= 0.0:
+		_turn += (1024.0 + BAND) / TURN * delta
+		if _turn >= 1024.0 + BAND:
+			_look = _next
+			_next = {}
+			_turn = -1.0
+			_turning = false
+			_season = (_season + 1) % _seasons.size()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _reading >= 0:
+		WorkerThreadPool.wait_for_task_completion(_reading)
+
+
+## The season shown, or the one coming once it has begun to.
+func _season_now() -> String:
+	return _seasons[(_season + (1 if _turn >= 0.0 else 0)) % _seasons.size()]
 
 
 func _points(list: Array) -> PackedVector2Array:
@@ -414,6 +551,7 @@ func step(delta: float) -> void:
 		_clock -= DAY
 		_new_day(false)
 	_light()
+	_step_season(delta)
 	_run_event()
 	for a in _folk:
 		_tick(a, delta)
@@ -440,6 +578,11 @@ func _light() -> void:
 
 func _new_day(first: bool) -> void:
 	_day += 1
+	if not first:
+		_season_day += 1
+		if _season_day >= SEASON_DAYS:
+			_season_day = 0
+			_turning = true
 	if _calendar.is_empty():
 		_calendar = EVENTS.duplicate()
 		_calendar.shuffle()
@@ -1860,19 +2003,35 @@ func _strike(a: Actor) -> void:
 # ---------------------------------------------------------------------- the world
 
 func _ambient(delta: float) -> void:
-	# Smoke from the chimneys: the bakery's most of all, in the morning.
+	var season := _season_now()
+	# Smoke from the chimneys: the bakery's most of all, in the morning, and all of them
+	# in winter.
 	for i in _chimneys.size():
 		var rate := 0.7 if i == 3 and _clock < 220.0 else 0.35
 		if _clock >= EVENING and _clock < NIGHT + 60.0:
 			rate = 0.5
+		if season == "winter":
+			rate *= 1.6
 		if randf() < rate * delta:
 			_bit("smoke", _chimneys[i] + Vector2(randf_range(-3, 3), 0), Vector2(randf_range(4, 10), randf_range(-16, -10)),
 				Color(0.92, 0.92, 0.94, 0.55), randf_range(3.0, 4.5), 1.6)
-	# Petals off the blossom trees.
-	if randf() < 1.6 * delta:
-		var from := Vector2(randf_range(1340, 1536), randf_range(0, 110)) if randf() < 0.5 \
+	# Petals off the blossom trees in spring and summer, leaves off every tree in autumn,
+	# and snow in winter.
+	if season in ["spring", "summer"] and randf() < 1.6 * delta:
+		var top := randf() < 0.5
+		var from := Vector2(randf_range(1340, 1536), randf_range(0, 110)) if top \
 			else Vector2(randf_range(1300, 1530), randf_range(780, 880))
-		_bit("petal", from, Vector2(randf_range(-20, -6), randf_range(10, 20)), Color("f8c0d8"), randf_range(4.0, 7.0), 1.0)
+		var colour := Color("f8c0d8") if top or season == "summer" else Color("f4f0ec")
+		_bit("petal", from, Vector2(randf_range(-20, -6), randf_range(10, 20)), colour, randf_range(4.0, 7.0), 1.0)
+	elif season == "autumn" and randf() < 2.4 * delta:
+		var from: Vector2 = [Vector2(randf_range(0, 1536), randf_range(0, 120)), Vector2(randf_range(600, 860), randf_range(790, 880)),
+			Vector2(randf_range(1300, 1530), randf_range(780, 880)), Vector2(randf_range(0, 300), randf_range(180, 300))].pick_random()
+		_bit("petal", from, Vector2(randf_range(-18, 4), randf_range(12, 22)), Color(AUTUMN_LEAVES.pick_random()),
+			randf_range(4.0, 7.0), 1.0)
+	elif season == "winter" and randf() < 9.0 * delta:
+		var rows := 1024.0 - 160.0
+		_bit("snow", Vector2(randf_range(0, 1536), _cam + randf_range(-20.0, rows)),
+			Vector2(0, randf_range(14, 26)), Color(1, 1, 1, 0.9), randf_range(7.0, 13.0), 1.0 if randf() < 0.7 else 1.5)
 	# Glints on the water, and spray where the fall off the water wheel lands.
 	if randf() < 6.0 * delta:
 		var p := _inside_poly(_water[randi() % _water.size()])
@@ -1892,10 +2051,10 @@ func _ambient(delta: float) -> void:
 	for b in _bits:
 		if b.kind == "fly":
 			flies += 1
-	if _night < 0.3 and flies < 4 and randf() < 0.2 * delta:
+	if season in ["spring", "summer"] and _night < 0.3 and flies < 4 and randf() < 0.2 * delta:
 		var home: Vector2 = [Vector2(700, 760), Vector2(1450, 360), Vector2(1200, 660), Vector2(150, 620)].pick_random()
 		_bit("fly", home, Vector2.ZERO, Color.WHITE, randf_range(25.0, 50.0), float(randi() % 3))
-	if _night > 0.5 and randf() < 3.0 * delta:
+	if season == "summer" and _night > 0.5 and randf() < 3.0 * delta:
 		var p := Vector2(randf_range(1000, 1500), randf_range(620, 880)) if randf() < 0.6 \
 			else Vector2(randf_range(80, 480), randf_range(380, 900))
 		_bit("firefly", p, Vector2(randf_range(-8, 8), randf_range(-8, 8)), Color(0.85, 1.0, 0.45), randf_range(2.0, 4.0), 1.0)
@@ -1936,6 +2095,8 @@ func _step_bits(delta: float) -> void:
 				b.go = Vector2(cos(_time * 2.3 + b.life), sin(_time * 3.1 + b.life * 2.0)) * 14.0
 			"firefly":
 				b.go = b.go.rotated(randf_range(-2.0, 2.0) * delta)
+			"snow":
+				b.go.x = sin(_time * 1.4 + b.life * 5.0) * 9.0
 			"smoke":
 				b.go.x += 3.0 * delta
 			"firework":
@@ -2102,15 +2263,9 @@ func draw(canvas: CanvasItem, bleed: Rect2) -> void:
 	var rows := bleed.size.y / _scale
 	_cam = clampf(_cam, 0.0, maxf(0.0, 1024.0 - rows))
 	_origin = bleed.position - Vector2(0, _cam) * _scale
-	canvas.draw_texture_rect_region(_painting, bleed, Rect2(0, _cam, 1536, rows), _tint)
-	for m: Dictionary in _moving:
-		var frame := int(_time * float(m.fps)) % int(m.frames)
-		var across: int = m.across
-		# The frame's corner in its picture, less its place on the painting.
-		var from: Vector2 = Vector2(frame % across, frame / across) * (m.size as Vector2) - (m.at as Vector2)
-		for part: Rect2 in m.parts:
-			canvas.draw_texture_rect_region(m.sheet, Rect2(_screen(part.position), part.size * _scale),
-				Rect2(part.position + from, part.size), _tint)
+	_draw_look(canvas, _look, rows, 0 if _turn < 0.0 else 1)
+	if _turn >= 0.0:
+		_draw_look(canvas, _next, rows, 2)
 
 	# Everything that stands on the ground, far to near, with the painting's own front
 	# parts put in where someone is behind them.
@@ -2128,11 +2283,15 @@ func draw(canvas: CanvasItem, bleed: Rect2) -> void:
 			order.append([b.at.y, b])
 	for t in _things:
 		order.append([t.sort, t])
+	var shown := {}
 	for name: String in _front:
-		var f: Dictionary = _front[name]
-		if _hides_someone(f, order):
-			order.append([f.foot, name])
+		if _hides_someone(name, order):
+			order.append([_front[name], name])
+			shown[name] = true
 	order.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
+	# The lit windows behind them all, but those on a front part that is drawn: they
+	# go on it.
+	_draw_windows(canvas, "", shown)
 	for item: Array in order:
 		var what: Variant = item[1]
 		if what is Actor:
@@ -2140,9 +2299,10 @@ func draw(canvas: CanvasItem, bleed: Rect2) -> void:
 		elif what is Thing:
 			_draw_thing(canvas, what)
 		else:
-			var f: Dictionary = _front[what]
-			var src: Rect2 = f.src
-			canvas.draw_texture_rect_region(_fronts, Rect2(_screen(f.at), src.size * _scale), src, _tint)
+			_draw_front(canvas, _look, what, 0 if _turn < 0.0 else 1)
+			if _turn >= 0.0:
+				_draw_front(canvas, _next, what, 2)
+			_draw_windows(canvas, what, shown)
 
 	_draw_overhead(canvas)
 	_draw_lights(canvas)
@@ -2159,9 +2319,61 @@ func _screen(p: Vector2) -> Vector2:
 	return _origin + p * _scale
 
 
-func _hides_someone(f: Dictionary, order: Array) -> bool:
+## A season's painting and what moves in it: `part` 0 all of it, 1 what is still the
+## last season's while the next comes, 2 the next's (_draw_turning).
+func _draw_look(canvas: CanvasItem, look: Dictionary, rows: float, part: int) -> void:
+	_draw_turning(canvas, look.painting, Vector2(0, _cam), Vector2(0, _cam), Vector2(1536, rows), part)
+	for m: Dictionary in look.moving:
+		var frame := int(_time * float(m.fps)) % int(m.frames)
+		var across: int = m.across
+		# The frame's corner in its picture, less its place on the painting.
+		var from: Vector2 = Vector2(frame % across, frame / across) * (m.size as Vector2) - (m.at as Vector2)
+		for r: Rect2 in m.parts:
+			_draw_turning(canvas, m.sheet, r.position + from, r.position, r.size, part)
+
+
+func _draw_front(canvas: CanvasItem, look: Dictionary, name: String, part: int) -> void:
+	var f: Dictionary = look.front[name]
+	var src: Rect2 = f.src
+	_draw_turning(canvas, look.fronts, src.position, f.at, src.size, part)
+
+
+## Draws the rectangle of the painting at `at`, `size` big (in its pixels), from a
+## texture where `from` is its corner. `part` 0 draws all of it. While the next season
+## comes, its edge at row _turn, 1 draws the last season's below the band over which
+## the two are faded, and 2 the next's above it, faded across the band in strips. The
+## last's is drawn first, so the band shows both: no more is drawn than a fifth of
+## the screen over again.
+func _draw_turning(canvas: CanvasItem, texture: Texture2D, from: Vector2, at: Vector2, size: Vector2, part: int) -> void:
+	var top := at.y
+	var bottom := at.y + size.y
+	var solid := Vector2(top, bottom)  # the rows drawn whole
+	if part == 1:
+		solid.x = maxf(top, _turn - BAND)
+	elif part == 2:
+		solid.y = minf(bottom, _turn - BAND)
+	if solid.y > solid.x:
+		var y := solid.x - top
+		canvas.draw_texture_rect_region(texture, Rect2(_screen(Vector2(at.x, solid.x)), Vector2(size.x, solid.y - solid.x) * _scale),
+			Rect2(from + Vector2(0, y), Vector2(size.x, solid.y - solid.x)), _tint)
+	if part != 2:
+		return
+	var tall := BAND / BAND_STEPS
+	for k in BAND_STEPS:
+		var a := maxf(top, _turn - BAND + k * tall)
+		var b := minf(bottom, _turn - BAND + (k + 1) * tall)
+		if b > a:
+			canvas.draw_texture_rect_region(texture, Rect2(_screen(Vector2(at.x, a)), Vector2(size.x, b - a) * _scale),
+				Rect2(from + Vector2(0, a - top), Vector2(size.x, b - a)), Color(_tint, 1.0 - (k + 0.5) / BAND_STEPS))
+
+
+func _hides_someone(name: String, order: Array) -> bool:
+	var f: Dictionary = _look.front[name]
 	var box := Rect2(f.at, (f.src as Rect2).size)
-	var foot: float = f.foot
+	if _turn >= 0.0:
+		var g: Dictionary = _next.front[name]
+		box = box.merge(Rect2(g.at, (g.src as Rect2).size))
+	var foot: float = _front[name]
 	for item: Array in order:
 		if float(item[0]) >= foot:
 			continue
@@ -2384,32 +2596,52 @@ func _draw_overhead(canvas: CanvasItem) -> void:
 		canvas.draw_rect(Rect2(_screen(r.at).round() - Vector2(2, 2), Vector2(4, 6)), Color(1.0, 0.95, 0.8))
 
 
-func _draw_lights(canvas: CanvasItem) -> void:
+## The windows lit tonight that are on `front` (a front part's name), or with "", those
+## on no front part and on any not in `shown`, the front parts drawn this frame. Each is
+## its glass, lit (lights.png), and a glow round it, drawn over the painting and under
+## whoever passes; for "" the inn's lantern's glass too.
+func _draw_windows(canvas: CanvasItem, front: String, shown: Dictionary) -> void:
 	if _night <= 0.02:
 		return
 	for i in _windows.size():
-		var on := _lit[i]
-		var off := _dark[i]
-		var lit := (_clock >= on and _clock < off) if off <= DAY else (_clock >= on or _clock < off - DAY)
-		if _clock < MORNING - 25.0 and off > DAY:
-			lit = true
-		if not lit:
+		var on := _window_front[i]
+		var here := on == front if front != "" else not shown.has(on)
+		if not here or not _window_lit(i):
 			continue
 		var w := _windows[i]
 		var flicker := 0.9 + 0.1 * sin(_time * 3.0 + i)
-		canvas.draw_rect(Rect2(_screen(w.position), w.size * _scale), Color(WINDOW_GLOW, 0.75 * _night * flicker))
 		var size := maxf(w.size.x, w.size.y) * 3.2 * _scale
 		canvas.draw_texture_rect(_glow, Rect2(_screen(w.get_center()) - Vector2(size, size) / 2.0, Vector2(size, size)),
 			false, Color(1, 1, 1, 0.5 * _night))
+		canvas.draw_texture_rect_region(_lights, Rect2(_screen(w.position), w.size * _scale), _window_src[i],
+			Color(1, 1, 1, 0.95 * _night * flicker))
+	if front == "" and _lamp_lit(0):
+		canvas.draw_texture_rect_region(_lights, Rect2(_screen(_lantern_at), _lantern.size * _scale), _lantern,
+			Color(1, 1, 1, _night))
+
+
+func _window_lit(i: int) -> bool:
+	var on := _lit[i]
+	var off := _dark[i]
+	if _clock < MORNING - 25.0 and off > DAY:
+		return true
+	return (_clock >= on and _clock < off) if off <= DAY else (_clock >= on or _clock < off - DAY)
+
+
+func _lamp_lit(i: int) -> bool:
+	return i != 0 or _lamp_on or _clock >= NIGHT + 20.0 or _clock <= MORNING
+
+
+func _draw_lights(canvas: CanvasItem) -> void:
+	if _night <= 0.02:
+		return
 	for i in _lamps.size():
-		if i == 0 and not _lamp_on and _clock < NIGHT + 20.0 and _clock > MORNING:
+		if not _lamp_lit(i):
 			continue
 		var size := (120.0 if i == 0 else 90.0) * _scale
 		var at := _screen(_lamps[i])
 		canvas.draw_texture_rect(_glow, Rect2(at - Vector2(size, size) / 2.0, Vector2(size, size)), false,
 			Color(1, 1, 1, _night * (0.9 + 0.1 * sin(_time * 5.0))))
-		if i == 0:
-			canvas.draw_rect(Rect2(at - Vector2(5, 7), Vector2(10, 14)), Color(1.0, 0.9, 0.5, _night))
 	for t in _things:
 		if t.kind == "big_top" and _night > 0.3:
 			var at := _screen(t.at - Vector2(0, 30))
@@ -2429,6 +2661,9 @@ func _draw_bits(canvas: CanvasItem) -> void:
 			"petal":
 				var tall := PX if int(_time * 4.0 + b.life * 10.0) % 2 else PX * 0.67
 				canvas.draw_rect(Rect2(p, Vector2(PX, tall)), b.colour * _tint)
+			"snow":  # faded in and out, as it is put in the air anywhere in view
+				var s := PX * 0.5 * b.size
+				canvas.draw_rect(Rect2(p, Vector2(s, s)), Color(b.colour * _tint, b.colour.a * minf(1.0, minf(b.left, b.life - b.left))))
 			"glint":
 				canvas.draw_rect(Rect2(p, Vector2(PX * 2.0, PX * 0.67)),
 					Color(1, 1, 1, 0.75 * sin(fade * PI) * (0.5 + 0.5 * _tint.g)))

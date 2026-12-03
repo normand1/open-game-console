@@ -12,7 +12,9 @@ extends SceneTree
 ## --cam=ROWS         the painting's rows above the top of the screen (0 to 160 at 16:9)
 ## --shot=FILE.png    the picture, taken --after seconds in (1); with --count=N, N of
 ##                    them --every seconds (0.25) apart, as FILE-0.png, FILE-1.png ...
-## It opens a window, as a picture is only drawn in one.
+## It opens a window, as a picture is only drawn in one. CONSOLE_TOWN=none@200@winter
+## shows winter; none@50@summer@turn has autumn come from 58 seconds into the day, once
+## its pictures are read, over TURN (40) seconds: --count and --every catch it on its way.
 
 const Savers := preload("res://savers.gd")
 const STEP := 1.0 / 30.0
