@@ -1403,8 +1403,18 @@ in 36 s:
   asked "Update to version 0.3.1?" by itself. OK had 0.3.1 (32.7 MB) in place in
   15.8 s, and the console restarted at 21 s with "Updated to 0.3.1.", kept by the first
   press.
-- Not seen: a person answering the question, from a phone or a pad, and what a look
-  costs the opening run.
+- The owner took 0.3.2, which changed the version's number and nothing else, at the
+  console on 3 Dec 2026, from the question. wizardbox had started with no network,
+  and the look waited until it was on its home network again ([Wi-Fi](#wi-fi)): the
+  update's root steps began 28 s after the network was joined. Nothing was pressed in
+  the new menu until a press sent over SSH 34 minutes later, which kept it.
+- 0.3.3 followed the same day, with the look for a saved network ([Wi-Fi](#wi-fi)) and
+  a factory reset that leaves no sign-in ([Factory reset](#the-games-list)). The action
+  published 0.3.2 in 37 s and 0.3.3 in 46 s, each checked from the consoles' address
+  as 0.3.0 was, and wizardbox's own `update.py check` found 0.3.3. Not yet taken by a
+  console.
+- Not seen: what a look costs the opening run. Whether a phone or a pad answered the
+  question was not noted.
 
 Tests: `sh pi/dev/test_release.sh`, `python3 pi/dev/test_update.py`,
 `python3 pi/dev/test_update_look.py` (when `session.py` tells a menu to look), and
