@@ -1034,13 +1034,13 @@ secret in the TV's code.
 
 **Licences** shows what the console carries of other people's work, the licence each
 comes under and a link to that licence ([LICENCES.md](LICENCES.md), which is
-`pi/launcher/licences/LICENCES.md`). 57 lines, read a line or a page at a time, kept to
-ASCII, the letters warmed for the screen. A link keeps a line to itself, so keep each
-under 76 characters. The screen does not show the licences' texts: the owner asked for
-links only (23 Nov 2026). The texts gathered in `pi/launcher/licences/` are still
-copied to the console as files, and Godot's own and its parts' are in the engine
-(`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`). No one who
-knows licences has read the list yet.
+`pi/launcher/licences/LICENCES.md`). 86 lines on the screen, read a line or a page at a
+time, kept to ASCII, the letters warmed for the screen. A link keeps a line to itself,
+so keep each under 76 characters. The screen does not show the licences' texts: the
+owner asked for links only (23 Nov 2026). The texts gathered in `pi/launcher/licences/`
+are still copied to the console as files, and Godot's own and its parts' are in the
+engine (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`). No
+one who knows licences has read the list yet.
 
 **Sound** chooses where sound goes: Auto (the HDMI port the TV is on, from the
 kernel's connector status: HDMI-A-1 is ALSA's `vc4hdmi0`), HDMI 1, HDMI 2 or the

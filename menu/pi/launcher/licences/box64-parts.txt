@@ -1,0 +1,58 @@
+Parts of Box64 that come under notices of their own, beside Box64's MIT
+licence (box64.txt). As listed in the copyright file of Debian's box64
+package, 0.4.3-3+dfsg-1. "Expat" there is the MIT licence, as in box64.txt.
+
+Files: src/emu/x64primop.c
+Copyright:
+ 1996-1999 SciTech Software, Inc.
+ David Mosberger-Tang
+ 1999 Egbert Eich
+ 2007-2017 SUSE LINUX GmbH; Author: Steffen Winterfeldt
+License: MIT
+ Permission to use, copy, modify, distribute, and sell this software and
+ its documentation for any purpose is hereby granted without fee,
+ provided that the above copyright notice appear in all copies and that
+ both that copyright notice and this permission notice appear in
+ supporting documentation, and that the name of the authors not be used
+ in advertising or publicity pertaining to distribution of the software
+ without specific, written prior permission.  The authors makes no
+ representations about the suitability of this software for any purpose.
+ It is provided "as is" without express or implied warranty.
+
+ THE AUTHORS DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE,
+ INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS, IN NO
+ EVENT SHALL THE AUTHORS BE LIABLE FOR ANY SPECIAL, INDIRECT OR
+ CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF
+ USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+ PERFORMANCE OF THIS SOFTWARE.
+
+
+Files: src/include/khash.h
+Copyright: Copyright (c) 2008, 2009, 2011 by Attractive Chaos <attractor@live.co.uk>
+License: Expat
+
+Files:
+ src/wrapped/wrappedd3dadapter9_gen.h
+ src/wrapped/wrappedd3dadapter9_vtable.h
+Copyright: Copyright 2011 Joakim Sindholt <opensource@zhasha.com>
+License: Expat
+
+Files: src/wrapped/SDL_dynapi_procs.h
+Copyright: Copyright (C) 1997-2021 Sam Lantinga <slouken@libsdl.org>
+License: Zlib
+ This software is provided 'as-is', without any express or implied
+ warranty.  In no event will the authors be held liable for any damages
+ arising from the use of this software.
+
+ Permission is granted to anyone to use this software for any purpose,
+ including commercial applications, and to alter it and redistribute it
+ freely, subject to the following restrictions:
+
+ 1. The origin of this software must not be misrepresented; you must not
+    claim that you wrote the original software. If you use this software
+    in a product, an acknowledgment in the product documentation would be
+    appreciated but is not required.
+ 2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+ 3. This notice may not be removed or altered from any source distribution.
