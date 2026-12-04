@@ -178,8 +178,9 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
   menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
   key, network, sign-in or `guide-seen`. `build.sh --dev` adds this Mac's SSH key and turns SSH on. Its
-  [README](os-image/README.md) has the two parts it needs in `os-image/parts/`, the
-  packages, and what is on the image and what is left off.
+  [README](os-image/README.md) has the two parts it fetches into `os-image/parts/`
+  (Godot, and Box64 from this repo's release `box64-0.4.4-rpi4`), the packages, and
+  what is on the image and what is left off.
   - `check.sh` checks an image, and `build.sh` runs it at the end. `list.sh` lists a
     path on an image, since the Mac cannot read ext4.
   - Only Get Games is on it. It has not been on a Pi yet (TASK-14.4). Its first boot

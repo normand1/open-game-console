@@ -710,8 +710,22 @@ nothing of Box64.
 
 Box64 took 80 minutes to build on the Pi, so other consoles get it ready-made:
 `os-image/parts/box64-0.4.4-rpi4.tar.xz`, 8.4 MB, with its sha256 beside it. It is
-kept out of git. It holds the folder the tree gives: `box64`, `box64.box64rc`,
-`x86lib`, `x64lib`, `runtime.json` and Box64's `LICENSE`.
+kept out of git, and published as a file of this repo's release
+[box64-0.4.4-rpi4](https://github.com/normand1/open-game-console/releases/tag/box64-0.4.4-rpi4)
+on GitHub (3 Dec 2026), which `os-image/build.sh` fetches it from
+(`os-image/build.sh --parts` for the parts alone). It holds the folder the tree gives:
+`box64`, `box64.box64rc`, `x86lib`, `x64lib`, `runtime.json` and Box64's `LICENSE`.
+
+The two library folders are Box64's own, byte for byte as its source has them at
+v0.4.4: other people's builds of libstdc++, libgcc_s, OpenSSL, mbed TLS, libpng, zlib
+and libunwind, each under its own licence. The release has every licence's text in a
+file beside the archive, a console carries the same texts
+(`menu/pi/launcher/licences/`), and [menu/LICENCES.md](../menu/LICENCES.md) says which
+package each library was built in and where its source is. Each GCC library was
+traced to its package, by the name in the file or by finding the same bytes in a
+Debian or Ubuntu package. For one, the 64-bit `libstdc++.so.5`, the file names a
+Mageia 9 build whose source package was not found. A new archive is a new release:
+publish it with those texts, and point `BOX64_URL` in `os-image/build.sh` at it.
 
 - On a Pi without the tree, copy the archive to its home folder before `deploy.sh`:
   `scp ../os-image/parts/box64-0.4.4-rpi4.tar.xz pi@otherbox.local:`. Or name it:

@@ -18,18 +18,24 @@ os-image/build.sh --dev    # deploy/<date>-open-game-console-dev.img
 
 - It needs Docker Desktop running on an Apple Silicon Mac. pi-gen's container is then
   arm64 like the Pi, so nothing is emulated. The script stops on any other machine.
-- It needs the internet: pi-gen fetches every package, and `get-butler.sh` fetches
-  butler from itch.io.
-- It needs two parts in `os-image/parts/`, which git ignores. `build.sh` checks both
-  are there before it starts, and says how to get one that is missing.
+- It needs the internet: pi-gen fetches every package, `get-butler.sh` fetches butler
+  from itch.io, and the first build fetches the two parts below.
+- It puts two parts on the image from `os-image/parts/`, which git ignores. A part
+  that is not there is fetched, and both are checked before the build starts: one
+  whose sha256 is not the one the repo holds is refused. `os-image/build.sh --parts`
+  does that alone, with no Docker.
   - `Godot_v4.7.2-stable_linux.arm64`, Godot's official Linux arm64 build, from
     `Godot_v4.7.2-stable_linux.arm64.zip` on Godot's
     [4.7.2 release](https://github.com/godotengine/godot-builds/releases/tag/4.7.2-stable).
-    `build.sh` refuses any file whose sha256 is not
+    Its sha256 is in `build.sh`:
     `3fcb80f4fe794e3859360eb641d8c41d8ffe2c2e54ba1981e55a76851d5ed1f4`.
   - `box64-0.4.4-rpi4.tar.xz`, Get Games' Box64 ([store/README.md](../store/README.md#runtimes)
-    has how it is made). `setup-runtimes.sh` refuses it if its sha256 is not the
-    tested one.
+    has how it is made), from
+    [a release of this repo](https://github.com/normand1/open-game-console/releases/tag/box64-0.4.4-rpi4),
+    where the licences of what it holds are beside it. Its sha256 is the one in
+    `store/pi/setup-runtimes.sh`, which checks it again as it unpacks it. That release
+    is a part, not a version of the console: it is not marked the latest, so the
+    address consoles look for updates at does not lead to it.
 - It fetches pi-gen at a pinned commit into `os-image/pi-gen/`, which git ignores,
   builds pi-gen's container, and runs pi-gen's Lite stages, stage0 to stage2, then
   `stage-console`.
@@ -284,6 +290,17 @@ On this Mac, on 2026-11-21:
   lines.
 - The libraries, by name, in the image's `ldconfig -p`: each one Godot opens that
   wizardbox has, and each one Spelunky's ARM64 build and Sonic's Linux build need.
+
+On this Mac, on 2026-12-03, after `build.sh` learned to fetch its parts (until then
+the Box64 archive was on this Mac alone, and no one else could build the image):
+
+- `build.sh --parts` in a copy of the repo with no parts, in a folder with a space in
+  its name, fetched both and checked them. With both there it fetched nothing. With
+  one byte added to the Box64 archive it stopped, naming both sums.
+- With stand-ins for `docker` and `df`, a whole build went through the parts and on to
+  building pi-gen's container, where the stand-in stopped it.
+- Not run: a whole build since the change. This Mac had 16 GB free, and a build asks
+  for 20.
 
 Not checked:
 

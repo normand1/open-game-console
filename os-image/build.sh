@@ -4,10 +4,12 @@
 #
 #   os-image/build.sh          the console's image, for a card that leaves the house
 #   os-image/build.sh --dev    the same with this Mac's SSH key and SSH on
+#   os-image/build.sh --parts  only fetches and checks the two parts in os-image/parts/
 #
 # Makes Raspberry Pi OS Lite, 64-bit, on Debian trixie, with a pi user and the name
 # open-game-console, puts the console on it (stage-console/), checks it (check.sh), and
-# writes it to os-image/deploy/. README.md has how long it takes and what it needs.
+# writes it to os-image/deploy/. README.md has how long it takes and what it needs. The
+# two parts it puts on the image, Godot and Box64, are fetched the first time.
 #
 #   KEEP_WORK=1 os-image/build.sh   keeps pi-gen's work volume (every stage's files)
 #   DEV_KEY=~/.ssh/other.pub os-image/build.sh --dev   another public key
@@ -28,22 +30,27 @@ PI_GEN_DIR="$HERE/pi-gen"
 DEPLOY_DIR="$HERE/deploy"
 PARTS_DIR="$HERE/parts"
 
-# The parts the image is made from, in os-image/parts/ (git ignores it).
-# Godot 4.7.2, the official Linux arm64 build: the file in
-# https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.arm64.zip
-# whose sha512 that release's SHA512-SUMS.txt gives. wizardbox's ~/godot/godot is the
-# same file.
+# The parts the image is made from, in os-image/parts/ (git ignores it). One that is
+# not there is fetched, and neither is used unless its sha256 is the one written here.
+# Godot 4.7.2, the official Linux arm64 build: the file in GODOT_URL's zip, whose sha512
+# that release's SHA512-SUMS.txt gives. wizardbox's ~/godot/godot is the same file.
 GODOT_FILE=Godot_v4.7.2-stable_linux.arm64
+GODOT_URL=https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$GODOT_FILE.zip
 GODOT_SHA256=3fcb80f4fe794e3859360eb641d8c41d8ffe2c2e54ba1981e55a76851d5ed1f4
-# Box64 0.4.4 for Get Games (store/dev/pack-box64.sh). store/pi/setup-runtimes.sh
-# checks its sha256 as it unpacks it.
+# Box64 0.4.4 for Get Games, built on wizardbox and packed by store/dev/pack-box64.sh.
+# The archive is a file of this repo's release "box64-0.4.4-rpi4" on GitHub, with the
+# licences of what it holds beside it. Its sha256 is the one store/pi/setup-runtimes.sh
+# holds, and checks again as it unpacks the archive.
 BOX64_FILE=box64-0.4.4-rpi4.tar.xz
+BOX64_URL=https://github.com/normand1/open-game-console/releases/download/box64-0.4.4-rpi4/$BOX64_FILE
+BOX64_SHA256="$(sed -n 's/^BOX64_SHA256=//p' "$REPO/store/pi/setup-runtimes.sh")"
 
 DOCKER_IMAGE="open-game-console-pi-gen:${PI_GEN_COMMIT:0:12}"
 CONTAINER=open-game-console-pi-gen
 WORK_VOLUME=open-game-console-pi-gen-work
 KEEP_WORK="${KEEP_WORK:-0}"
 DEV=0
+PARTS_ONLY=0
 DEV_KEY="${DEV_KEY:-$HOME/.ssh/id_ed25519.pub}"
 # The Wi-Fi country the image carries (TASK-10's decision): its radio is on from the first
 # boot, so a console with no cable can raise its setup hotspot. The menu's Wi-Fi screen
@@ -54,7 +61,7 @@ COUNTRY=US
 NEEDS_FREE_GB=20
 
 usage() {
-	sed -n '2,13s/^# \{0,1\}//p' "$0"
+	sed -n '2,17s/^# \{0,1\}//p' "$0"
 }
 
 while [ $# -gt 0 ]; do
@@ -66,6 +73,9 @@ while [ $# -gt 0 ]; do
 	--dev)
 		DEV=1
 		;;
+	--parts)
+		PARTS_ONLY=1
+		;;
 	--country=[A-Z][A-Z])
 		COUNTRY="${1#--country=}"
 		;;
@@ -76,6 +86,66 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
+
+sha256_of() {
+	if command -v shasum >/dev/null 2>&1; then
+		shasum -a 256 "$1" | cut -d ' ' -f 1
+	else
+		sha256sum "$1" | cut -d ' ' -f 1
+	fi
+}
+
+# fetch URL NAME: downloads to os-image/parts/NAME, by way of NAME.part, so that a
+# download that stops leaves nothing that looks whole.
+fetch() {
+	echo "Fetching $2"
+	echo "  from $1"
+	mkdir -p "$PARTS_DIR"
+	if ! curl -fL --retry 3 --progress-bar -o "$PARTS_DIR/$2.part" "$1"; then
+		rm -f "$PARTS_DIR/$2.part"
+		echo "build.sh: could not fetch $1" >&2
+		exit 1
+	fi
+	mv "$PARTS_DIR/$2.part" "$PARTS_DIR/$2"
+}
+
+# check_part NAME SHA256 WHAT: stops unless os-image/parts/NAME is the file named.
+check_part() {
+	local sum
+	sum="$(sha256_of "$PARTS_DIR/$1")"
+	if [ "$sum" != "$2" ]; then
+		echo "build.sh: os-image/parts/$1 has sha256 $sum," >&2
+		echo "  not $3's $2." >&2
+		echo "  Delete it and run this again to fetch it afresh." >&2
+		exit 1
+	fi
+}
+
+# The two parts: fetched if they are not there, and checked either way, before the
+# build rather than seven minutes into it.
+get_parts() {
+	if [ -z "$BOX64_SHA256" ]; then
+		echo "build.sh: store/pi/setup-runtimes.sh names no BOX64_SHA256 to check Box64 by." >&2
+		exit 1
+	fi
+	if [ ! -f "$PARTS_DIR/$GODOT_FILE" ]; then
+		fetch "$GODOT_URL" "$GODOT_FILE.zip"
+		unzip -q -o "$PARTS_DIR/$GODOT_FILE.zip" "$GODOT_FILE" -d "$PARTS_DIR"
+		rm -f "$PARTS_DIR/$GODOT_FILE.zip"
+	fi
+	check_part "$GODOT_FILE" "$GODOT_SHA256" "Godot's official build"
+	chmod +x "$PARTS_DIR/$GODOT_FILE"
+	if [ ! -f "$PARTS_DIR/$BOX64_FILE" ]; then
+		fetch "$BOX64_URL" "$BOX64_FILE"
+	fi
+	check_part "$BOX64_FILE" "$BOX64_SHA256" "the tested archive"
+}
+
+if [ "$PARTS_ONLY" = 1 ]; then
+	get_parts
+	echo "os-image/parts/ has $GODOT_FILE and $BOX64_FILE, both checked."
+	exit 0
+fi
 
 if ! docker info >/dev/null 2>&1; then
 	echo "build.sh: Docker is not running." >&2
@@ -99,24 +169,7 @@ if [ "$free_gb" -lt "$NEEDS_FREE_GB" ]; then
 	exit 1
 fi
 
-# The parts, checked before the build rather than seven minutes into it.
-if [ ! -f "$PARTS_DIR/$GODOT_FILE" ]; then
-	echo "build.sh: os-image/parts/$GODOT_FILE is missing. Get the official build:" >&2
-	echo "  curl -LO https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/$GODOT_FILE.zip" >&2
-	echo "  unzip $GODOT_FILE.zip -d os-image/parts/" >&2
-	exit 1
-fi
-godot_sum="$(shasum -a 256 "$PARTS_DIR/$GODOT_FILE" | cut -d ' ' -f 1)"
-if [ "$godot_sum" != "$GODOT_SHA256" ]; then
-	echo "build.sh: os-image/parts/$GODOT_FILE has sha256 $godot_sum," >&2
-	echo "  not the official build's $GODOT_SHA256." >&2
-	exit 1
-fi
-if [ ! -f "$PARTS_DIR/$BOX64_FILE" ]; then
-	echo "build.sh: os-image/parts/$BOX64_FILE is missing. store/README.md (Runtimes)" >&2
-	echo "  says how it is made: store/dev/pack-box64.sh, from wizardbox's Box64 tree." >&2
-	exit 1
-fi
+get_parts
 if [ "$DEV" = 1 ] && [ ! -f "$DEV_KEY" ]; then
 	echo "build.sh: --dev puts a public key on the image, and $DEV_KEY is not there." >&2
 	echo "  Name another: DEV_KEY=~/.ssh/other.pub os-image/build.sh --dev" >&2
