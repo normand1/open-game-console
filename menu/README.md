@@ -1326,8 +1326,8 @@ meant for the games list starts nothing, and a phone that is not trusted types t
 TV's code before its OK fetches. The question covers the games list and its code for
 phones, so it shows that code itself, as the guide does: a console with nothing
 plugged in is answered from a phone, and a phone that scans the code is trusted. Until
-3 Dec 2026 it showed none, and a console whose phone was not on the menu's page yet
-could not be answered. For anything else (up to date, no release, a host
+0.3.4 it showed none, and a console whose phone was not on the menu's page yet could
+not be answered. For anything else (up to date, no release, a host
 that fails) the menu shows nothing and `console.log` has a line: "looked for an update:
 could not look (network)". It does not ask about a version this console took back
 (`~/console.bad` holds it), which the Update screen still offers.
@@ -1428,6 +1428,13 @@ in 36 s:
   scripted phone that said the secret was shown as "1 phone connected" and fetched
   with its OK, with no code to type; one that did not was asked for the TV's code. Not
   seen: any of it on a TV, or a real phone's camera reading it there.
+- 0.3.4 followed that evening, with that code and the licence texts of the libraries
+  Box64 carries ([LICENCES.md](LICENCES.md)). The action published it in 39 s. A copy
+  of 0.3.3 in a scratch home on the Mac found it at the consoles' address, fetched it
+  and put it in place. Not yet taken by a console. The console that asks draws the
+  question, so one at 0.3.3 or older asks about 0.3.4 on its old screen, with no code:
+  it is answered with a keyboard or a pad, or from a phone whose browser is given the
+  console's address and port 8080, which types the TV's code.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
