@@ -91,6 +91,8 @@ const GUIDE_TEXT_WIDTH := 376.0
 const GUIDE_STEP_GAP := 12.0  # between one step and the next
 const GUIDE_NOTE_GAP := 16.0  # between the steps and the smaller words
 const GUIDE_STATUS_BASELINE := 300.0
+const UPDATE_BAR := Vector2(300, 12)  # the Update screen's bar for a fetch, under its first words
+const UPDATE_BAR_GAP := 10.0
 const CODE_QUIET := 2  # the light border round the code, in its squares
 ## The games list's own code for phones, in its top right corner: three grid squares to
 ## each square of the usual code. The words for it end this far to its left.
@@ -3718,23 +3720,56 @@ func _reload_games() -> void:
 
 # ------------------------------------------------------------------ the Update screen
 
+## The words are update.gd's. Laid out as the controller guide is: the TV's code for
+## phones in the square, what the screen has to say beside it, and under the band who
+## is there to answer. The code is on every state of the screen, so that nothing moves
+## as one follows another; the line under the band only while a version waits for an
+## answer. A reason it failed is a sentence, too long for the big letters: it goes
+## beside the code, under the screen's name.
 func _draw_update(bleed: Rect2) -> void:
 	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
-	_text(_big, BIG, "Update", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	var words: Array = _update.words()
-	var colour := BEZEL if _update.state == Update.FAILED else BONE
-	var head: String = words[0]
+	var failed: bool = _update.state == Update.FAILED
+	var head: String = "Update" if failed else words[0]
 	if _width(_big, BIG, head) > 600.0:
 		head = _ellipsis(_big, BIG, head, 600.0)
-	_text(_big, BIG, head, 320.0, GUIDE_BAND_TOP + 80.0, colour, 0)
-	var lines := _wrap(words[1], 480.0, 2)
-	for i in lines.size():
-		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 110.0 + i * TEXT_LINE, MIST, 0)
+	_text(_big, BIG, head, 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var kind: String = _remote.code_kind()
+	_draw_scan(kind, GUIDE_PICTURE, "update")
+
+	# Beside the code, as one block level with it: each paragraph with its colour, and
+	# a fetch's bar after the first.
+	var paragraphs: Array = []
+	if failed:
+		paragraphs.append([_wrap(words[0], GUIDE_TEXT_WIDTH, 3), BEZEL])
+	if not str(words[1]).is_empty():
+		paragraphs.append([_wrap(words[1], GUIDE_TEXT_WIDTH, 3), MIST if failed else BONE])
+	var note: String = _update.phone_note(kind)
+	if not note.is_empty():
+		paragraphs.append([_wrap(note, GUIDE_TEXT_WIDTH, 3), MIST])
 	var done: float = _update.progress()
+	var height := (paragraphs.size() - 1) * GUIDE_NOTE_GAP
+	for paragraph: Array in paragraphs:
+		height += paragraph[0].size() * TEXT_LINE
 	if done >= 0.0:
-		var bar := Rect2(170.0, GUIDE_BAND_TOP + 160.0, 300.0, 12.0)
-		_box(bar.position.x, bar.position.y, bar.size.x, bar.size.y, FIELD_DARK)
-		_box(bar.position.x, bar.position.y, roundf(bar.size.x * done), bar.size.y, BEZEL)
+		height += UPDATE_BAR_GAP + UPDATE_BAR.y
+	var y := roundf(GUIDE_PICTURE.get_center().y - height / 2.0)
+	for i in paragraphs.size():
+		for line: String in paragraphs[i][0]:
+			_text(_small, SMALL, line, GUIDE_TEXT_LEFT, y + 14.0, paragraphs[i][1])
+			y += TEXT_LINE
+		if i == 0 and done >= 0.0:
+			y += UPDATE_BAR_GAP
+			_box(GUIDE_TEXT_LEFT, y, UPDATE_BAR.x, UPDATE_BAR.y, FIELD_DARK)
+			_box(GUIDE_TEXT_LEFT, y, roundf(UPDATE_BAR.x * done), UPDATE_BAR.y, BEZEL)
+			y += UPDATE_BAR.y
+		y += GUIDE_NOTE_GAP
+	if _update.state == Update.READY:
+		if kind == "port in use":
+			_draw_status(["Something else on the console is using port %d" % _remote.PORT, Guide.BAD])
+		else:
+			_draw_status(Guide.connected(_remote.phones(), Input.get_connected_joypads().size()))
+
 	if not _phone_code.is_empty():  # a phone is typing the TV's code: that box has its own hint here
 		return
 	var x := 24.0

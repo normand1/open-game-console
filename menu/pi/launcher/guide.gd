@@ -186,13 +186,19 @@ func status() -> Array:
 						return ["%s works, but its buttons may be mixed up. Any of its buttons sets them up" % Input.get_joy_name(pad), BAD]
 					return ["%s works" % Input.get_joy_name(pad), GOOD]
 			return ["Found %s. Press a button on it" % Input.get_joy_name(pads[0]), WAIT]
-	if phones == 0 and pads.is_empty():
+	return connected(phones, pads.size())
+
+
+## What there is to press with: the phones on the menu's page and the controllers
+## plugged in, as a status. The Update screen says it too, under its code.
+static func connected(phones: int, pads: int) -> Array:
+	if phones == 0 and pads == 0:
 		return ["No phone or controller connected yet", WAIT]
 	var have := PackedStringArray()
 	if phones > 0:
 		have.append(_count(phones, "phone"))
-	if not pads.is_empty():
-		have.append(_count(pads.size(), "controller"))
+	if pads > 0:
+		have.append(_count(pads, "controller"))
 	return [" and ".join(have) + " connected", GOOD]
 
 

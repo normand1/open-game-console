@@ -8,6 +8,11 @@ extends RefCounted
 ## The menu also makes one of these as the console starts, and draws nothing of it until
 ## it has found a newer version: then it shows it as a question (offer()).
 ##
+## The screen carries the TV's code for phones, as the controller guide does: a console
+## with nothing plugged in is answered from a phone, and the question comes up over the
+## games list, whose code a phone would otherwise scan. phone_note() is the words beside
+## it.
+##
 ## CONSOLE_UPDATE_FAKE=FILE stands in for update.py and its host, for pictures on a
 ## computer: FILE holds {"check": answer, "fetch": answer, "apply": answer}, each given
 ## after a second (a fetch's progress counts up meanwhile).
@@ -84,6 +89,23 @@ func words() -> Array:
 		DONE:
 			return ["Restarting into %s" % latest, ""]
 	return [_failed_words(), "Nothing has been changed."]
+
+
+## How a phone answers, beside the TV's code for phones, while a newer version waits
+## for OK or Back. `kind` is what that code is now (remote.gd's code_kind): the menu's
+## page ("code"), the console's own Wi-Fi ("join"), or why there is none ("no network",
+## "port in use"). Empty in every other state: the code stays, and needs no words.
+func phone_note(kind: String) -> String:
+	if state != READY:
+		return ""
+	match kind:
+		"code":
+			return "To answer from a phone, point its camera at the code and tap the link that comes up."
+		"join":
+			return "To answer from a phone, point its camera at the code to join the console's own Wi-Fi. The code for the menu shows here next."
+		"no network":
+			return "A phone cannot answer until the console is on a network."
+	return "A phone cannot answer: something else on the console is using the port its page needs."
 
 
 ## How far a fetch has got, 0 to 1, or -1 when not fetching.

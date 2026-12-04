@@ -35,6 +35,13 @@ func _run() -> void:
 	_check("offered, it asks", look.words()[0] == "Update to version 0.4.0?", str(look.words()))
 	_check("and says what OK and Back do, with the size and the version it has",
 		look.words()[1] == "OK fetches it (38.7 MB) and restarts the console. Back keeps 0.3.0.", str(look.words()[1]))
+	_check("beside the TV's code, it says how a phone answers",
+		look.phone_note("code") == "To answer from a phone, point its camera at the code and tap the link that comes up.",
+		look.phone_note("code"))
+	_check("and, on the console's own Wi-Fi, that the code joins it first",
+		look.phone_note("join").contains("join the console's own Wi-Fi"), look.phone_note("join"))
+	_check("and why a phone cannot, with no network or no port",
+		look.phone_note("no network").contains("network") and look.phone_note("port in use").contains("port"))
 	_check("in its first moment Back does not close it", not look.press("back") and look.state == Update.READY)
 	_check("nor Menu", not look.press("menu") and look.state == Update.READY)
 	_check("nor does OK fetch", not look.press("accept") and look.state == Update.READY)
@@ -46,9 +53,11 @@ func _run() -> void:
 	await create_timer(Update.DEAF_FOR + 0.1).timeout
 	_check("and OK fetches", not look.press("accept") and look.state == Update.FETCHING)
 	_check("a fetch under way cannot be backed out of", not look.press("back"))
+	_check("and has nothing for a phone to answer", look.phone_note("code").is_empty())
 
 	var opened: RefCounted = await _look({"check": NEWER})
-	_check("the Update screen the player opened takes a press at once", opened.press("back"))
+	_check("the Update screen the player opened says how a phone answers too", not opened.phone_note("code").is_empty())
+	_check("and takes a press at once", opened.press("back"))
 
 	var again := NEWER.duplicate()
 	again["taken_back"] = true
@@ -64,6 +73,7 @@ func _run() -> void:
 	for why: String in ["offline", "network", "signature", "no host"]:
 		look = await _look({"check": {"ok": false, "why": why}})
 		_check("a look that failed says why (%s)" % why, look.state == Update.FAILED and look.why == why)
+		_check("and asks a phone nothing", look.phone_note("code").is_empty())
 
 	for name in DirAccess.get_files_at(_folder):
 		DirAccess.remove_absolute(_folder.path_join(name))

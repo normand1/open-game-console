@@ -1323,18 +1323,25 @@ version 0.4.0?", with OK to fetch it as the Update screen does and Back for "Not
 which leaves it until the next start. So a new or erased console asks after the guide
 has put it on a network. The question takes no press in its first 0.7 s, so a press
 meant for the games list starts nothing, and a phone that is not trusted types the
-TV's code before its OK fetches. For anything else (up to date, no release, a host
+TV's code before its OK fetches. The question covers the games list and its code for
+phones, so it shows that code itself, as the guide does: a console with nothing
+plugged in is answered from a phone, and a phone that scans the code is trusted. Until
+3 Dec 2026 it showed none, and a console whose phone was not on the menu's page yet
+could not be answered. For anything else (up to date, no release, a host
 that fails) the menu shows nothing and `console.log` has a line: "looked for an update:
 could not look (network)". It does not ask about a version this console took back
 (`~/console.bad` holds it), which the Update screen still offers.
 
 **What the console does.** The Update screen runs `pi/update.py` (`check`, `fetch`,
 `apply`), one at a time in a process of its own. It shows the version it has, a newer
-one with its size, the download's progress, or why not ("No place to fetch updates
-from is set yet", "The console is not on a network", "The update was refused: it
-arrived changed"). OK fetches. `update.py` takes a release only if the manifest's
-signature checks against `~/console/release-signers`, its version is above the
-console's, there is room, and the archive matches the manifest's SHA-256, all before
+one with its size, the download's progress, or why not ("No place to fetch updates from
+is set yet", "The console is not on a network", "The update was refused: it arrived
+changed"). It is laid out as the controller guide is: the TV's code for phones in the
+square on the left in every state, the words beside it, and, while a newer version waits
+for an answer, how a phone gives one and who is connected ("1 phone connected", "No
+phone or controller connected yet"). OK fetches. `update.py` takes a release only if the
+manifest's signature checks against `~/console/release-signers`, its version is above
+the console's, there is room, and the archive matches the manifest's SHA-256, all before
 anything is unpacked. It unpacks beside the running copy and swaps by rename, keeping
 `~/console.old` and `~/games/.get-games.old`. Then `session.py` runs
 `/usr/local/sbin/console-update-root` through `sudo` (`pi/update-root.sh`): it copies
@@ -1413,6 +1420,14 @@ in 36 s:
   published 0.3.2 in 37 s and 0.3.3 in 46 s, each checked from the consoles' address
   as 0.3.0 was, and wizardbox's own `update.py check` found 0.3.3. Not yet taken by a
   console.
+- The code for phones on the Update screen, added on 3 Dec 2026 after the owner could
+  not link a phone to answer the question, was seen on the Mac with made-up answers
+  (`shots.gd`): the question, the screen opened from the menu, a look, a fetch, a
+  failure, a console that is up to date, and one with no network (an empty frame that
+  says so). The code in each picture read as the menu's address with its secret. A
+  scripted phone that said the secret was shown as "1 phone connected" and fetched
+  with its OK, with no code to type; one that did not was asked for the TV's code. Not
+  seen: any of it on a TV, or a real phone's camera reading it there.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
