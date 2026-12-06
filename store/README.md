@@ -809,11 +809,79 @@ day, on Wi-Fi), downloaded afresh and started from the menu in the same way:
 
 DOSBox took 85 to 91% of the core; the processor stayed at 1.5 GHz and under 55 °C,
 never throttled. Its sound, recorded by DOSBox (Ctrl+F6) over 11 s of play, had sound
-in 82% of it. Not tried: DOSBox-X (2025.02.01 in Debian) in place of the console's
-DOSBox 0.74, which on ARM64 has no dynamic core and runs every game on its
-interpreter; nor the SD image, which has not been on a Pi. It carries the same store
-code, and its Get Games has no Internet Archive and no DOSBox until `setup-archive.sh`,
-which installs the same DOSBox from Debian.
+in 82% of it. Not tried: the SD image, which has not been on a Pi. It carries the same
+store code, and its Get Games has no Internet Archive and no DOSBox until
+`setup-archive.sh`, which installs the same DOSBox from Debian.
+
+### DOSBox-X against the console's DOSBox (2026-11-30)
+
+The console's DOSBox 0.74 has no recompiler on ARM64: it interprets every DOS
+instruction. DOSBox-X 2025.02.01, in Debian too, has one (`core=dynamic_rec`). Its
+packages were unpacked into a folder on wizardbox (a Pi 4 at 1.5 GHz, never
+throttled) and not installed, and each DOSBox ran DOOM's own benchmark
+(`DOOM.EXE -timedemo demo3`, 3,863 game tics; frames a second are tics × 35 ÷ real
+tics) from a menu entry, full screen on the TV, with the console's settings
+(`cycles=max`, `scaler=none`, `output=openglnb`). Both drew through Xwayland.
+
+| | DOSBox 0.74 | DOSBox-X, `dynamic_rec` |
+|---|---|---|
+| No sound | 21.5 | 35.2 and 35.4 |
+| Sound Blaster 16 | 20.6 | 32.9 |
+
+So DOSBox-X ran DOOM 1.6 times as fast. Off the screen (SDL's dummy driver, the menu
+running beside it), DOSBox-X's own interpreter (`core=normal`) was slower than 0.74's:
+17.7 frames a second against 20.6, and its recompiler 38.6. Not checked: whether
+DOSBox-X's `core=auto` picks the recompiler on ARM64 (the test named it); the
+recompiler leaves 386 paging to the interpreter (Windows 95 and some DOS extenders),
+so a game that turns paging on is slower than on 0.74; and the sound was played to the
+TV's output with nobody listening.
+
+The same evening, `core=auto` was found to pick the recompiler (DOOM's benchmark off
+the screen: 3,505 real tics against 3,504 with it named), so the games' settings need
+no change for it. Six installed games were then played in each DOSBox on the same
+Pi 4 and TV, each from a menu entry with the store's settings as a fresh install now
+writes them (`openglnb`, no scaler; the store's own files left alone), reached through
+their menus with `press.py` and measured over 10 s of play as above (page flips;
+DOSBox-X too draws only when the DOS screen changes: 8.7 a second at a still prompt,
+its cursor blinking). Sound is a copy of what each DOSBox sent to the TV, through an
+ALSA `file` device (`AUDIODEV`), at different moments of the same scene:
+
+| Game, holding | DOSBox 0.74 | DOSBox-X | Sound, DOSBox-X against 0.74 |
+|---|---|---|---|
+| DOOM (Gravis Ultrasound), turning | 22.0 | 34.1 | music throughout; 7.5 dB quieter |
+| Duke Nukem 3D, turning | 20.0 | 46.3 | throughout; 4.3 dB quieter |
+| Tomb Raider, Lara's Home, turning | 12.5 | 30.3 | as 0.74's in play; its films are not (below) |
+| Aladdin, running | 46.7 | 47.9 | about the same |
+| Wolfenstein 3D, turning | 60.2 | 60.2 | 2.5 dB quieter |
+| Tyrian 2000 (GOG's settings), flying | 35.1 | **23.4** | 2.7 dB quieter |
+
+What would have to change, or be settled, before the console used it:
+
+- **It does not quit when the console asks.** Sent the signal that Home sends, DOSBox-X
+  asks "Are you sure to quit anyway now? y/n" on a terminal nobody sees, with the game
+  frozen, until the session kills it 3 s later. `quit warning=false` in `[dosbox]`
+  fixes it: it then closed in 0.4 to 0.5 s, as 0.74 does.
+- **`Z:\` holds no commands.** DOSBox-X keeps MOUNT and the rest in `Z:\SYSTEM` and
+  other folders of Z:, and no setting puts them back. Tomb Raider's own `run.bat` runs
+  `z:\mount` for its CD: "Bad command or filename", the game ended at once and the
+  menu said so. With the line made a plain `mount` it started. It was the only one of
+  the 25 DOS games installed on wizardbox (22 from the Archive, 3 from GOG) to name
+  `z:\`.
+- **Tomb Raider's films crawl.** In DOSBox-X its films played at about a quarter of
+  their speed, with DOSBox-X at 20% of a core, waiting, and Esc did not end them. Its
+  opening film's sound was a full-scale buzz (samples stuck at -32768 and 0); Lara's
+  Home's film had sound of a normal level. Its title, its demo and its play were
+  right.
+- **Tyrian 2000 is slower.** GOG's settings say `cycles=auto`, which DOSBox-X turned to
+  `max` by itself ("switched to max cycles", its log), yet it drew 23 frames a second
+  (a third of 70) where 0.74 drew 35 (half), at 66 to 69% of a core. The recompiler
+  named outright changed nothing (23.5). Not found why.
+- **It is quieter**, by 1 to 7.5 dB in these six, most with music.
+
+The tools are in `~/dosbox-x-test` on wizardbox (`mk.py` makes the entries, `go.sh`
+starts the next one, `meas.sh` measures), with DOSBox-X unpacked there and not
+installed. Not tried: DOSBox-X's sound settings for Tomb Raider's films, why Tyrian is
+slower, and DOSBox Staging, which has no ARM64 build of its own for Linux.
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.
@@ -1253,6 +1321,7 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
                                                the one chosen (?source= for the choice of sources),
                                                and the game the menu opened Get Games on (show)
                                   /api/shelf   one section's games, as both screens draw them
+                                               (filter: its choice, "s", or "s:200" for more)
                                   /api/source  the source opened on a phone or the TV
                                   /api/turn-on a source that is off, turned on from a phone
                                   /api/owned   itch.io: the account's own games
@@ -1323,7 +1392,6 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
   a 1 GB Pi 4) and sets them against each game's `tested_on` (`catalogue.fit`, its words in
   `catalogue.BADGES`). **Certified**: tested on a board of its generation (Pi 3, 4 or 5
   family) with no more memory than it has. **Should run**: tested only on an earlier
-                                               (filter: its choice, "s", or "s:200" for more)
   generation. **Unknown**: tested only on a newer generation or with more memory, or
   the console is not a board the list names. **Not tested**: one of the account's own
   games. Tapping a badge on a phone says what it means, which tests it rests on, and
@@ -1507,6 +1575,7 @@ On the Pi:
 | `dev/probe.py` | Asks the real butler the questions that need no account. Run it after moving to a newer butler. |
 | `dev/offscreen.sh` | The store and its TV screen on a display that exists only in memory, beside the menu, with the stand-in: installs both games from an older list, updates one, and has the other's update refused for room. Screenshots and costs, and the TV is left alone. Its files are in `/var/tmp`: `/tmp` on the Pi is in memory, with less room than an install must leave. |
 | `dev/ontv.sh` | Starts it from the menu on the real TV, presses its keys, goes back. **Takes the TV.** |
+| `dev/screen_keys.gd` | (On the Mac.) The TV's screen in a window against `dev/demo.py`, with a list of keys to press, pictures to save and the screen's own section, choice and list printed. How A to Z's left and right were checked. Its head has the command. |
 | `dev/handoff.py` | From the Mac: a phone (WebKit) goes from the menu's remote to the store and back. **Takes the TV.** |
 | `dev/portmaster_keys.py` | (On the Mac.) Makes `index/portmaster-keys.json` from PortMaster's list of ports and their key maps, from GitHub. `--check` says what it would write. |
 | `dev/try_untested.py NUMBER` | Installs any free itch.io game (its number is `games/NNN` in its page) as an untested game of the account's, from the shell, with the store's own code: for trying games that are not on the account, such as PortMaster's ([third-party-games](../third-party-games/README.md#portmasters-list)). Copy it to `~/store-dev` and run it while Get Games is closed. |
@@ -1550,4 +1619,3 @@ On the Pi:
   still look and sign in. None of them can read the sign-in back out.
 
 The fonts are Jersey 10 and Jersey 25, under the SIL Open Font License (`pi/page/OFL.txt`).
-| `dev/screen_keys.gd` | (On the Mac.) The TV's screen in a window against `dev/demo.py`, with a list of keys to press, pictures to save and the screen's own section, choice and list printed. How A to Z's left and right were checked. Its head has the command. |
