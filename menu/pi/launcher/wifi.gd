@@ -64,6 +64,12 @@ var own_network := ""
 ## A join from the console's own network worked, and it went down: launcher.gd shows
 ## the guide's code for the new network, since the phones on the old one lost the console.
 var hotspot_dropped := false
+## A join from the console's own network failed. That network went down for the try, so
+## the phone that asked has lost the console, and no one is left to press anything here:
+## launcher.gd closes this screen for the guide, whose code joins it again. {"words":
+## what went wrong, "why": wifi.py's, "up": whether the console's own network is back,
+## "raised": its new name and password if the old one would not come back}.
+var own_failed := {}
 
 
 ## `region` is a phone's country ("US"), if one has said, for the first guess.
@@ -139,8 +145,16 @@ func phone_words() -> Array:
 		PASSWORD:
 			return ["Password for %s" % chosen.get("ssid", ""), "Type it on this phone."]
 		JOINING:
+			if not own_network.is_empty():  # the phone hears this just before it is cut off
+				return [_waiting, "The console leaves its own Wi-Fi to do it, so this phone loses it now. Watch the TV."]
 			return [_waiting, "This can take half a minute."]
 	return ["Wi-Fi", _status[0]]
+
+
+## True while no command is running and none is about to: nothing here would be cut
+## short by the console raising its own Wi-Fi.
+func idle() -> bool:
+	return _job.is_empty() and state != JOINING and state != CHECKING
 
 
 # -------------------------------------------------------------------------- presses
@@ -378,12 +392,34 @@ func _take(job: String, answer: Dictionary) -> void:
 				state = LIST
 				_status = _list_status()
 				return
+			if answer.has("hotspot"):  # from the console's own network, which went down for it
+				state = LIST
+				var words := "Could not join %s" % ssid
+				match answer.get("why"):
+					"password":
+						words = "Wrong password for %s" % ssid
+					"refused":  # before any password was tried
+						words = "%s would not let the console join" % ssid
+					"missing":
+						words = "%s is out of reach" % ssid
+					"address":
+						words = "%s gave the console no address" % ssid
+					"timeout":
+						words = "%s did not answer" % ssid
+				_status = [words, BAD]
+				own_failed = {"words": words, "why": str(answer.get("why", "")),
+					"up": answer.get("hotspot") == true,
+					"raised": answer.get("raised") if answer.get("raised") is Dictionary else {}}
+				return
 			match answer.get("why"):
 				"password":
 					state = PASSWORD
 					_status = ["Wrong password for %s. Try again" % ssid, BAD]
-					if answer.get("hotspot", false):  # it went down for the try, and is back
-						_status[0] += ", from a phone on %s" % own_network
+				"refused":
+					# Turned away before the password was tried: asking for it again would
+					# blame a password that may be right.
+					state = LIST
+					_status = ["%s would not let the console join. Try again, or another network" % ssid, BAD]
 				"missing":
 					state = LIST
 					_status = ["%s is out of reach now" % ssid, BAD]

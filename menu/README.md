@@ -40,7 +40,8 @@ A new console shows three pages before its menu:
 1. **Your phone is the controller.** A QR code of the console's address. Scanning it
    opens a remote in the phone's browser: arrows, OK, Back and Menu, and three keys
    for the games list (Fav, Apps and Find). The page says so
-   once a phone is in, and waits for a network cable when the console has no address.
+   once a phone is in. A console with no network yet takes four counted steps here,
+   from its own Wi-Fi to the home network: [Wi-Fi](#wi-fi) has them.
 2. **Got a game controller?** Plug one into a USB port and press a button on it. The
    page names the controller it found, then says that it works.
 3. **Ready to play.** How to choose a game, and what is connected.
@@ -368,24 +369,61 @@ size, held upright.
    wrong password, with the box back and what was typed still in it, to mend; or no
    answer.
 
-**A console with no network makes its own.** With no address for 20 seconds (no cable,
-no Wi-Fi), the menu runs `wifi.py setup`. That does nothing while NetworkManager is
-partway through joining a network, joins a saved network in reach if it can, and
-otherwise raises the setup hotspot: a WPA2 network with a new name and password each
-time (`Console-` and four letters, eight more for the password, from letters no one
-mixes up on a TV), the console at `10.42.0.1`, not joined again by itself at the next
-start. The guide opens on its first page with a code a phone's camera offers to join
-(`WIFI:T:WPA;S:...;P:...;;`), the name and the password in words. Once a phone is on it
-(the kernel's ARP table has heard from one), the code becomes the menu's address there,
-`http://10.42.0.1:8080`. From that phone, Menu, then Wi-Fi lists the networks around
-(scanned before the hotspot went up, or at the last look below, as the radio cannot
-scan while it serves). A join
-takes the hotspot down first, as the radio cannot do both: a right password keeps it
-down, and the guide opens on the code for the console's new address, for phones to
-follow it back to the home network; a wrong password, or a network that does not
-answer, brings the same hotspot back, with the box asked again. A cable plugged in
-while it is up takes it down. After a game the menu starts again and asks `wifi.py`
-for the hotspot already up, and the games list shows its name and password.
+**A console with no network makes its own.** With no address for three seconds (no
+cable, no Wi-Fi), the menu runs `wifi.py setup`. That does nothing while
+NetworkManager is partway through joining a network or a cable is getting its
+address, joins a saved network in reach if it can, and otherwise raises the setup
+hotspot: a WPA2 network with a new name and password each time (`Console-` and four
+letters, eight more for the password, from letters no one mixes up on a TV), the
+console at `10.42.0.1`, not joined again by itself at the next start. While `setup`
+has raised nothing the menu asks again every ten seconds. A cable plugged in while
+the hotspot is up takes it down. After a game the menu starts again and asks
+`wifi.py` for the hotspot already up, and the games list shows its name and password.
+
+The guide's first page then walks the phone to the home network in four steps, and
+its title counts them. Until the hotspot is up the page says a code is coming, and
+asks only for a phone: nothing sends a new owner for a cable, unless this console's
+own Wi-Fi cannot start at all.
+
+1. **Scan to join Wi-Fi.** A code a phone's camera offers to join
+   (`WIFI:T:WPA;S:...;P:...;;`), with the name and the password in words, and the
+   word that a second code follows.
+2. **Scan the new code.** Once a phone is on the hotspot (the kernel's ARP table has
+   heard from one, looked at twice a second), the code becomes the menu's address
+   there, `http://10.42.0.1:8080`. The TV chimes, and for twelve seconds the code
+   blinks in a frame under the words NEW CODE: the first owner of a console scanned
+   the first code, saw the square change, and did not know to scan again.
+3. **Choose your Wi-Fi.** With the phone on the remote, OK opens the Wi-Fi screen,
+   and Back from there returns to this step. The list is the one scanned before the
+   hotspot went up, or at the last look below, as the radio cannot scan while it
+   serves.
+4. **Scan one last time.** A join takes the hotspot down first, as the radio cannot
+   do both, and the phone is told it is about to lose the console. A right password
+   keeps it down, and the guide shows the code for the console's address on the home
+   network, for the phone to follow it there.
+
+Once that phone has followed, the page says **You are connected**, with a tick where
+the codes were: the console is on the network named, the phone is its controller,
+and OK opens the games (on the phone's page too: "Press OK to open the games").
+Before that page the steps ended on the guide's ordinary first page, with no step in
+its title, and its first owner could not tell that the four steps were over or what
+to press. The page stays if the phone locks a moment later, and Right still turns to
+the guide's other two pages.
+
+**A join that fails brings the console's own Wi-Fi back.** A wrong password, a
+network that would not let the console join, a
+network that has gone out of reach, a router that gives no address in 30 seconds
+(`CONSOLE_WIFI_ADDRESS_WAIT`), or `nmcli` failing in any other way: `wifi.py join`
+ends each by raising the same hotspot again, and a new one if that will not come
+(the answer's `"hotspot"`, with the new name and password in `"raised"`). The phone
+that asked is off it by then, so the Wi-Fi screen closes and the guide is back at
+step 1 with the code that joins, and its status line says what went wrong: "Wrong
+password for Elmwood. Scan to try again". And should a console ever be left on the
+Wi-Fi screen with no network and nothing pressed for a minute
+(`CONSOLE_HOTSPOT_AFTER_WIFI`), it raises its own Wi-Fi from there too. Before
+0.3.5 a join that got no address left the hotspot down, and the Wi-Fi screen stayed
+open with no code on it: a new console's first owner typed a password, the join
+failed, and nothing but a keyboard could reach the console again.
 
 **And it looks for its home network again.** The radio cannot scan while it serves
 phones: on wizardbox `nmcli` listed one network where it had listed six, the home
@@ -443,6 +481,19 @@ How it is done:
 - `nmcli --ask` asks for the password a second time when the first was wrong. `wifi.py`
   takes that as "wrong password" at once, rather than waiting out the 45 s, and deletes
   the profile the failed try made.
+- NetworkManager asks again in the same way when the network never let the console in:
+  the radio asked to join, was refused or not answered, and no password was ever
+  tried. `wifi.py` tells the two apart from the radio's own lines in the system's
+  log since the join began (`journalctl -u wpa_supplicant`, which the console's user
+  may read): "Associated with" means the network let it in and the password was put
+  to it, and `CTRL-EVENT-ASSOC-REJECT` with no such line means it never was. The
+  answer is then `"why": "refused"`, and the TV says "Elmwood would not let the
+  console join", where it used to say the password was wrong. A log that cannot be
+  read leaves it "wrong password", as before. Seen on a Pi 5 on 5 Dec 2026: five
+  tries at a 5 GHz network, each refused in under a second (status 16, the radio's
+  word for a join that did not complete), and the TV blamed a password that was
+  right. Why that network refused is not known. A 2.4 GHz network beside it was
+  refused once and joined three seconds later, by the radio's own second try.
 - Out of time while NetworkManager waits for the router to give an address, the
   password was right. The profile is kept, NetworkManager keeps trying, and the TV says
   it is waiting for an address. This happened on wizardbox, whose Wi-Fi is poor where it
@@ -1581,7 +1632,9 @@ art/make_art.py         draws the logo files
 games/                  game folders to install (menu entry and cover; packs stay on the Pi)
 pi/setup-pi.sh          boot logo, quiet boot, and the service that starts the menu
 pi/boot-logo/           the boot logo (a Plymouth theme)
-pi/start-console.sh     starts cage (one full-screen app, no desktop) with the session in it
+pi/start-console.sh     starts cage (one full-screen app, no desktop) with the session in it;
+                        when that fails within a minute it holds the end of the log on
+                        the TV for 15 s, since the service starts it again at once
 pi/session.py           menu -> game -> menu loop, and the way back out of a game: the
                         game's whole process group asked to stop, and made to after 3 s
                         (a game deaf to TERM, as Ren'Py under Box64, kept the screen);
@@ -1599,7 +1652,9 @@ pi/VERSION              the console software's version
 pi/preload.sh           loads the menu's programs during the boot logo
 pi/launcher/            the menu itself, a Godot project run straight from this folder
 pi/launcher/opening.gd  the opening run; its pictures are in pi/launcher/opening/
-pi/launcher/guide.gd    the controller guide's pages and words (launcher.gd draws them)
+pi/launcher/guide.gd    the controller guide's pages and words (launcher.gd draws them),
+                        and a new console's four steps to its home Wi-Fi;
+                        dev/test_guide.gd tests it
 pi/launcher/remote.gd   phones as the menu's remote; remote/index.html is their page
 pi/launcher/wifi.gd     the Wi-Fi screen's state and words (launcher.gd draws them)
 pi/launcher/shelf.gd    the games list's row of cartridges, in 3D: where each stands, how
@@ -1682,7 +1737,11 @@ The Wi-Fi screen works on a Mac against a made-up Wi-Fi: `--wifi` opens it at th
 start, and `CONSOLE_WIFI_FAKE=/some/file.json` gives `wifi.py` the networks in that file
 in place of `nmcli` (its shape is in `Fake` in `pi/wifi.py`). `dev/shots.gd` has a
 `type:` step for typing a password. `python3 pi/dev/test_wifi.py` tests `wifi.py`
-against a stand-in for `nmcli` that answers as the Pi's did (32 tests, 24 s).
+against a stand-in for `nmcli` that answers as the Pi's did (39 tests, about a
+minute). `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_guide.gd"` tests
+the guide's four steps to the home network with a stand-in for `remote.gd`: what each
+says, what a join that failed leaves on the TV, and the page that says the console is
+connected (49 checks).
 
 A screen saver shows on a Mac as on the Pi: OK on its row of the Screen screen, or the
 menu started with `CONSOLE_IDLE=5` once one is chosen. `godot --headless --path
@@ -1771,6 +1830,29 @@ up. `cage` has no option to start in 1080p.
   the guide was closed, the menu looked for an update and asked about one, and the
   owner said OK (the system's journal and the menu's log). Which phone was not noted.
   Not yet: how long a phone takes to find the hotspot again after a wrong password.
+- A console was started from the published image for the first time by its owner,
+  with no cable (reported 5 Dec 2026). It reached its menu, and the walk above went wrong in
+  three places: the guide asked for a cable for its first 20 seconds, nothing said
+  the second code was a new one to scan, and a join that failed left the console
+  with no network and no way in. The four counted steps, the hotspot three seconds
+  in and the hotspot brought back after every failed join are the answer to those.
+  They have been walked on the Mac only, with the stand-in Wi-Fi and a scripted
+  phone: each step's page, a wrong password (the TV back at step 1 with what went
+  wrong), a hotspot that would not come back (a new name on the TV), and a console
+  left on the Wi-Fi screen.
+- On 5 Dec 2026 its owner walked the four steps for real, on a Pi 5 started from a
+  test image with no cable, with an iPhone (the system's journal and the menu's log,
+  read over SSH after). The console's own Wi-Fi came up, the phone joined it, scanned
+  the second code and was trusted, and chose the home's 5 GHz network. That join
+  failed, and 3 s later the console's own Wi-Fi was back; the phone was on it again
+  54 s after that. A second try, at the home's 2.4 GHz network, joined 6.7 s after
+  the hotspot went down for it, and the phone followed. Two things came of it. The
+  TV had said "Wrong password" for the first try, where the network had refused the
+  console before any password was tried (`"why": "refused"`, above). And after step 4
+  nothing said the steps were over: the "You are connected" page. Both answers have
+  been seen on the Mac only, the first against lines copied from that journal. Not
+  yet: either of them on a Pi, why that network refused, and whether anyone heard
+  the chime.
 - The Wi-Fi screen has been worked from a phone page (WebKit through the tunnel), and
   checked on the Mac with a keyboard. Not yet with a real phone, a keyboard on the Pi,
   or on a new console that has no country set (wizardbox already had one). The

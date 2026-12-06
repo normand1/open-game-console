@@ -36,7 +36,7 @@ if args[:3] == ["-t", "-f", "DEVICE,TYPE"]:
     out("eth0:ethernet\nwlan0:wifi\nlo:loopback\n")
 elif args[:3] == ["-t", "-f", "DEVICE,TYPE,STATE"]:
     out("eth0:ethernet:%s\nwlan0:wifi:%s\nlo:loopback:connected (externally)\n"
-        % ("connected" if state.get("wired", True) else "unavailable",
+        % (state.get("wired_state") or ("connected" if state.get("wired", True) else "unavailable"),
            "connected" if state["active"] else "disconnected"))
 elif args[:4] == ["-t", "-g", "GENERAL.STATE", "device"]:
     out(state.get("device_state", "30 (disconnected)") + "\n")
@@ -85,6 +85,8 @@ elif args[:2] == ["connection", "up"]:
     if profile is None:
         out("Error: unknown connection '%s'.\n" % args[2]); sys.exit(10)
     network = state["networks"].get(profile["ssid"])
+    if profile["name"] == HOTSPOT and state.get("hotspot_stuck"):  # the radio will not serve again
+        out("Error: Connection activation failed.\n"); sys.exit(4)
     if profile["name"] != HOTSPOT and (network is None or ":%s:" % profile["ssid"] not in state["scan"]
                                        or profile["psk"] != network.get("password", profile["psk"])):
         out("Error: Connection activation failed: Secrets were required, but not provided.\n"); sys.exit(4)
@@ -103,6 +105,11 @@ elif "--ask" in args and "connect" in args:
     if "timeout_in" in network:  # nmcli's --wait ran out with the device in this state
         state["device_state"] = network["timeout_in"]; save()
         out("Error: Timeout 45 sec expired.\n"); sys.exit(3)
+    if network.get("refuses"):  # it turns the console away: NetworkManager asks for the password again all the same
+        out("Password (802-11-wireless-security.psk): ")
+        sys.stdin.readline()
+        out("\nPasswords or encryption keys are required to access the wireless network '%s'.\nPassword (802-11-wireless-security.psk): " % ssid)
+        time.sleep(60)
     if network.get("password") and profile["psk"] != network["password"]:
         out("Push of the WPS button on the router or a password is required to access the wireless network '%s'.\nPassword (802-11-wireless-security.psk): " % ssid)
         given = sys.stdin.readline().rstrip("\n")
@@ -134,6 +141,12 @@ class WifiTest(unittest.TestCase):
         nmcli = self.dir / "nmcli"
         nmcli.write_text(FAKE_NMCLI)
         nmcli.chmod(0o755)
+        # The system's log of the radio, as wifi.py asks for it: what the state says.
+        journal = self.dir / "journalctl"
+        journal.write_text("#!%s\nimport json, sys\nfrom pathlib import Path\n"
+                           "sys.stdout.write(json.loads((Path(__file__).parent / 'state.json').read_text()).get('journal', ''))\n"
+                           % sys.executable)
+        journal.chmod(0o755)
         self.state = {
             "active": "Elmwood", "scan": SCAN,
             "profiles": [{"name": "Elmwood", "ssid": "Elmwood", "uuid": "u-elmwood", "psk": "right1234"}],
@@ -152,7 +165,8 @@ class WifiTest(unittest.TestCase):
         return json.loads((self.dir / "state.json").read_text())
 
     def run_wifi(self, *args: str, password: str = "", extra: dict | None = None) -> dict:
-        env = dict(os.environ, NMCLI=str(self.dir / "nmcli"), XDG_RUNTIME_DIR=str(self.dir))
+        env = dict(os.environ, NMCLI=str(self.dir / "nmcli"), XDG_RUNTIME_DIR=str(self.dir),
+                   CONSOLE_WIFI_JOURNAL=str(self.dir / "journalctl"))
         env.pop("CONSOLE_WIFI_FAKE", None)
         if password:
             env["CONSOLE_WIFI_PASSWORD"] = password
@@ -188,6 +202,33 @@ class WifiTest(unittest.TestCase):
         self.assertEqual(state["active"], "GoodElmwood")
         # The password went in on standard input, never on a command line.
         self.assertFalse(any("letmein1" in " ".join(call) for call in state["calls"]))
+
+    def test_a_network_that_turns_the_console_away_is_not_called_a_wrong_password(self) -> None:
+        # NetworkManager asks for the password again when a join fails before the
+        # password is tried, as it does for a wrong one: the radio's log tells them apart.
+        rejected = ("wlan0: Trying to associate with 02:00:00:00:00:01 (SSID='Stubborn' freq=5200 MHz)\n"
+                    "wlan0: CTRL-EVENT-ASSOC-REJECT bssid=00:00:00:00:00:00 status_code=16\n")
+        self.state["networks"]["Stubborn"] = {"password": "right1234", "refuses": True}
+        self.state["scan"] += " :Stubborn:60:WPA1 WPA2\n"
+        self.state["journal"] = rejected * 3
+        self.save()
+        started = time.monotonic()
+        answer = self.run_wifi("join", "Stubborn", password="right1234")
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual((answer["ok"], answer["why"]), (False, "refused"))
+        self.assertEqual([p["ssid"] for p in self.load()["profiles"]], ["Elmwood"])
+        # Let in and then failed at the key: a wrong password, whatever came before.
+        self.state["journal"] = rejected + ("wlan0: Associated with 02:00:00:00:00:01\n"
+                                            "wlan0: WPA: 4-Way Handshake failed - pre-shared key may be incorrect\n"
+                                            "wlan0: CTRL-EVENT-SSID-TEMP-DISABLED id=0 ssid=\"Stubborn\" auth_failures=1 duration=10 reason=WRONG_KEY\n")
+        self.save()
+        self.assertEqual(self.run_wifi("join", "Stubborn", password="right1234")["why"], "password")
+        # A log that cannot be read: a wrong password, as it was before the log was read.
+        self.state["journal"] = rejected
+        self.save()
+        answer = self.run_wifi("join", "Stubborn", password="right1234",
+                               extra={"CONSOLE_WIFI_JOURNAL": str(self.dir / "no-such-program")})
+        self.assertEqual(answer["why"], "password")
 
     def test_a_wrong_password_is_known_at_once_and_leaves_nothing_behind(self) -> None:
         started = time.monotonic()
@@ -332,6 +373,89 @@ class WifiTest(unittest.TestCase):
         self.assertEqual((answer["ok"], answer["why"], answer["hotspot"]), (False, "password", True))
         self.assertEqual(self.load()["active"], "console-setup")
         self.assertEqual(self.run_wifi("status")["hotspot"]["ssid"], name)  # the same, for the phone to find
+
+    def test_a_network_out_of_reach_brings_the_hotspot_back(self) -> None:
+        self.no_network(profiles=[])
+        name = self.run_wifi("setup")["hotspot"]["ssid"]
+        answer = self.run_wifi("join", "Nowhere", password="whatever1", extra={"CONSOLE_WIFI_LOOK_WAIT": "1"})
+        self.assertEqual((answer["ok"], answer["why"], answer["hotspot"]), (False, "missing", True))
+        self.assertNotIn("raised", answer)
+        self.assertEqual(self.run_wifi("status")["hotspot"]["ssid"], name)
+
+    def test_a_router_that_gives_no_address_brings_the_hotspot_back(self) -> None:
+        """The password was right, so it is kept, but nobody can reach a console that
+        waits for an address for ever: after a while its own Wi-Fi comes back."""
+        self.no_network(profiles=[])
+        name = self.run_wifi("setup")["hotspot"]["ssid"]
+        started = time.monotonic()
+        answer = self.run_wifi("join", "SlowDhcp", password="right1234", extra={"CONSOLE_WIFI_ADDRESS_WAIT": "2"})
+        self.assertGreaterEqual(time.monotonic() - started, 2)
+        self.assertEqual((answer["ok"], answer["why"], answer["hotspot"]), (False, "address", True))
+        state = self.load()
+        self.assertEqual(state["active"], "console-setup")
+        self.assertIn("SlowDhcp", [p["ssid"] for p in state["profiles"]])  # kept, for a later look
+        self.assertEqual(self.run_wifi("status")["hotspot"]["ssid"], name)
+
+    def test_an_address_that_comes_late_still_joins(self) -> None:
+        self.no_network(profiles=[])
+        self.run_wifi("setup")
+        self.state = self.load()
+        self.state["networks"]["SlowDhcp"] = {"timeout_in": "70 (connecting (getting IP configuration))"}
+        self.save()
+        out = self.dir / "answer.json"
+        env = dict(os.environ, NMCLI=str(self.dir / "nmcli"), XDG_RUNTIME_DIR=str(self.dir),
+                   CONSOLE_WIFI_PASSWORD="right1234", CONSOLE_WIFI_ADDRESS_WAIT="20")
+        env.pop("CONSOLE_WIFI_FAKE", None)
+        process = subprocess.Popen([sys.executable, str(WIFI), "join", "SlowDhcp", f"--out={out}"], env=env)
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:  # once the join is waiting, the address comes
+            state = self.load()
+            if state.get("device_state", "").startswith("70"):
+                state["device_state"] = "100 (connected)"
+                state["active"] = "SlowDhcp"
+                (self.dir / "state.json").write_text(json.dumps(state))
+                break
+            time.sleep(0.1)
+        process.wait(timeout=60)
+        answer = json.loads(out.read_text())
+        self.assertEqual((answer["ok"], answer.get("hotspot_dropped")), (True, True))
+        self.assertNotIn("console-setup", [p["name"] for p in self.load()["profiles"]])
+
+    def test_a_hotspot_that_will_not_come_back_is_raised_anew(self) -> None:
+        self.no_network(profiles=[])
+        old = self.run_wifi("setup")["hotspot"]
+        self.state = self.load()
+        self.state["hotspot_stuck"] = True
+        self.save()
+        answer = self.run_wifi("join", "GoodElmwood", password="wrong123")
+        self.assertEqual((answer["ok"], answer["why"], answer["hotspot"]), (False, "password", True))
+        new = answer["raised"]
+        self.assertNotEqual((new["ssid"], new["password"]), (old["ssid"], old["password"]))
+        self.assertEqual(new["address"], "10.42.0.1")
+        self.assertEqual(self.run_wifi("status")["hotspot"]["ssid"], new["ssid"])
+        self.assertEqual(self.run_wifi("setup")["hotspot"]["password"], new["password"])  # what the TV's code is made from
+
+    def test_a_join_from_the_hotspot_waits_for_the_radios_list(self) -> None:
+        """The radio lists nothing for some seconds after it stops serving, and nmcli
+        joins only a network in its list."""
+        self.no_network(profiles=[])
+        self.run_wifi("setup")
+        self.state = self.load()
+        self.state["scan_empty"] = 3
+        self.state["calls"] = []
+        self.save()
+        answer = self.run_wifi("join", "GoodElmwood", password="letmein1")
+        self.assertTrue(answer["ok"])
+        calls = self.load()["calls"]
+        asked = next(i for i, call in enumerate(calls) if "connect" in call and "--ask" in call)
+        looks = [call for call in calls[:asked] if call[:3] == ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY"]]
+        self.assertGreaterEqual(len(looks), 4)  # three empty lists, then the one with it in
+
+    def test_setup_waits_for_a_cable_that_is_coming_up(self) -> None:
+        self.no_network(profiles=[], wired_state="connecting (getting IP configuration)")
+        answer = self.run_wifi("setup")
+        self.assertEqual((answer["hotspot"], answer["why"]), ({}, "cable coming"))
+        self.assertFalse(any(call[:3] == ["device", "wifi", "hotspot"] for call in self.load()["calls"]))
 
     def test_hotspot_down(self) -> None:
         self.no_network(profiles=[])

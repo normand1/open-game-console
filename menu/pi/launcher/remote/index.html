@@ -331,7 +331,12 @@ function connect() {
     letGo();
     unask(false);
     closeTv();
-    if (!parting) veil(everLinked ? 'Lost touch with the console' : 'Finding the console', everLinked ? 'Trying again.' : '');
+    // On the console's own Wi-Fi (10.42.0.x), losing it most often means the console
+    // has left that network for the home one, or come back to it after a join that
+    // failed: the TV shows the code for whichever it is.
+    const own = /^10\.42\.0\./.test(location.hostname);
+    if (!parting) veil(everLinked ? 'Lost touch with the console' : 'Finding the console',
+      everLinked ? (own ? 'If it has left its own Wi-Fi, the TV shows what to do next.' : 'Trying again.') : '');
     retry = setTimeout(seek, 700);
   };
   s.onerror = () => { try { s.close(); } catch (e) {} };

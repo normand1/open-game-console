@@ -91,6 +91,7 @@ const GUIDE_TEXT_WIDTH := 376.0
 const GUIDE_STEP_GAP := 12.0  # between one step and the next
 const GUIDE_NOTE_GAP := 16.0  # between the steps and the smaller words
 const GUIDE_STATUS_BASELINE := 300.0
+const NEW_CODE_BLINKS := 12.0  # seconds the frame round the guide's second code blinks
 const UPDATE_BAR := Vector2(300, 12)  # the Update screen's bar for a fetch, under its first words
 const UPDATE_BAR_GAP := 10.0
 const CODE_QUIET := 2  # the light border round the code, in its squares
@@ -413,10 +414,23 @@ var _code_grids := {}  # the squares of the last few texts made into codes
 var _code_job := -1  # a text's squares being worked out on another thread, or -1
 var _code_job_text := ""
 var _code_job_made: Array = []  # what that thread makes of it: one item, the squares
-## The setup hotspot (TASK-11): with no network for this long, the console joins a saved
-## network in reach or raises its own (wifi.py setup). CONSOLE_HOTSPOT_AFTER changes it.
-const HOTSPOT_AFTER := 20.0
+## The setup hotspot (TASK-11): with no network for this long, the menu asks wifi.py
+## (setup), which joins a saved network in reach or raises the console's own. The wait
+## is short, so that a new console has the code for a phone up as its guide opens (the
+## opening plays meanwhile): its first owner was shown "plug a cable in" for the twenty
+## seconds this used to be, and took the cable for the only way (4 Dec 2026). wifi.py
+## answers with nothing raised while a cable or a saved network is coming up, and the
+## menu then asks again every HOTSPOT_AGAIN seconds. CONSOLE_HOTSPOT_AFTER changes the
+## first wait.
+const HOTSPOT_AFTER := 3.0
+const HOTSPOT_AGAIN := 10.0
+## With the Wi-Fi screen open the network is that screen's, but not for ever: a console
+## with no network, and nobody pressing anything for this long, is out of every phone's
+## reach, and its own Wi-Fi is the only way back to it.
+const HOTSPOT_AFTER_WIFI := 60.0
 var _hotspot_after := HOTSPOT_AFTER
+var _hotspot_after_wifi := HOTSPOT_AFTER_WIFI  # CONSOLE_HOTSPOT_AFTER_WIFI changes it
+var _hotspot_wait := HOTSPOT_AFTER  # the wait before the next ask
 var _offline := 0.0  # seconds the console has had no address
 var _hotspot_job := ""  # "setup", "hotspot-down" or "rejoin", while wifi.py runs it
 var _hotspot_pid := -1
@@ -436,6 +450,9 @@ var _rejoin_after := REJOIN_AFTER
 var _rejoin_every := REJOIN_AFTER  # the wait before the next look
 var _rejoin_wait := -1.0  # seconds to the next look; negative, none is coming
 var _guide_for_hotspot := false  # the guide is open because the hotspot went up, and untouched
+var _wifi_from_guide := false  # the Wi-Fi screen was opened from the guide's third step
+var _client_looked := 0.0  # seconds since the last look for a phone on the console's own Wi-Fi
+var _code_new_at := -100.0  # when the guide's code changed to its second (seconds since start)
 var _pad_art: ImageTexture
 var _icon_art: ImageTexture
 var _blink := false
@@ -519,6 +536,9 @@ func _ready() -> void:
 		_rest_after = maxf(float(OS.get_environment("CONSOLE_IDLE")), 1.0)
 	if OS.has_environment("CONSOLE_HOTSPOT_AFTER"):
 		_hotspot_after = maxf(float(OS.get_environment("CONSOLE_HOTSPOT_AFTER")), 1.0)
+		_hotspot_wait = _hotspot_after
+	if OS.has_environment("CONSOLE_HOTSPOT_AFTER_WIFI"):
+		_hotspot_after_wifi = maxf(float(OS.get_environment("CONSOLE_HOTSPOT_AFTER_WIFI")), 1.0)
 	if OS.has_environment("CONSOLE_REJOIN_AFTER"):
 		_rejoin_after = maxf(float(OS.get_environment("CONSOLE_REJOIN_AFTER")), 1.0)
 	_load_pad_layouts()
@@ -1061,18 +1081,45 @@ func _open_make() -> void:
 
 func _close_wifi() -> void:
 	_wifi = null
+	_wifi_from_guide = false
 	_remote.unask()
 
 
 ## After the Wi-Fi screen changed: the phones' box for a password, their words, the TV.
 func _wifi_changed() -> void:
+	if _wifi != null and not _wifi.own_failed.is_empty():
+		# A join from the console's own Wi-Fi failed. That network went down for the try
+		# and took its phones with it, so nobody is left to press anything here: the guide
+		# instead, saying what went wrong over the code that joins the console's Wi-Fi
+		# again. Its first owner was left on this screen with no way back (4 Dec 2026).
+		var failed: Dictionary = _wifi.own_failed
+		print("[menu] own Wi-Fi: a join from it failed (%s); %s" % [failed.why,
+			"a new one is up" if not failed.raised.is_empty() else "it is back" if failed.up else "it would not come back"])
+		_close_wifi()
+		if not failed.raised.is_empty():
+			_set_hotspot(failed.raised)
+		elif failed.up:
+			_remote.hotspot_client = false  # its phones went with it
+		else:  # asked for anew, as at a start with no network
+			_set_hotspot({})
+			_hotspot_asked = false
+			_hotspot_wait = _hotspot_after
+		_offline = 0.0
+		if failed.why == "address":  # the password was right, and is kept: worth a look later
+			_rejoin_every = _rejoin_after
+			_rejoin_wait = _rejoin_every
+		_open_guide(not Guide.seen())
+		_guide.failed = failed.words
+		_tell_phones()
+		_canvas.queue_redraw()
+		return
 	if _wifi != null and _wifi.hotspot_dropped:
 		# Joined from the console's own network, which has gone with its phones: show the
 		# code for the new one on the TV, where they can find it.
 		var ssid: String = _wifi.connected
 		_set_hotspot({})
 		_close_wifi()
-		_open_guide(false)
+		_open_guide(not Guide.seen())
 		_guide.joined = ssid
 		_remote.unask()
 		_tell_phones()
@@ -1250,11 +1297,23 @@ func _press(what: String) -> void:
 		var unknown := _unknown_pad()
 		if what == "accept" and _guide.page == Guide.PAD and unknown >= 0:
 			_pad_setup = PadSetup.new(unknown)
+		elif what == "accept" and _guide.accept_does() == "wifi":
+			# A phone on the console's own Wi-Fi has the menu's page: the home network is
+			# next. The guide is not over: it comes back with the last code once the
+			# console has joined, or if this is backed out of.
+			_guide = null
+			_open_wifi()
+			_wifi_from_guide = true
+			_wifi_changed()
 		elif _guide.press(what):
 			_close_guide()
 	elif _wifi != null:
+		_offline = 0.0  # someone is here
 		if _wifi.press(what):
+			var to_guide: bool = _wifi_from_guide and not _remote.hotspot.is_empty()
 			_close_wifi()
+			if to_guide:
+				_open_guide(not Guide.seen())
 		_wifi_changed()
 	elif _about != null:
 		if what in ["accept", "back", "menu"]:
@@ -2221,15 +2280,27 @@ func _process(delta: float) -> void:
 		_blink = not _blink
 		redraw = true
 
-	_have_looked += delta
-	if _have_looked >= 2.0:
-		_have_looked = 0.0
-		if not _remote.hotspot.is_empty():
+	if not _remote.hotspot.is_empty():
+		_client_looked += delta
+		if _client_looked >= 0.5:
+			_client_looked = 0.0
 			var client := _hotspot_client()
 			if client != _remote.hotspot_client:
 				_remote.hotspot_client = client
+				if client:
+					# The code on the TV is another now, and looks much like the first: a
+					# chime, a frame that blinks and a tag say so (_draw_new_code).
+					_code_new_at = Time.get_ticks_msec() / 1000.0
+					if _guide != null:
+						_guide.failed = ""
+					if _blips and _intro < 0.0 and _sound != null:
+						_sound.play("chime")
 				_tell_phones()
 				redraw = true
+
+	_have_looked += delta
+	if _have_looked >= 2.0:
+		_have_looked = 0.0
 		if _look_for_inputs():
 			for game in _games:  # what cannot be played now is shown dark
 				_shelf.set_dim(game.id, not _needs(game).is_empty())
@@ -2714,6 +2785,8 @@ func _draw_phone_code() -> void:
 		"join":  # its own Wi-Fi: a phone's camera offers to join it
 			lines = [["Scan to join", BONE], [hotspot.ssid, BONE],
 				["Password:", MIST], [hotspot.password, MIST]]
+		"soon":  # the console's own Wi-Fi is coming up
+			lines = [["Getting ready", BONE], ["for phones", BONE]]
 		"no network":
 			lines = [["Phones need", BONE], ["a network", BONE], ["Menu, Wi-Fi", MIST]]
 		_:
@@ -2801,17 +2874,27 @@ func _draw_guide(bleed: Rect2, band: float) -> void:
 		return
 	_text(_big, BIG, _guide.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	_draw_guide_picture(_guide.picture())
+	if _guide.page == Guide.PHONE:
+		var second := _code_text("code")
+		match _guide.setup_step():
+			Guide.JOIN:  # the second code's squares, ahead: it is there the moment a phone joins
+				_warm_code(second)
+			Guide.OPEN:
+				if _code_grids.has(second):  # not over the first code, in the moment before
+					_draw_new_code(GUIDE_PICTURE)
 	_draw_steps(_guide.steps(_button("accept")), _guide.note())
 	_draw_status(_guide.status())
 
 	var x := 24.0
 	var last: bool = _guide.page == Guide.PAGES - 1
-	x = _hint(x, [_button("accept")], "Done" if last else "Next")
+	var does: String = _guide.accept_does()
+	var next: String = {"wifi": "Choose Wi-Fi", "games": "Open the games"}.get(does, "Next")
+	x = _hint(x, [_button("accept")], "Done" if last else next)
 	if _guide.page > 0:
 		x = _hint(x, [LEFT], "Back")
-	if not last:
+	if not last and does != "games":  # there, OK is the way out already
 		_hint(x, [_button("menu")], "Skip" if _guide.first_run else "Close")
-	_text(_small, SMALL, "%d of %d" % [_guide.page + 1, Guide.PAGES], 616.0, FOOT_BASELINE, MIST, 1)
+	_text(_small, SMALL, "Page %d of %d" % [_guide.page + 1, Guide.PAGES], 616.0, FOOT_BASELINE, MIST, 1)
 
 
 ## Numbered steps and the smaller words under them, right of the guide's picture and as
@@ -2867,12 +2950,38 @@ func _draw_status(status: Array) -> void:
 	_text(_small, SMALL, words, left + 16.0, GUIDE_STATUS_BASELINE, colour)
 
 
+## Marks the guide's code as its second: a tag over its top edge, and for the first
+## seconds a frame round it that blinks. The two codes look alike, and the console's
+## first owner did not see that one had taken the other's place (4 Dec 2026).
+func _draw_new_code(square: Rect2) -> void:
+	if Time.get_ticks_msec() / 1000.0 - _code_new_at < NEW_CODE_BLINKS and _blink:
+		var frame := square.grow(5.0)
+		_box(frame.position.x, frame.position.y, frame.size.x, 3.0, BEZEL)
+		_box(frame.position.x, frame.end.y - 3.0, frame.size.x, 3.0, BEZEL)
+		_box(frame.position.x, frame.position.y, 3.0, frame.size.y, BEZEL)
+		_box(frame.end.x - 3.0, frame.position.y, 3.0, frame.size.y, BEZEL)
+	var words := "NEW CODE"
+	var wide := _width(_small, SMALL, words) + 14.0
+	var left := roundf(square.get_center().x - wide / 2.0)
+	_box(left, square.position.y - 11.0, wide, 18.0, BEZEL)
+	_text(_small, SMALL, words, square.get_center().x, square.position.y + 3.0, SHELL, 0)
+
+
 ## The square beside the steps: the code to scan, or a picture.
 func _draw_guide_picture(what: String) -> void:
 	var square := GUIDE_PICTURE
 	match what:
-		"code", "join", "no network", "port in use":
+		"code", "join", "soon", "no network", "port in use":
 			_draw_scan(what, square, "guide")
+		"done":  # a tick where the codes were: nothing is left to scan
+			var cell := 12.0
+			var top: String = TICK_ROWS[0]
+			var across := Vector2(top.length(), TICK_ROWS.size()) * cell
+			var corner := (square.get_center() - across / 2.0).round()
+			for row in TICK_ROWS.size():
+				for column in TICK_ROWS[row].length():
+					if TICK_ROWS[row][column] == "#":
+						_box(corner.x + column * cell, corner.y + row * cell, cell, cell, PANEL)
 		"pad":
 			if _pad_art == null:
 				_pad_art = _art(PAD_ROWS, {"B": BONE, "M": MIST.darkened(0.25), "K": SHELL, "C": BEZEL, "T": PANEL}, 6)
@@ -2889,8 +2998,9 @@ func _draw_guide_picture(what: String) -> void:
 
 ## A code for a phone to scan, in the middle of `square` and as big as fits it: the
 ## remote's address ("code") or the console's own Wi-Fi ("join"). With neither to show
-## ("no network", "port in use"), an empty frame of dashes where the code will be, with
-## why inside it. `where` names the place it is drawn, which keeps its code (_code_for).
+## ("soon", "no network", "port in use"), an empty frame of dashes where the code will
+## be, with why inside it. `where` names the place it is drawn, which keeps its code
+## (_code_for).
 func _draw_scan(what: String, square: Rect2, where: String) -> void:
 	if what == "code" or what == "join":
 		_draw_code_art(_code_for(where, _code_text(what), square.size.x), square)
@@ -2902,7 +3012,8 @@ func _draw_scan(what: String, square: Rect2, where: String) -> void:
 		_box(square.position.x + k, square.end.y - 3.0, length, 3.0, dash)
 		_box(square.position.x, square.position.y + k, 3.0, length, dash)
 		_box(square.end.x - 3.0, square.position.y + k, 3.0, length, dash)
-	var words := _wrap(what[0].to_upper() + what.substr(1), square.size.x - 16.0, 2)
+	var said: String = "Code coming" if what == "soon" else what[0].to_upper() + what.substr(1)
+	var words := _wrap(said, square.size.x - 16.0, 2)
 	var baseline := square.get_center().y + 5.0 - (words.size() - 1) * TEXT_LINE / 2.0
 	for i in words.size():
 		_text(_small, SMALL, words[i], square.get_center().x, baseline + i * TEXT_LINE, MIST, 0)
@@ -2942,7 +3053,7 @@ static func _qr_escape(text: String) -> String:
 
 # ------------------------------------------------------------------ the setup hotspot
 
-## Each frame: with no network for HOTSPOT_AFTER seconds, asks wifi.py to join a saved
+## Each frame: with no network for a few seconds, asks wifi.py to join a saved
 ## network or raise the console's own; with its own up and another network come (a
 ## cable), takes it down; and with its own up and no one on it, asks for a look for a
 ## saved network now and then.
@@ -2962,18 +3073,32 @@ func _watch_network(delta: float) -> void:
 			return
 		if job != "setup":
 			return
-		if answer is Dictionary and answer.get("ok", false) and not (answer.get("hotspot", {}) as Dictionary).is_empty():
+		var good: bool = answer is Dictionary and answer.get("ok", false) == true
+		if good and answer.get("hotspot") is Dictionary and not answer.hotspot.is_empty():
 			print("[menu] no network: the console's own Wi-Fi is up (%s)" % answer.hotspot.ssid)
+			_remote.own_wifi_coming = true
+			_hotspot_wait = _hotspot_after
 			_set_hotspot(answer.hotspot)
 			_rejoin_every = _rejoin_after
 			_rejoin_wait = _rejoin_every
-			if answer.get("why") == "raised" and _guide == null and _nothing_open():
-				if _resting:
-					_wake()
-				_open_guide(false)
-				_guide_for_hotspot = true
+			if answer.get("why") == "raised":
+				if _wifi != null:  # left open with no network, and nobody to press anything
+					_close_wifi()
+				if _guide == null and _nothing_open():
+					if _resting:
+						_wake()
+					_open_guide(not Guide.seen())
+					_guide_for_hotspot = true
 		else:
+			# Nothing raised. wifi.py says to wait (a cable or a saved network is coming
+			# up), or it cannot raise one (no radio): then a cable is the only way, and the
+			# guide says so. Either way, asked again in a while.
 			print("[menu] no network: no hotspot raised (%s)" % (answer.get("why", "no answer") if answer is Dictionary else "no answer"))
+			_hotspot_wait = maxf(_hotspot_after, HOTSPOT_AGAIN)
+			if _remote.own_wifi_coming != good:
+				_remote.own_wifi_coming = good
+				_tell_phones()
+				_canvas.queue_redraw()
 		return
 	var address: String = _remote.address()
 	if _remote.hotspot.is_empty() and address.begins_with("http://10.42.0.") and not _hotspot_asked:
@@ -2982,12 +3107,17 @@ func _watch_network(delta: float) -> void:
 		_hotspot_asked = true
 		_start_hotspot_job("setup")
 	elif _remote.hotspot.is_empty():
-		if address.is_empty() and _remote.listening() and _wifi == null and _leaving < 0.0:
+		# The Wi-Fi screen keeps the network to itself while it works, and for a while
+		# after (a press there starts the wait again).
+		var free: bool = _wifi == null or _wifi.idle()
+		if address.is_empty() and _remote.listening() and free and _leaving < 0.0:
 			_offline += delta
-			if _offline >= _hotspot_after:
+			if _offline >= (_hotspot_wait if _wifi == null else _hotspot_after_wifi):
 				_start_hotspot_job("setup")
 		else:
 			_offline = 0.0
+			if not address.is_empty():
+				_hotspot_wait = _hotspot_after
 	elif not address.is_empty() and address != "http://%s:%d" % [_remote.hotspot.address, _remote.PORT] \
 			and _wifi == null:
 		print("[menu] a network came (%s): the console's own Wi-Fi goes" % address)
@@ -3104,6 +3234,17 @@ func _code_for(where: String, text: String, room: float) -> ImageTexture:
 		kept = {"of": of, "art": _make_code(_code_grids[text], room, light, dark)}
 		_codes[where] = kept
 	return kept.art
+
+
+## Has a text's squares worked out before a place asks for its code, if the other
+## thread is free: the guide's second code, while its first still shows.
+func _warm_code(text: String) -> void:
+	if text.is_empty() or _code_grids.has(text) or _code_job >= 0:
+		return
+	_code_job_text = text
+	_code_job_made = []
+	var made := _code_job_made
+	_code_job = WorkerThreadPool.add_task(func() -> void: made.append(QrCode.modules(text)))
 
 
 ## Each frame: takes the squares the other thread has worked out, and draws again so

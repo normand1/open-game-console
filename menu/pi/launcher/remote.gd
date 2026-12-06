@@ -65,6 +65,10 @@ var console_name := ""
 var hotspot := {}
 ## Whether a phone has joined it.
 var hotspot_client := false
+## With no network: whether the console's own Wi-Fi is on its way (launcher.gd asks for
+## it a few seconds after starting). False once that has failed, as on a console with no
+## radio: a cable is then the only way to it, and the guide says so.
+var own_wifi_coming := true
 
 var _server := PadServer.new()
 var _phones := {}  # pad -> true, once its page has said hello
@@ -155,13 +159,16 @@ func pair_address(base := "") -> String:
 
 ## What the TV's code for phones is now: "code" (the page's address, to scan), "join"
 ## (the console's own Wi-Fi, which a phone must be on before the address answers), or
-## why there is none to show: "no network" or "port in use".
+## why there is none to show: "soon" (its own Wi-Fi is coming up), "no network" or
+## "port in use".
 func code_kind() -> String:
 	if not listening():
 		return "port in use"
 	if not hotspot.is_empty():
 		return "code" if hotspot_client else "join"
-	return "no network" if _address.is_empty() else "code"
+	if _address.is_empty():
+		return "soon" if own_wifi_coming else "no network"
+	return "code"
 
 
 func _new_pairing() -> void:

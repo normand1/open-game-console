@@ -13,8 +13,10 @@ here=$(dirname "$(readlink -f "$0")")
 echo "open game console $(cat "$here/VERSION" 2>/dev/null || echo "of an unknown version")" >"$here/console.log"
 failed=${XDG_RUNTIME_DIR:-/tmp}/console-failed
 rm -f "$failed"
+started=$(date +%s)
 cage -d -s -- python3 "$here/session.py" >>"$here/console.log" 2>&1
 status=$?
+lasted=$(( $(date +%s) - started ))
 # session.py leaves this when it fails on purpose (a menu that would not start), in
 # case cage does not pass its exit code on. The service then starts the console again.
 [ -f "$failed" ] && status=1
@@ -24,5 +26,17 @@ if [ -t 1 ]; then
     printf '\033[?25h\033[2J\033[H'
     echo "Game menu closed. To open it again:  ~/console/start-console.sh"
     echo "Log from the last session:           $here/console.log"
+    # A menu that fails as it starts is started again, and fails again, for as long as
+    # the console is on. The end of its log then, held on the TV long enough to read or
+    # to photograph: a console with no network and no keyboard has no other way to say
+    # why. (Its first owner's did this on 5 Dec 2026, with the two lines above for two
+    # seconds at a time.)
+    if [ "$status" != 0 ] && [ "$lasted" -lt 60 ]; then
+        echo
+        echo "It failed $lasted s after starting, and starts again in a moment. The end of its log:"
+        echo
+        tail -n 24 "$here/console.log" | cut -c 1-200
+        sleep 15
+    fi
 fi
 exit "$status"
