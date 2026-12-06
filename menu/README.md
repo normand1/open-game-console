@@ -1553,6 +1553,14 @@ in 36 s:
   it in under a minute. A copy of 0.3.4 in a scratch home on the Mac found it at the
   consoles' address, fetched it and put it in place, and what it then held was this
   repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a console.
+- 0.3.6 followed on 6 Dec 2026, with games sent from a computer
+  ([Send from a computer](#send-from-a-computer), and
+  [store/README.md](../store/README.md#from-a-computer)) and gamepads made for a family
+  of games ([Custom gamepads](#custom-gamepads)). The action published it in 39
+  seconds. A copy of 0.3.5 in a scratch home on the Mac found it at the consoles'
+  address, fetched it in 5 seconds and put it in place, and what it then held was this
+  repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a console: the Pi 5
+  those games were tried on holds the same files, copied there by hand.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
