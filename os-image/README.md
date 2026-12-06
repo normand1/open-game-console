@@ -439,8 +439,9 @@ On this Mac, that night, for the second published image (`image-0.3.5`):
   files with the same sha256 as that release's archive unpacked.
 - `xz -T0 -6` packed it to 837,574,616 bytes in under four minutes. `xz -t` passed,
   and unpacked it has the image's sha256 again.
-- The file downloaded from the release's own address has the sha256 the release
-  gives, and GitHub's latest release is still `v0.3.5`.
+- The file downloaded from the release's own address, and from
+  `https://opengameconsole.org/download` once the website offered it, has the sha256
+  the release gives. GitHub's latest release is still `v0.3.5`.
 
 Not checked:
 
