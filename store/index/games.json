@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Open Game Console: tested games",
-  "updated": "2026-11-23",
+  "updated": "2026-11-29",
   "games": [
     {
       "id": "simons-quest-revamped",
@@ -53,6 +53,35 @@
         }
       ],
       "tested": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder."
+    },
+    {
+      "id": "elbow-room",
+      "title": "Elbow Room",
+      "author": "David Norman",
+      "page": "https://github.com/normand1/elbow-room",
+      "cover": "https://raw.githubusercontent.com/normand1/elbow-room/3e4d5c7da3025b5738c6b801787916373f56162e/pi/cover.png",
+      "description": "A party game for two. Stand side by side in front of the TV, see yourselves on it, and play a run of short games against each other with your hands and arms: ten of them, Pop!, Copycat and Cannon Keep among them. Whoever wins the most rounds wins the match. Which game comes next is picked with a gamepad, or a phone as one.",
+      "controls": "Two players, hands up to join. A gamepad or phone picks the games",
+      "input": [
+        "hands"
+      ],
+      "motion": {
+        "url": "https://github.com/normand1/elbow-room/releases/download/v0.1.0/elbow-room-0.1.0.zip",
+        "sha256": "1460e9c26e62924e20bcca55a4a87ab4b59153a21f7779a7611d1f78a2336e1f",
+        "size": 1373763,
+        "tracker": "0.3.0"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-24",
+          "result": "60 frames a second in all ten games from the menu on the TV, with the tracker following a clip of two people 29 times a second. Two matches of five minutes.",
+          "note": "Played by stand-ins: no person has played it yet. Measured before players were picked by their hands held up."
+        }
+      ],
+      "tested": "60 frames a second in all ten games from the menu on the TV, with the tracker following a clip of two people 29 times a second. Two matches of five minutes."
     },
     {
       "id": "freedoom-phase-1",
@@ -189,6 +218,35 @@
       "tested": "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again."
     },
     {
+      "id": "punch-quarry",
+      "title": "Punch Quarry",
+      "author": "David Norman",
+      "page": "https://github.com/normand1/punch-quarry",
+      "cover": "https://raw.githubusercontent.com/normand1/punch-quarry/9dd94e0f6a9ff03771952dbb7c06f9cdb1460ba4/pi/cover.png",
+      "description": "You see yourself on the TV with a wall of blocks closing in from every edge, and smash them with your hands. Loot flies out into your inventory, critters pop up beside the blocks and must not be hit, and the game is lost when the wall fills the screen.",
+      "controls": "Hold both hands up for the gloves, then punch. A gamepad leaves",
+      "input": [
+        "hands"
+      ],
+      "motion": {
+        "url": "https://github.com/normand1/punch-quarry/releases/download/v0.1.0/punch-quarry-0.1.0.zip",
+        "sha256": "5f7d7cebbe2bd132878d9e5390586e50e9a04f0332daa1c2078e0e36ae3abbda",
+        "size": 1035542,
+        "tracker": "0.3.0"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 1,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-20",
+          "result": "60 frames a second from the menu on the TV, with the tracker following a clip of two hands 16 times a second. Starts in 3 seconds.",
+          "note": "An earlier build, which followed fingers. This one follows arms: 61 frames a second and 30 looks a second on a Pi 5 with no screen, 29 Nov 2026."
+        }
+      ],
+      "tested": "60 frames a second from the menu on the TV, with the tracker following a clip of two hands 16 times a second. Starts in 3 seconds."
+    },
+    {
       "id": "sonic-robo-blast-2",
       "title": "Sonic Robo Blast 2",
       "author": "Sonic Team Junior",
@@ -301,6 +359,35 @@
       "tested": "59 frames a second of 60, in real time. Starts in 6 seconds. A 32-bit x86 build, through Box64 0.4.4."
     },
     {
+      "id": "spark-parade",
+      "title": "Spark Parade",
+      "author": "David Norman",
+      "page": "https://github.com/normand1/spark-parade",
+      "cover": "https://raw.githubusercontent.com/normand1/spark-parade/002bcb83edd2b6cb1fc9b90053474a5394e347e0/pi/cover.png",
+      "description": "Played to music. You see yourself on the TV with a sparkler in each hand. Notes fly out to your reach in time with a song, and you swipe each one with the hand of its colour, the way it points, on the beat. Three songs, each at three levels.",
+      "controls": "Swipe each note with the hand of its colour. A gamepad leaves",
+      "input": [
+        "hands"
+      ],
+      "motion": {
+        "url": "https://github.com/normand1/spark-parade/releases/download/v0.1.0/spark-parade-0.1.0.zip",
+        "sha256": "74d233415fe5fa8b9998d90af70c7c4b93eb3739aabc9425b6ba3b2b2978d71c",
+        "size": 15148872,
+        "tracker": "0.3.0"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-25",
+          "result": "60 frames a second through three songs from the menu on the TV at 1080p, beside the tracker's 28 looks a second. The song's clock stayed 2 ms from the game's.",
+          "note": "Played by a stand-in while the tracker followed a clip of a person: no person has played it yet."
+        }
+      ],
+      "tested": "60 frames a second through three songs from the menu on the TV at 1080p, beside the tracker's 28 looks a second. The song's clock stayed 2 ms from the game's."
+    },
+    {
       "id": "spelunky-classic-hd",
       "title": "Spelunky Classic HD",
       "author": "yancharkin",
@@ -345,6 +432,37 @@
         }
       ],
       "tested": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator."
+    },
+    {
+      "id": "the-hollow-bell",
+      "title": "Wizard Siege: The Hollow Bell",
+      "author": "David Norman",
+      "page": "https://github.com/normand1/the-hollow-bell",
+      "cover": "https://raw.githubusercontent.com/normand1/the-hollow-bell/3c99a76a98b68a9c6797302a216bc8051d61dbec/cover.png",
+      "description": "A first-person chapter of Wizard Siege that walks itself, cast with your arms. Hold an arm out or up to choose a rune, then touch the points of its sign to cast it; raise both hands to charge a stronger spell. Two chapters: the keep of Skarnhold, and the Greywood, to the pool under its falls.",
+      "controls": "Arm poses choose runes, their signs cast. Or a gamepad or keyboard",
+      "input": [
+        "hands",
+        "pad",
+        "keyboard"
+      ],
+      "motion": {
+        "url": "https://github.com/normand1/the-hollow-bell/releases/download/v0.1.0/the-hollow-bell-0.1.0.zip",
+        "sha256": "ca56b6dd24561a512c1cec650cb32c16f2187c19688507809ea23ef9c99d692a",
+        "size": 15915554,
+        "tracker": "0.3.0"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-29",
+          "result": "The first chapter drew 58 to 60 frames a second on the TV with a person casting, beside the tracker's 30 looks a second. All four runes cast by their signs.",
+          "note": "49 seconds of play, before an arm had to come away after a cast. The second chapter, the Greywood, has not been measured on a TV."
+        }
+      ],
+      "tested": "The first chapter drew 58 to 60 frames a second on the TV with a person casting, beside the tracker's 30 looks a second. All four runes cast by their signs."
     }
   ]
 }

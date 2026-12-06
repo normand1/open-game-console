@@ -3,7 +3,8 @@ extends Control
 const QrCode := preload("res://qr_code.gd")
 ## The TV screen of Get Games, the console's store.
 ##
-## It opens on the places games come from (itch.io, PortMaster: ../backend/hub.py).
+## It opens on the places games come from (itch.io, PortMaster, Motion Tracking:
+## ../backend/hub.py).
 ## Inside one: a sidebar of its sections, the chosen section's games, and the chosen
 ## game. The source and the section are the ones last chosen on a phone or with the
 ## keys here: the store keeps them (POST /api/source and /api/section), so a phone
@@ -550,6 +551,12 @@ func _status(row: Dictionary) -> String:
 		"working":
 			var step := str(row.get("step", "Working"))
 			var progress: Variant = row.get("progress")
+			# An install with steps of its own says which it is on, and how far the whole is:
+			# the row's bar is the whole too, and the game's details have the step's words.
+			var stages: Variant = row.get("stages")
+			if stages is Dictionary:
+				return "Step %d of %d, %d%%" % [int(stages.get("stage", 0)), int(stages.get("stages", 0)),
+					roundi(float(stages.get("overall", 0.0)) * 100.0)]
 			if progress is float or progress is int:
 				return "%s %d%%" % [step, roundi(float(progress) * 100.0)]
 			return step
@@ -566,7 +573,8 @@ func _status(row: Dictionary) -> String:
 
 func _draw() -> void:
 	_box(0, 0, 640, 360, FIELD)
-	_text(_big, BIG, _source_title() if not _source.is_empty() else "Get Games", 24, TITLE_BASELINE, BONE)
+	var title_end := 24.0 + _text(_big, BIG, _source_title() if not _source.is_empty() else "Get Games", 24,
+		TITLE_BASELINE, BONE)
 	if _state.is_empty():
 		_text(_small, SMALL, "Opening the store", 320, 190, MIST, 0)
 		return
@@ -602,7 +610,8 @@ func _draw() -> void:
 	# The room left on the card.
 	var free: Variant = _state.get("free")
 	if free is float or free is int:
-		_text(_small, SMALL, _amount(float(free)) + " free", FOOT_LEFT, 46, MIST)
+		# Clear of a long title (Motion Tracking's runs past where this begins).
+		_text(_small, SMALL, _amount(float(free)) + " free", maxf(FOOT_LEFT, title_end + 10.0), 46, MIST)
 
 	# The band, as in the menu: the shell's charcoal between two coral lines.
 	_box(0, BAND_TOP, 640, BAND_HEIGHT, SHELL)
@@ -766,6 +775,10 @@ func _draw_detail(game: Dictionary) -> void:
 		_text(_small, SMALL, str(badge.get("label", "")), DETAIL_LEFT + MARK + 5.0, y, _mark_colour(level))
 		y += LINE
 	y += 4.0
+	var stages: Variant = game.get("stages")
+	if stages is Dictionary and str(game.get("state", "")) == "working":
+		_draw_stages(stages, y)
+		return
 	var bottom := BAND_TOP + BAND_HEIGHT - 8.0
 	# What went wrong, or why it cannot be installed, in the bezel's coral.
 	var wrong := str(game.get("error", ""))
@@ -784,6 +797,38 @@ func _draw_detail(game: Dictionary) -> void:
 			return
 		_text(_small, SMALL, line, DETAIL_LEFT, y, BEZEL if not wrong.is_empty() else MIST)
 		y += LINE
+
+
+## An install with steps of its own, in place of what the game is (a row's "stages": a
+## Motion Tracking game that fetches the hand tracker first, as a source being turned on
+## says how far it is): the step, the thing in hand, and a bar for each of the step and
+## the whole.
+func _draw_stages(stages: Dictionary, y: float) -> void:
+	_text(_small, SMALL, "Step %d of %d" % [int(stages.get("stage", 0)), int(stages.get("stages", 0))],
+		DETAIL_LEFT, y, MIST)
+	y += LINE
+	for line in _wrap(str(stages.get("words", "")), DETAIL_WIDTH, 2):
+		_text(_small, SMALL, line, DETAIL_LEFT, y, BONE)
+		y += LINE
+	for line in _wrap(str(stages.get("detail", "")), DETAIL_WIDTH, 2):
+		_text(_small, SMALL, line, DETAIL_LEFT, y, MIST)
+		y += LINE
+	y += 6.0
+	const NAMED := 62.0  # room for a bar's name, and for its percentage at the other end
+	const COUNT := 30.0
+	for bar in [["This step", stages.get("part")], ["Overall", stages.get("overall")]]:
+		var left := DETAIL_LEFT + NAMED
+		var room := DETAIL_WIDTH - NAMED - COUNT
+		_text(_small, SMALL, str(bar[0]), DETAIL_LEFT, y + 5.0, MIST)
+		_box(left, y - 2.0, room, 4, FIELD)
+		var part: Variant = bar[1]
+		if part is float or part is int:
+			_box(left, y - 2.0, room * clampf(float(part), 0.0, 1.0), 4, BONE)
+			_text(_small, SMALL, "%d%%" % roundi(float(part) * 100.0), DETAIL_LEFT + DETAIL_WIDTH, y + 5.0, MIST, 1)
+		else:  # a step that does not say how far it is: a block going to and fro
+			var swing := absf(fmod(_now() * 0.6, 2.0) - 1.0)
+			_box(left + (room - 40.0) * swing, y - 2.0, 40, 4, BONE)
+		y += LINE + 4.0
 
 
 func _mark_colour(level: String) -> Color:

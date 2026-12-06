@@ -1476,6 +1476,8 @@ class CatalogueTest(unittest.TestCase):
 
     def test_the_index_that_ships_says_where_a_phone_plays_a_game(self) -> None:
         games = catalogue.parse((HERE.parent / "index" / "games.json").read_text(), print)
+        # A game for the camera has no "run": it starts as its own game.json says.
+        games = [game for game in games if "motion" not in game]
         self.assertEqual({g["id"] for g in games if g["run"]["keys"]},
                          {"spelunky-classic-hd", "sonic-time-twisted", "freedoom-phase-1", "freedoom-phase-2",
                           "simons-quest-revamped"})

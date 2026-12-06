@@ -7,6 +7,9 @@ It opens on a choice of where to get games from:
   their own account. Most of this README is about it.
 - **PortMaster**: the games PortMaster has ported to small ARM Linux computers, ready
   to run, downloaded from PortMaster's releases ("PortMaster", below).
+- **Motion Tracking**: the games played with the hands and arms, in front of a camera,
+  downloaded from their makers' releases on GitHub. The first one installed fetches
+  the hand tracker they all use ("Motion Tracking", below).
 - **GOG**: the player's own games from GOG.com that run here, downloaded under their
   account. Off until a console's owner turns it on, from a phone ("GOG", below).
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
@@ -157,6 +160,12 @@ source that searches says so (`searches`, and the words searched last in `query`
 has `search(words)`: the phone's page shows a search box, and the results become the
 source's `search` section, which the TV follows as it follows any section.
 
+An install that is more than one download says so in its row: `stages`, in the shape a
+source being turned on has (`hub.py`'s `Stages.shown()`): which step of how many, its
+words, the thing in hand, how far the step is and how far the whole. Both screens then
+show the step and two bars in the game's details, and "Step 3 of 7" in its row. Motion
+Tracking's first install is the one that does, while it fetches the hand tracker.
+
 Every call to the web server names its source (`source` in its address or body); one
 that names none is itch.io's, as before there were others. One job writes to the card
 at a time, whichever source it is for: the sources share one lock.
@@ -289,6 +298,103 @@ survey of the 490 launch scripts, 69 need something the stand-in lacks.
 **Nothing of PortMaster is on the image**, its list included: `os-image/check.sh`
 fails an image with `~/store/portmaster`, a `portmaster-` menu entry, or
 `~/.local/share/PortMaster`. The stand-in ships in Get Games' code, and holds no game.
+
+## Motion Tracking
+
+The games played with the hands and arms, in front of a camera: those made for the
+console with [Open Game Console Motion](https://github.com/normand1/open-game-console-motion),
+whose tracker finds the player. `backend/motion.py` is the source. It is on from the
+start and signs nobody in.
+
+- **What it lists.** The index's entries with a `[motion]` table
+  ("The index of tested games", below). Four so far, all by David Norman: Punch Quarry,
+  Elbow Room, Spark Parade, and Wizard Siege: The Hollow Bell. Each names one zip in a
+  release of the game's own repo on GitHub, with its size and SHA-256, and the oldest
+  tracker it runs with. Sections: All games, and Installed once one is. A game carries
+  the badge its tests give it, as any tested game does. Covers are fetched from the
+  game's repo the first time a screen shows them. With no camera plugged in, the
+  source says so above its games, and still installs them.
+- **The hand tracker.** Every one of these games starts the library's tracker,
+  `console-motion`, which a console keeps one copy of in `~/console-motion/venv`. It
+  is not on the image. The first game installed fetches it (`backend/tracker.py`), and
+  the source says so above its games until then. The tracker's own file comes from its
+  release on GitHub and is checked against the size and SHA-256 written in the code
+  (`WHEEL`); what it runs on (Google's LiteRT, NumPy, Pillow and what those need) comes
+  with pip from PyPI and piwheels, at exactly the versions in `NEEDS`. About 43 MB
+  comes down, and it takes 155 MB of the card. Nothing is installed with apt and
+  nothing runs as root: the image already has `python3-venv`, and `rpicam-apps-lite`
+  and `v4l-utils` for the cameras. `python3 backend/tracker.py` fetches it by hand,
+  `--version` says which is there, and `--remove` takes it away.
+- **The wait is told in steps.** Seven on a first install, five of them the tracker's:
+  downloading it, making its place, downloading what it runs on (each file named,
+  with its size, as pip names it), installing, and checking that it runs; then the
+  game's download and its place in the menu. The phone and the TV show the step, the
+  thing in hand, a bar for the step and a bar for the whole. An install with the
+  tracker already there is one download, with one bar.
+- **A game's zip** holds the game's folder as the menu takes one
+  ([Add a game](../menu/README.md#add-a-game)): a `game.json` with its `command`, at
+  the top or in the one folder the zip holds. It is downloaded (three tries, and none
+  after an answer that the file is not there), checked against the index's size and
+  SHA-256, and unpacked beside `~/games`: a zip with a link in it, a path out of its
+  folder, more than 20,000 files or more than 2 GB is refused. It becomes the menu
+  entry `~/games/motion-<id>` as it is, with a `"store"` note added to its `game.json`:
+  the source, the file's SHA-256 and address, and the tracker it asked for.
+- **Updates.** When the index names another file for a game that is installed, the
+  game offers an update, and the new folder takes the old one's place.
+- **A newer tracker.** A game that asks for a newer tracker than this store fetches is
+  listed as not for this console, with the reason, until the console is updated. One
+  that asks for a newer tracker than is on the card fetches it first, as a first
+  install does.
+- **Remove** takes the game's folder away. The tracker stays, as the programs other
+  sources fetch do. A factory reset erases these games and `~/store/motion`, and
+  leaves the tracker.
+- **An older console.** A store from before this source finds no `itch` or
+  `portmaster` table in these entries, leaves each out with a line in its log, and
+  lists the rest of the index as before.
+
+**Nothing of it is on the image**: `os-image/check.sh` fails an image with
+`~/store/motion`, a `motion-` menu entry, or `~/console-motion`.
+
+**A newer tracker, or a newer build of a game.** A game's new build is a new zip in a
+new release of its repo, and three fields in its file in `tested-games/`
+([its README](../tested-games/README.md) has how the zip is made). A newer tracker is
+a release of the library with its wheel attached (the library's `deploy.sh` builds it
+into `dist/`), then `WHEEL` in `backend/tracker.py` (version, address, SHA-256, size)
+and `NEEDS` (`pip freeze` in an environment the library's own `setup.sh` made on a
+Pi), and a release of the console. Consoles fetch it when a game that asks for it is
+installed. Leave the old release where it is: consoles that have not been updated
+still fetch from it.
+
+**Trying it with no GitHub.** `STORE_MOTION_MIRROR` names an address to fetch every
+pinned file and cover from, by file name (`<id>-cover.png` for a cover): each is still
+checked against its size and SHA-256. `STORE_TRACKER` is a JSON object that stands in
+for the tracker's pins (`wheel`, `needs`) and for `python3` (`python`). `dev/demo.py`
+sets both: its Motion Tracking source lists the real four games, with stand-in zips
+and a stand-in for pip that names its files and counts through them
+(`dev/fake_tracker.py`, slowed by `--tracker-pace`).
+
+**What was checked, and where** (2026-12-06):
+
+- On the Mac: `dev/test_motion.py`, 31 tests against a stand-in for GitHub's releases
+  and for pip. The demo's phone page walked in WebKit and in Chrome at a phone's
+  size: the source chosen, a game's details through a first install with its steps
+  and two bars, a second game, both removed. The TV's screen recorded through the
+  same install, 960 by 540.
+- On a Pi 5 with 4 GB, on Wi-Fi, with no screen: this store on folders of its own
+  beside the console's, with a home folder of its own, asked through its web server
+  as a phone asks. All four games were installed from their releases on GitHub. The
+  first also fetched the tracker from its release and made its environment with the
+  Pi's own Python and pip (25.1.1) from PyPI and piwheels, in 26 seconds from Install
+  to installed: nine files, the three largest 14.4, 15.3 and 6.5 MB. pip said how far
+  each download was, and both bars moved. The other three took 1 to 5 seconds each,
+  and each cover came from its repo. The tracker it made followed arms on the Pi's
+  ribbon camera, 30 looks a second, and held the same versions as one made by the
+  library's own `setup.sh` (that run was of an install with the files served from
+  the Pi itself, 24 seconds). Punch Quarry, Elbow Room and Spark Parade played their
+  rules with no screen (`--sim`) from the folders the store made.
+- **Not checked:** an install started from Get Games on a TV, or from a real phone. A
+  game started from the menu entry the store made. An update of an installed game on
+  a console. Any of it on a Pi 4, where pip's part will take longer.
 
 ## GOG
 
@@ -968,6 +1074,7 @@ tried on. As `build.py` writes it:
 | `itch.game` | The game's number: `"id"` in `<the game's page>/data.json`. |
 | `itch.file` | The name of the file that was tested. A game whose file is no longer on itch.io under that name is refused, with "changed since it was tested". Change it to a newer file's name, and consoles that have the game offer the update. |
 | `itch.size`, `itch.upload` | Optional. The file's size in bytes and itch.io's number for it. Give them once known: they pin the entry to that exact file, and the size lets a full card refuse before itch.io is asked. The store's log prints both at each install, with the size unpacked. |
+| `motion.url`, `.sha256`, `.size`, `.tracker` | In place of `itch`, for a game played with the camera: its zip in a release on GitHub (`https://github.com/OWNER/REPO/releases/download/TAG/FILE.zip`), that file's SHA-256 and size in bytes, and the oldest hand tracker it runs with (`"0.3.0"`). Such an entry has `hands` in its `input` and no `run`, `free` or `saves`: the zip carries the game's own `game.json`, and the menu entry is `~/games/motion-<id>` ("Motion Tracking", above). |
 | `portmaster.port`, `.url`, `.md5`, `.size` | In place of `itch`, for a port from PortMaster: its name in PortMaster's list (its zip's, without `.zip`), and the download that was tested, from PortMaster's releases on GitHub, with its MD5 and size as the list gave them. The store installs that download, from the list's current address while PortMaster still has it, else from the release it came in. |
 | `run.program` | The program to start, inside the installed folder (for a port, inside the ports folder: `SRB2/lsdlsrb2`). |
 | `run.dir`, `run.args` | A port's only: the folder to start in (default: the program's), and the words it is started with. In them and in `run.env`, `{dir}` is that folder and `{home}` the home folder. |
@@ -1076,9 +1183,11 @@ about 59 frames a second.
 ```
 the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: sign in, download, unpack)
                             |           --starts-->  screen/         (Godot: the TV)
-                            +-- hub.py: the sources, itch.io (store.py), PortMaster (portmaster.py)
-                            |           GOG (gog.py) and the Internet Archive (archive.py),
-                            |           where config.json turns them on, or a phone has
+                            +-- hub.py: the sources, itch.io (store.py), PortMaster (portmaster.py),
+                            |           Motion Tracking (motion.py, and tracker.py for the
+                            |           hand tracker), and GOG (gog.py) and the Internet
+                            |           Archive (archive.py), where config.json turns them
+                            |           on, or a phone has
                             +-- web server on port 8080
                                   /            the phones' page
                                   /api/state   a source's state: who is signed in, the sections,

@@ -54,6 +54,7 @@ class ResetTest(unittest.TestCase):
             "games/usb-tetro/game.json": "{}",
             "games/gog-1207658753/game.json": "{}", "games/archive-msdos_Keen_1990/game.json": "{}",
             "games/portmaster-cavestory/game.json": "{}",
+            "games/motion-punch-quarry/game.json": "{}",
             "games/.gog-1207658999.part/game.json": "{}",  # an install the power stopped
             # Sent from a computer: a ROM, a game made for the console, and one arriving.
             "games/rom-snes-racer/Racer.sfc": "x", "games/sent-cave-hop/game.json": "{}",
@@ -69,6 +70,9 @@ class ResetTest(unittest.TestCase):
             "store/gog/games/1207658753/SAVE.DAT": "x",
             "store/archive/games/msdos_Keen_1990/KEEN1.EXE": "x", "store/archive/popular.json": "{}",
             "store/portmaster/ports/cavestory/Profile.dat": "x", "store/portmaster/ports.json": "{}",
+            "store/motion/downloads/punch-quarry.zip.part": "x",
+            # The hand tracker Motion Tracking's first game fetched: a program, which stays.
+            "console-motion/venv/bin/console-motion": "x",
             "store/config.json": '{"gog": true, "archive": true}',
             "store/butler/15.32.0/butler": "x", "store/runtimes/box64-0.4.4/box64": "x",
             "store/runtimes/innoextract-1.13.0/innoextract": "x",
@@ -102,17 +106,18 @@ class ResetTest(unittest.TestCase):
         return [line for line in lines if " delete " in f" {line} "]
 
     GONE = ["store/butler.db", "store/butler.db-wal", "store/installs", "store/shipped", "store/covers",
-            "store/logs", "store/gog", "store/archive", "store/portmaster", "store/config.json",
+            "store/logs", "store/gog", "store/archive", "store/portmaster", "store/motion", "store/config.json",
             "store/sent", "store/roms", "games/rom-snes-racer", "games/sent-cave-hop", ".config/retroarch",
             "games/itch-spelunky", "games/itch-sonic", "games/usb-tetro",
             "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
-            "games/.gog-1207658999.part",
+            "games/motion-punch-quarry", "games/.gog-1207658999.part",
             ".local/share/godot/app_userdata", ".local/share/scummvm", ".config/scummvm",
             ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",
             "store/runtimes/innoextract-1.13.0/innoextract", "store/runtimes/retroarch-profiles/udev/a-pad.cfg",
             ".local/share/godot/export_templates/x", ".config/other-program/keep",
+            "console-motion/venv/bin/console-motion",
             "console/session.py", "godot/godot", "elsewhere/keep"]
 
     def test_the_dry_run_lists_everything_and_deletes_nothing(self) -> None:

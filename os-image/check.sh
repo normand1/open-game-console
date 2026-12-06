@@ -189,6 +189,18 @@ fi
 absent "$H/.local/share/PortMaster" || fail "no ~/.local/share/PortMaster (Get Games puts it there when it opens)"
 ok "no game from PortMaster, nor its list"
 
+# Motion Tracking's games are downloaded when a player asks, and the first of them
+# fetches the hand tracker they need (store/pi/backend/tracker.py).
+if listed "$H/store"; then
+	! has_entry motion || fail "no ~/store/motion (what Motion Tracking was fetching)"
+fi
+if listed "$H/games"; then
+	games="$(names | tr ' ' '\n' | grep '^motion-' | tr '\n' ' ' || true)"
+	[ -z "$games" ] || fail "no game installed from Motion Tracking" "found: $games"
+fi
+absent "$H/console-motion" || fail "no ~/console-motion (the hand tracker, fetched with the first game that needs it)"
+ok "no game from Motion Tracking, nor the hand tracker"
+
 # GOG: a player's sign-in (its tokens are in ~/store/gog/auth.json) and their games.
 # The source is off on the image: a console's owner turns it on, from a phone in Get
 # Games, which runs store/pi/setup-gog.sh (the scripts are looked for below).

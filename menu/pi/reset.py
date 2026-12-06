@@ -10,12 +10,14 @@ What goes:
     the itch.io sign-in and what the store keeps of it: ~/store/butler.db*, installs,
     shipped, covers, logs
     the GOG sign-in, with the list of that account's games and the games themselves
-    (~/store/gog), the games from the Internet Archive (~/store/archive) and
-    PortMaster's ports (~/store/portmaster)
+    (~/store/gog), the games from the Internet Archive (~/store/archive),
+    PortMaster's ports (~/store/portmaster) and what Motion Tracking was fetching
+    (~/store/motion)
     ~/store/config.json, which is where a console's owner turned the GOG and Internet
     Archive sources on (setup-gog.sh, setup-archive.sh): a new card has them off
     the games installed from any of those or from a USB stick: ~/games/itch-*, gog-*,
-    archive-*, portmaster-* and usb-*, and what a stopped install left (.*.part)
+    archive-*, portmaster-*, motion-* and usb-*, and what a stopped install left
+    (.*.part)
     the games sent from a computer (~/games/rom-* and sent-*; a GOG installer sent
     from one is a gog-*), what was still arriving (~/store/sent), and what RetroArch
     keeps for the ROMs: their saves and its settings (~/store/roms, ~/.config/retroarch)
@@ -27,8 +29,9 @@ What goes:
     size, the theme, the games played, the phones and the computers trusted
 
 What stays: the games that came with the console, the console itself, Godot, butler
-and its runtimes, and the programs setup-gog.sh, setup-archive.sh and setup-portal.sh
-installed (ScummVM, DOSBox, innoextract, RetroArch).
+and its runtimes, the programs setup-gog.sh, setup-archive.sh and setup-portal.sh
+installed (ScummVM, DOSBox, innoextract, RetroArch), and the hand tracker Motion
+Tracking's first game fetched (~/console-motion).
 
 CONSOLE_HOME stands in for the home folder and NMCLI for nmcli, for tests
 (dev/test_reset.py). Each line of output is one thing, "wifi NAME" or "path PATH".
@@ -84,15 +87,17 @@ def save_folders() -> list[Path]:
 
 
 # What each of Get Games' sources puts in ~/games, by how its folders begin (PREFIX in
-# store/pi/backend/entries.py, gog.py, archive.py and portmaster.py), a USB stick's, and
-# what a computer sent (store/pi/portal: roms.py's PREFIX, portal.py's GAME_PREFIX).
-INSTALLED = ("itch-", "gog-", "archive-", "portmaster-", "usb-", "rom-", "sent-")
+# store/pi/backend/entries.py, gog.py, archive.py, portmaster.py and motion.py), a USB
+# stick's, and what a computer sent (store/pi/portal: roms.py's PREFIX, portal.py's
+# GAME_PREFIX).
+INSTALLED = ("itch-", "gog-", "archive-", "portmaster-", "motion-", "usb-", "rom-", "sent-")
 
 
 def paths() -> list[Path]:
     found = sorted(STORE.glob("butler.db*"))
     found += [STORE / name for name in ("installs", "shipped", "covers", "logs",
-                                        "gog", "archive", "portmaster", "sent", "roms", "config.json")]
+                                        "gog", "archive", "portmaster", "motion", "sent", "roms",
+                                        "config.json")]
     for prefix in INSTALLED:
         found += sorted(GAMES.glob(prefix + "*"))
         found += sorted(GAMES.glob("." + prefix + "*.part"))  # an install that was stopped
