@@ -19,9 +19,9 @@ os-image/build.sh --dev    # deploy/<date>-open-game-console-dev.img
 - It needs Docker Desktop running on an Apple Silicon Mac. pi-gen's container is then
   arm64 like the Pi, so nothing is emulated. The script stops on any other machine.
 - It needs the internet: pi-gen fetches every package, `get-butler.sh` fetches butler
-  from itch.io, and the first build fetches the two parts below.
-- It puts two parts on the image from `os-image/parts/`, which git ignores. A part
-  that is not there is fetched, and both are checked before the build starts: one
+  from itch.io, and the first build fetches the parts below.
+- It puts three parts on the image from `os-image/parts/`, which git ignores. A part
+  that is not there is fetched, and all are checked before the build starts: one
   whose sha256 is not the one the repo holds is refused. `os-image/build.sh --parts`
   does that alone, with no Docker.
   - `Godot_v4.7.2-stable_linux.arm64`, Godot's official Linux arm64 build, from
@@ -36,6 +36,10 @@ os-image/build.sh --dev    # deploy/<date>-open-game-console-dev.img
     `store/pi/setup-runtimes.sh`, which checks it again as it unpacks it. That release
     is a part, not a version of the console: it is not marked the latest, so the
     address consoles look for updates at does not lead to it.
+  - `mesa-held/`, six packages of Mesa 26.2.7 from the pool of
+    [Raspberry Pi's archive](https://archive.raspberrypi.com/debian/pool/main/m/mesa/),
+    each with its sha256 in `build.sh`
+    ([Mesa is held at 26.2.7](#mesa-is-held-at-2627) has why).
 - It fetches pi-gen at a pinned commit into `os-image/pi-gen/`, which git ignores,
   builds pi-gen's container, and runs pi-gen's Lite stages, stage0 to stage2, then
   `stage-console`.
@@ -127,6 +131,34 @@ package recommends:
 | `xwayland`, `libglu1-mesa`, `libopenal1` | Get Games' runtimes: `x11`, and the two libraries Box64 hands to the Pi's own |
 | `libxfixes3`, `libxcursor1`, `libxi6`, `libxinerama1`, `libxcomposite1`, `libxdamage1`, `libxtst6`, `libxkbcommon-x11-0` | X11 libraries a game may open through Xwayland. wizardbox, where games are tested, has them because GTK 3 came with its graphics tools. Spelunky's ARM64 build will not start without `libXfixes` |
 | `libsdl2-2.0-0`, `libsdl2-mixer-2.0-0`, `libsdl2-net-2.0-0`, `libfluidsynth3` | SDL2, which many native Linux games link, PortMaster's ARM64 ports among them: Sonic Robo Blast 2, Crispy Doom, GZDoom, and GameMaker games through its `gmloader` ([third-party-games](../third-party-games/README.md#three-ready-to-run-ports-tried-2026-11-23)). Its mixer and net libraries came with them, and FluidSynth, which Crispy Doom links for its music. With what they depend on, that is 28 packages and 28.5 MB, added 2026-11-23, among them `libpulse0`, `libpipewire-0.3-0t64` (client libraries only, no sound server) and a 6 MB General MIDI soundfont |
+
+#### Mesa is held at 26.2.7
+
+pi-gen takes each package as Raspberry Pi's archive has it on the day, so two builds
+of the same commit can differ. The image published on 3 Dec 2026 has Mesa (the
+graphics drivers: `libgl1-mesa-dri`, `mesa-vulkan-drivers` and four more)
+at `26.2.7-1~bpo13+0~rpt1`. One built two days later took `26.2.8`, and on a Pi 5 its
+menu closed as soon as it started, over and over: the boot logo, two lines of text
+for two seconds, and round again. The same build with 26.2.7 put back started, on
+the same Pi and card. Nothing else differed between the two.
+
+So `stage-console/02-mesa-held` installs 26.2.7's six packages over the archive's and
+holds them (`apt-mark hold`), so that a later `apt upgrade` on a console leaves them.
+`build.sh` fetches them from the archive's pool, which keeps the older files though
+its index lists only the newest, and checks each against the sha256 it holds;
+`check.sh` fails an image whose Mesa is another version, or not held.
+
+Not known: what the menu said as it closed (that card had no network to ask it
+over, and `start-console.sh` did not yet hold the log's end on the TV, as it does
+now), which part of Mesa is at fault (26.2.8's notes list changes to the Pi's shader
+compiler and to V3D's samplers), and whether a Pi 4 is caught too.
+
+To let go of the hold: build with a newer Mesa (take `02-mesa-held` out for the
+try), start a Pi 4 and a Pi 5 from it, and see the menu draw. If it does, take out
+the stage, `MESA_*` in `build.sh` and the check in `check.sh`. A console already
+made keeps its hold until `sudo apt-mark unhold` names the six packages. If the
+archive ever drops 26.2.7's files, `build.sh --parts` stops and says which it could
+not fetch.
 
 Everything else the console uses is in Raspberry Pi OS Lite already: `python3` (the
 menu, Wi-Fi screen, gamepad and store use only its standard library), NetworkManager,
@@ -262,6 +294,51 @@ The root partition is `/` and the boot partition `/boot/firmware`. It ends non-z
 when a path is not there, so a check can be built on it. It lists from inside the
 image (`chroot`), so files show the image's own owners, such as `pi`.
 
+## The published image
+
+A built image is published, so that a card can be made without building one:
+`open-game-console-0.3.4.img.xz`, in the release
+[`image-0.3.4`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.4)
+of this repo. [opengameconsole.org/install](https://opengameconsole.org/install) is the
+page that offers it, and `https://opengameconsole.org/download` sends a browser to the
+file.
+
+- It is the console's image, not the dev one, built by `build.sh` in a fresh clone of
+  this repo. A working copy can hold what git ignores and the build would still copy;
+  a fresh clone holds only what is public.
+- Packed with `xz` it is 0.84 GB (840,676,840 bytes), from 3.93 GB. GitHub takes
+  a file of up to 2 GiB in a release, and Raspberry Pi Imager writes the packed file
+  as it is.
+- The release also has the file's `.sha256`, and `open-game-console-0.3.4.packages.txt`:
+  the list pi-gen writes of every package on the image, with its version.
+- An image's release is never the repo's latest release (`--latest=false`). A console
+  looks for an update at the latest release, which has to be a version's (`v0.3.4`),
+  with its manifest ([Updates](../menu/README.md#updates)).
+- The website cannot hold the file: its host caps a file at 25 MiB.
+
+To publish another, when a version is worth a new card:
+
+```sh
+git clone --depth 1 https://github.com/normand1/open-game-console.git fresh
+fresh/os-image/build.sh                  # ends with check.sh: go on only if it passes
+cd fresh/os-image/deploy
+V=$(cat ../../menu/pi/VERSION)
+xz -T0 -6 -k -c *-open-game-console.img > open-game-console-$V.img.xz    # 5 minutes
+shasum -a 256 open-game-console-$V.img.xz > open-game-console-$V.img.xz.sha256
+cp *-open-game-console.info open-game-console-$V.packages.txt
+gh release create image-$V --repo normand1/open-game-console --latest=false \
+    --title "SD card image, $V" --notes-file NOTES.md \
+    open-game-console-$V.img.xz open-game-console-$V.img.xz.sha256 \
+    open-game-console-$V.packages.txt
+gh release view --repo normand1/open-game-console    # still the newest version
+```
+
+The notes say what the image is, how to write it, what is on it, its sha256, and
+where to report a problem: `image-0.3.4`'s are the pattern. Then three places name
+the image: the root [README](../README.md#install-it-on-an-sd-card), this section, and
+the website's repo (`public/install/image.js` and the page beside it), which is
+deployed after.
+
 ## What has and has not been checked
 
 On this Mac, on 2026-11-21:
@@ -299,13 +376,60 @@ the Box64 archive was on this Mac alone, and no one else could build the image):
   one byte added to the Box64 archive it stopped, naming both sums.
 - With stand-ins for `docker` and `df`, a whole build went through the parts and on to
   building pi-gen's container, where the stand-in stopped it.
-- Not run: a whole build since the change. This Mac had 16 GB free, and a build asks
-  for 20.
+
+On this Mac, later on 2026-12-03, for [the published image](#the-published-image):
+
+- `build.sh` ran to the end in a fresh clone of the public repo, at `0c6624b` with the
+  menu's 0.3.4: the first whole build since it fetches its parts, and the first made
+  outside this project's working copy. It fetched Godot, the Box64 archive and pi-gen,
+  pi-gen ran 12 min 49 s, and `check.sh` passed.
+- On the image, beyond `check.sh`: `~/console/update-url` holds the latest release's
+  address, `release-signers` is in `~/console` and in `/etc/console`, and `LICENCES.md`
+  and its thirteen licence texts are in `~/console/launcher/licences`.
+- `xz -T0 -6` packed it to 840,676,840 bytes. `xz -t` passed, and unpacked it has the
+  image's sha256 again.
+- The file downloaded from `https://opengameconsole.org/download` has the sha256 the
+  release gives, and GitHub's latest release is still `v0.3.4`.
+
+On a Pi, reported 2026-12-05:
+
+- A Pi has been started from the published image (`image-0.3.4`), by the console's
+  owner, with no cable and no keyboard to begin with. The card
+  was written from the published file with Raspberry Pi Imager 2.0.12's command line,
+  which checked it after writing. The Pi reached the menu and its guide, raised its
+  own Wi-Fi, took a phone on it as the remote, and opened Get Games. Four things were
+  wrong, all changed since (the next list has how each went on a Pi):
+  - the guide asked for a network cable for its first 20 seconds, before the
+    console's own Wi-Fi was up;
+  - nothing said that the second code was a new one to scan;
+  - the home network's password was typed on the phone, the join failed, and the
+    console's own Wi-Fi did not come back: nothing but a keyboard could reach it
+    (why the join failed is not known);
+  - Get Games listed itch.io and PortMaster only, since the other two sources were
+    turned on by scripts run over SSH, which this image has not got.
+
+  [Wi-Fi](../menu/README.md#wi-fi) has the first three, and
+  [A source that is off](../store/README.md#a-source-that-is-off) the last.
+
+On the same Pi, a Pi 5 with 4 GB, later on 2026-12-05, from dev images built from
+the working copy with those four changes (SSH on, so its logs could be read):
+
+- The first, built that day, never showed its menu: Mesa 26.2.8
+  ([Mesa is held at 26.2.7](#mesa-is-held-at-2627)). `check.sh` had passed it, and
+  now fails it, at "Mesa held at".
+- The second, the same with Mesa held, started. Its owner walked the guide's four
+  steps with an iPhone: the console's own Wi-Fi was up before anything asked for a
+  cable, a join that failed brought it back, and a second join worked
+  ([menu/README.md](../menu/README.md#known-limits) has the times). From the phone,
+  the Internet Archive was turned on in 10 s and GOG in 5 min 46 s, and a game from
+  each was installed and played ([store/README.md](../store/README.md#a-source-that-is-off)).
+- `build.sh --parts` fetched a Mesa package that had been taken away, and checked
+  all six.
 
 Not checked:
 
-- The image has not been on a Pi. A card written from it, booted, is TASK-14.4: the
-  logo, the menu, the guide, phones, Wi-Fi, Get Games.
+- On that Pi, nobody looked at what the notes below ask of a first boot: the image
+  has no SSH to ask over (TASK-14.4).
 - A first boot in a container turned on about thirty services the image has off,
   SSH and `userconfig` among them (TASK-14.1). That is systemd setting up services on
   a first boot, which it can do only when the root partition can be written as it
@@ -315,10 +439,13 @@ Not checked:
   first boot, `systemctl is-enabled ssh userconfig` must say `disabled` for both
   (TASK-14.4 has the card). Anything that adds `rw` to `cmdline.txt` would turn SSH on
   at the first boot.
-- The menu has not run from this image anywhere, not even off-screen in a container.
-  Its files are those `menu/deploy.sh` copies, and `setup-pi.sh image` was written to
-  match a live run.
-- No game was installed through Get Games (nobody has with a real account yet).
+- The menu had not run from this image anywhere before that Pi, not even off-screen
+  in a container, and nothing was measured there. Its files are those
+  `menu/deploy.sh` copies, and `setup-pi.sh image` was written to match a live run.
+- A whole build since the Mesa hold became part of every build: the image that
+  started was built with the same stage and the same six files, put in `parts/` by
+  hand, before `build.sh` fetched them itself.
+- No game was installed from itch.io through Get Games on an image's console.
 - The boot logo on a 4K TV without wizardbox's `video=` line.
 
 ## How it works

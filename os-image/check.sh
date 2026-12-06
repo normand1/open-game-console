@@ -190,7 +190,8 @@ absent "$H/.local/share/PortMaster" || fail "no ~/.local/share/PortMaster (Get G
 ok "no game from PortMaster, nor its list"
 
 # GOG: a player's sign-in (its tokens are in ~/store/gog/auth.json) and their games.
-# The source is off on the image: a console's owner turns it on (store/pi/setup-gog.sh).
+# The source is off on the image: a console's owner turns it on, from a phone in Get
+# Games, which runs store/pi/setup-gog.sh (the scripts are looked for below).
 if listed "$H/store"; then
 	! has_entry gog || fail "no ~/store/gog (a GOG sign-in, its games)"
 	if has_entry config.json; then
@@ -257,6 +258,9 @@ ok "Godot at ~/godot/godot"
 listed "$H/games/get-games/game.json" "$H/games/get-games/index/games.json" \
 	"$H/games/get-games/backend/main.py" ||
 	fail "Get Games at ~/games/get-games, with its index" "$(missing)"
+# What a phone turns GOG and the Internet Archive on with: nothing else on a card does.
+listed "$H/games/get-games/setup-gog.sh" "$H/games/get-games/setup-archive.sh" ||
+	fail "Get Games' scripts that turn GOG and the Internet Archive on" "$(missing)"
 must_list "$H/games"
 others="$(awk 'NF >= 9 && $1 ~ /^d/ && $9 != "." && $9 != ".." && $9 != "get-games" { printf "%s ", $9 }' "$OUT")"
 [ -z "$others" ] || fail "only Get Games in ~/games" "also: $others"
@@ -336,11 +340,28 @@ lacking=""
 for package in $wanted; do
 	awk -v p="$package" '
 		$1 == "Package:" { name = $2 }
-		$1 == "Status:" && name == p && $0 ~ /install ok installed/ { found = 1 }
+		# "install ok installed", or "hold ok installed" for a package held at its version.
+		$1 == "Status:" && name == p && $0 ~ / ok installed$/ { found = 1 }
 		END { exit !found }
 	' "$FILE" || lacking="$lacking $package"
 done
 [ -z "$lacking" ] || fail "the console's packages installed" "not installed:$lacking"
 ok "the $(echo "$wanted" | grep -c .) packages of stage-console/00-packages/00-packages-nr installed"
+
+# Mesa at the version build.sh holds it at, and held: a newer one closed the menu as it
+# started (README.md, "Mesa is held at 26.2.7").
+held="$(sed -n "s/^MESA_VERSION='\\(.*\\)'$/\\1/p" "$HERE/build.sh")"
+[ -n "$held" ] || fail "build.sh names the Mesa to hold" "no MESA_VERSION line in build.sh"
+wrong=""
+for package in libegl-mesa0 libgbm1 libgl1-mesa-dri libglx-mesa0 mesa-libgallium mesa-vulkan-drivers; do
+	awk -v p="$package" -v v="$held" '
+		$1 == "Package:" { name = $2; status = "" }
+		$1 == "Status:" && name == p { status = $0 }
+		$1 == "Version:" && name == p && status == "Status: hold ok installed" && $2 == v { found = 1 }
+		END { exit !found }
+	' "$FILE" || wrong="$wrong $package"
+done
+[ -z "$wrong" ] || fail "Mesa held at $held" "not held at that version:$wrong"
+ok "Mesa held at $held"
 
 echo "The image passes."

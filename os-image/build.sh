@@ -4,12 +4,13 @@
 #
 #   os-image/build.sh          the console's image, for a card that leaves the house
 #   os-image/build.sh --dev    the same with this Mac's SSH key and SSH on
-#   os-image/build.sh --parts  only fetches and checks the two parts in os-image/parts/
+#   os-image/build.sh --parts  only fetches and checks the parts in os-image/parts/
 #
 # Makes Raspberry Pi OS Lite, 64-bit, on Debian trixie, with a pi user and the name
 # open-game-console, puts the console on it (stage-console/), checks it (check.sh), and
 # writes it to os-image/deploy/. README.md has how long it takes and what it needs. The
-# two parts it puts on the image, Godot and Box64, are fetched the first time.
+# parts it puts on the image (Godot, Box64, and the Mesa it holds the image at) are
+# fetched the first time.
 #
 #   KEEP_WORK=1 os-image/build.sh   keeps pi-gen's work volume (every stage's files)
 #   DEV_KEY=~/.ssh/other.pub os-image/build.sh --dev   another public key
@@ -44,6 +45,23 @@ GODOT_SHA256=3fcb80f4fe794e3859360eb641d8c41d8ffe2c2e54ba1981e55a76851d5ed1f4
 BOX64_FILE=box64-0.4.4-rpi4.tar.xz
 BOX64_URL=https://github.com/normand1/open-game-console/releases/download/box64-0.4.4-rpi4/$BOX64_FILE
 BOX64_SHA256="$(sed -n 's/^BOX64_SHA256=//p' "$REPO/store/pi/setup-runtimes.sh")"
+# Mesa 26.2.7, the graphics drivers the image is held at: six packages, each "name:sha256".
+# pi-gen takes whatever Raspberry Pi's archive has on the day, and with 26.2.8 (there
+# since early Dec 2026) the menu closed as it started, over and over, on a Pi 5. The
+# archive lists only its newest Mesa and keeps the older files, which is where these
+# come from. stage-console/02-mesa-held puts them on the image and holds them there.
+# README.md, "Mesa is held at 26.2.7", has what was seen and when to let go.
+MESA_VERSION='26.2.7-1~bpo13+0~rpt1'
+MESA_URL=https://archive.raspberrypi.com/debian/pool/main/m/mesa
+MESA_DIR=mesa-held
+MESA_PARTS="
+libegl-mesa0:f893d55263460d906a000fd851268d4eb47321554f14714eb291d2856c4b290e
+libgbm1:ed58824094db58325da94793bddee891ef7ae7e09ad204babe9f50cb914310f5
+libgl1-mesa-dri:8d5455aaccfe8243879a9066727c0bdeffaa7a998ab0a12c5f425c0e69e10e62
+libglx-mesa0:1ce5971b7cf5e7f5556477f318db4ad53d945c4170fc1037cabbacb33dc7d394
+mesa-libgallium:d3d0b68e921b7974228f3a37f9dab1c9d3eefbb9b5d7b1e5eb254a1fc9cd0682
+mesa-vulkan-drivers:d16d0543ed40870939309107fb9a5884b7e531c9c1229e42b36a9ccc50ea7eee
+"
 
 DOCKER_IMAGE="open-game-console-pi-gen:${PI_GEN_COMMIT:0:12}"
 CONTAINER=open-game-console-pi-gen
@@ -121,9 +139,10 @@ check_part() {
 	fi
 }
 
-# The two parts: fetched if they are not there, and checked either way, before the
-# build rather than seven minutes into it.
+# The parts: fetched if they are not there, and checked either way, before the build
+# rather than seven minutes into it.
 get_parts() {
+	local part name
 	if [ -z "$BOX64_SHA256" ]; then
 		echo "build.sh: store/pi/setup-runtimes.sh names no BOX64_SHA256 to check Box64 by." >&2
 		exit 1
@@ -139,11 +158,19 @@ get_parts() {
 		fetch "$BOX64_URL" "$BOX64_FILE"
 	fi
 	check_part "$BOX64_FILE" "$BOX64_SHA256" "the tested archive"
+	mkdir -p "$PARTS_DIR/$MESA_DIR"
+	for part in $MESA_PARTS; do
+		name="${part%%:*}_${MESA_VERSION}_arm64.deb"
+		if [ ! -f "$PARTS_DIR/$MESA_DIR/$name" ]; then
+			fetch "$MESA_URL/$name" "$MESA_DIR/$name"
+		fi
+		check_part "$MESA_DIR/$name" "${part#*:}" "the file Raspberry Pi's archive had"
+	done
 }
 
 if [ "$PARTS_ONLY" = 1 ]; then
 	get_parts
-	echo "os-image/parts/ has $GODOT_FILE and $BOX64_FILE, both checked."
+	echo "os-image/parts/ has $GODOT_FILE, $BOX64_FILE and Mesa $MESA_VERSION's six packages, all checked."
 	exit 0
 fi
 
@@ -263,6 +290,7 @@ docker run --rm --name "$CONTAINER" --privileged \
 	--env EXPORT_STAGE="$EXPORT_STAGE" \
 	--env CONSOLE_DEV="$DEV" \
 	--env GODOT_FILE="$GODOT_FILE" \
+	--env MESA_VERSION="$MESA_VERSION" \
 	"$DOCKER_IMAGE" \
 	bash -o pipefail -c '
 		cd /pi-gen
