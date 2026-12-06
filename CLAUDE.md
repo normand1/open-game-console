@@ -58,7 +58,12 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 - Elbow Room: `~/elbow-room`, a repo of its own. A party game for two players at once,
   side by side in front of the camera, in a run of mini-games. It is the pattern for
   following two players (`pi/app/players.gd`), for a menu worked by hands
-  (`choices.gd`), and for rules that run with no screen (`--sim`). No person has
+  (`choices.gd`), and for rules that run with no screen (`--sim`). Its mini-games are
+  picked with a gamepad, or a phone as one, from a scrolling row of cards with a
+  picture and a name each: the owner asked for that in place of a menu held by hand
+  (29 Nov 2026). `picker.gd` and `_held` in `main.gd` are the pattern for a screen
+  worked by the console's gamepad in a game played with the camera, and for saying
+  how to get one when there is none (a code for a phone's camera). No person has
   played it yet: its README has what was measured and what is unchecked, and its
   `PLAN.md` where it stands.
 - Spark Parade: `~/spark-parade`, a repo of its own. A game played to music: notes fly
@@ -69,31 +74,31 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   one script (`dev/make_songs.py`). No person has played it yet: its README has what
   was measured and what is unchecked.
 - The Hollow Bell: `~/the-hollow-bell`, a repo of its own. A chapter of Wizard Siege
-  seen from Caradoc's eyes, that walks itself. Each arm chooses a rune by where it is
-  held: out to the side or up. The rune's sign then shows round that arm, two or three
-  numbered points for its fist to touch in turn, a different sign for each rune, and
-  the last point casts the spell. An arm that has cast chooses nothing more until it
-  has come away, lowered or drawn in. Both hands up charge a spell, and where the arms
-  go next chooses it: one arm its rune, two arms a fusion of two, each arm then tracing
-  its sign, and both arms down and out the ward, with no sign; the longer the charge,
-  the higher the level. It has two chapters: the keep, and the Greywood, a wood with
+  seen from Caradoc's eyes, that walks itself. An arm held in a place for two seconds,
+  out to the side or up, takes that place's rune in hand, and the rune stays in hand
+  until another is chosen. Both hands brought together aim: a mark on the screen goes
+  where they point, placed from the player's own shoulders, and the rune in hand is
+  cast there a third of a second after the hands meet and every 0.6 s while they stay
+  together. A cast strikes the foe the mark is on, or nothing. Both hands up, apart,
+  raise the ward. The owner asked for the pose held two seconds and the two hands
+  pointed together on 6 Dec 2026, in place of a sign traced after each pose; the
+  charge's levels and the fusions of before are cast from the keyboard only since.
+  It has two chapters: the keep, and the Greywood, a wood with
   falls 118 metres tall at the end of the trail. It is the pattern for reading held
-  poses from a player's figure (`game/poses.gd`), for a pattern of points traced after
-  a pose (`SIGNS` there: placed from the arm's own shoulder, touched by nearness or by
-  the way between two looks, and none that an arm falling to rest can finish; and
-  `away()`: where a pattern ends is no choice of the next, since a sign ends in a
-  place or beside one, and in the owner's first play it sometimes chose a rune they
-  had not meant), for showing the player their own figure with the places and points
+  poses from a player's figure (`game/poses.gd`), for a choice made by holding a pose
+  through a count the screen shows, for aiming with two hands held together
+  (`joined()` and `aim_share()` there, and `pairs` in `game/arms.gd`: such hands hide
+  each other, below), for showing the player their own figure with the places
   round it, for a clip of a person in each pose made from one photo
   (`tools/make_poses_clip.py`), for a wood
   of thousands of billboards drawn in a few MultiMeshes (`game/forest.gd`,
   `game/plants.gdshader`), and for pixel-art trees, rocks and tiles drawn from numbers
   (`tools/make_forest_art.py`). The owner has played the held poses on the TV, when
-  they cast by themselves, and the signs in the keep, before an arm had to come away
-  (29 Nov 2026, on a Pi 5 with its ribbon camera: all four signs cast, 58 to 60 frames
-  a second beside 30 looks); nobody has played the charge with its signs, the
-  coming-away rule or the Greywood, and the Greywood's frame rate on the TV is not
-  measured. Its README has what was measured, and the two ways of casting that were
+  they cast by themselves, and the signs that came after, in the keep
+  (29 Nov 2026, on a Pi 5 with its ribbon camera: 58 to 60 frames
+  a second beside 30 looks); nobody has played the count of two seconds, the aim
+  or the Greywood, and the Greywood's frame rate on the TV is not
+  measured. Its README has what was measured, and the ways of casting that were
   tried and dropped.
 - Block Blaster: the owner's iPhone game, a first-person blaster on a block island, in a
   repo of its own. On the TV (`--couch --lite`) up to four phones play it in split
@@ -571,14 +576,30 @@ real hand, 108 buffers:
   arrives, and repeat while it stays, so that the same thing can be done fast. A real
   arm at full stretch puts its fist 2.1 to 2.8 shoulder widths from its shoulder,
   through the tracker's model; the addon's made-up figure stops at 1.7.
-- A pose can hold something for the next one to let go: in The Hollow Bell both hands
-  up charge, and the places the arms come to next choose the spell. Take an arm's place
+- A pose can hold something for the next one to let go: in The Hollow Bell, until
+  6 Dec 2026, both hands up charged, and the places the arms came to next chose the
+  spell. Take an arm's place
   as chosen only when it came there after the charge began, has stayed a tenth of a
   second and has slowed: an arm swung from the top to level passes up and out on the
   way. Let the first arm to choose wait a moment for the other. Through the tracker's
   model, an arm's angle from its own shoulder read within 3 degrees of the truth above
   level and 7 to 11 degrees nearer level below it, so places 35 to 45 degrees apart
   are told apart.
+- Hands held together hide each other. Shown 19 photos of people with their hands
+  together (6 Dec 2026), the tracker's model was under 0.3 sure of a wrist in 11, and
+  the tracker sends no fist for such a wrist; where it sent both, the fists were 0.07
+  to 0.23 of a shoulder's width apart. A game that reads two hands together makes a
+  fist from a wrist the model is 0.15 sure of when the other wrist is beside it
+  (0.3 of the forearm beyond the wrist, where the tracker puts one), goes
+  on with one fist for a second, placed by where the other was beside it, and counts
+  only a fist found in the last look: the follower keeps a lost fist where it was for
+  nearly half a second, which drags a mark that moves. A cast due while the hands
+  move fast, or in a look that found neither fist, waits: hands let fall are lost
+  for a look or two on the way down, and cast then. The
+  Hollow Bell's `arms.gd` (`pairs`) and `poses.gd` (`joined()`, `SWIFT`) are the
+  pattern: by those rules 15 of 16 such photos read as hands together. The photos
+  were mostly side-on: no player facing the camera with their hands pointed at it
+  has been seen by it, and no person has played it.
 - Two hands followed by their fingers beside a 3D game were seen only ten times a
   second on the TV, with the game at 44 to 46 frames (The Hollow Bell's finger
   version, from its log of the owner's play). Its arms were seen 24 to 28 times, at 60.
@@ -595,7 +616,9 @@ real hand, 108 buffers:
   it out of every game played with the hands. Leaving is the console's, Home held on a
   gamepad: the phone's, served while a game with no `phones` in its `input` runs, or a
   controller plugged in. Esc on a keyboard too. The `info` line in `game.json` says so
-  ("Camera, and a gamepad to leave").
+  ("Camera, and a gamepad to leave"). Elbow Room has one more choice off the hands,
+  by the owner's wish: which mini-game is next, picked with a gamepad or a phone
+  (above). Its READY and AGAIN are still squares to hold.
 - Test with no camera: scripted hands (the addon's `puppet.gd`, `--puppet` in the
   camera test), a clip played to the real tracker (`--source`), and the library's
   `tools/offscreen.sh` on the Pi with no TV.
