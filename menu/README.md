@@ -328,7 +328,10 @@ phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
   edge: the Super Nintendo's has its L and R there, 9 of a screen's 390 points down
   from it, since its owner means to print a cover for the phone with a button on top
   that taps each (asked 6 Dec 2026). Seen in Chrome and WebKit on a Mac, sideways and
-  upright, every control pressing its button; on no phone and no console yet.
+  upright, every control pressing its button; on no phone and no console yet. That
+  cover is drawn, for an iPhone 17 Pro, from where this layout's controls are on the
+  page ([phone-cover/README.md](../phone-cover/README.md)): a test fails when they
+  move without it.
 - **Adding one** is one file in a pull request, no code: the agent skill
   [`.claude/skills/add-custom-gamepad/SKILL.md`](../.claude/skills/add-custom-gamepad/SKILL.md)
   has the steps, from finding the game's id to the pull request.

@@ -148,6 +148,17 @@ class LayoutTest(unittest.TestCase):
                 self.assertLessEqual(control["y"] - control["size"] / 2, 0.01, control)
 
 
+class CoverTest(unittest.TestCase):
+    def test_the_printed_cover_was_drawn_for_the_super_nintendos_controls_as_they_are(self) -> None:
+        """A printed front for a phone has a button over each of this layout's controls
+        (phone-cover/README.md). Move one here and the cover in somebody's hand presses
+        nothing: measure and draw it again (phone-cover/measure.py), and say so."""
+        drawn = json.loads((HERE.parent.parent.parent / "phone-cover" / "targets.json").read_text())
+        layout = json.loads((HERE.parent / drawn["layout"]).read_text())
+        self.assertEqual(layout["controls"], drawn["controls"])
+        self.assertEqual(layout.get("strip"), "bottom")
+
+
 class HostTest(unittest.TestCase):
     def setUp(self) -> None:
         self.keyboard = FakeKeyboard()

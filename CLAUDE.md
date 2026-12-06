@@ -196,6 +196,19 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     case, or a case newly drawn for a Pi 5, also goes in that repo's
     `scripts/designs/catalog.py` and `export.sh`: until then its Pi 5 version shows
     as "coming soon".
+- `phone-cover/`: Pad Cover, a printed front for an iPhone 17 Pro that makes the Super
+  Nintendo gamepad a pad with real buttons. Each printed button hangs on thin arms and
+  carries conductive tape from the finger to a pad that lands on the glass over the
+  same button on the page; L and R are hoods over the phone's top edge. It is drawn
+  from the page: `measure.py` reads where the buttons are (WebKit, at the phone's
+  size) into `targets.json`, and `pad_cover.py` draws the part from that. So the
+  layout and the cover go together: the menu's tests fail when the controls of
+  `menu/pi/gamepads/rom-snes.json` differ from the ones the cover was drawn for.
+  Read its [README](phone-cover/README.md) before moving a control of that layout or
+  changing how the gamepad page sizes a custom gamepad (`#area`, `--u`, the strip):
+  [Drawing it again](phone-cover/README.md#drawing-it-again). Not printed, and drawn
+  with no phone at hand:
+  [What has been checked](phone-cover/README.md#what-has-been-checked).
 - `os-image/`: the SD card image. `os-image/build.sh` makes it from this repo with
   pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
   menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
