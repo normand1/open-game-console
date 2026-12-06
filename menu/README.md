@@ -103,15 +103,45 @@ wizardbox (kernel 6.18):
   name, pads first; OK pairs, trusts and connects one, and a paired one can be
   forgotten. With nothing paired, closing the screen turns the radio off again: it
   shares 2.4 GHz with the Wi-Fi. DualSense, Switch Pro and 8BitDo pads use the
-  kernel's own drivers; Xbox pads over Bluetooth need `xpadneo`, which is not on the
-  console. Tried on wizardbox with no pad in reach (the radio came on, the scan found
-  none, the radio went off), and against a stand-in for `bluetoothctl`
-  (`python3 pi/dev/test_bluetooth.py`, 6 tests). No real pad has been paired.
+  kernel's own drivers, and an Xbox Series pad the kernel's `hid-microsoft`, with the
+  settings below. Tried on wizardbox with no pad in reach (the radio came on, the scan
+  found none, the radio went off), and against a stand-in for `bluetoothctl`
+  (`python3 pi/dev/test_bluetooth.py`, 6 tests). One real pad has been paired, an Xbox
+  Series pad, and it did not work: below.
   The ten seconds of looking hold up the Wi-Fi: on wizardbox, pinging the router over
   Wi-Fi while the radio looked, the slowest replies took 3 to 4 seconds, past anything
   with the radio off or on and idle (which made no difference). A phone working the
   screen over Wi-Fi may stall then; nothing looks while a game runs. A paired pad in
   use is untested (TASK-24 #6).
+- **An Xbox Series pad pairs with bluez as it comes, and then does nothing.** Seen on a
+  Pi 5 on 6 Dec 2026, its own radio, with an Xbox Series X|S pad (045e:0b13 over
+  Bluetooth, firmware 5.09) paired from the Bluetooth screen. The screen said
+  connected, and bluez had the pad paired, bonded and trusted, but its light kept
+  blinking fast and no button arrived. The kernel made its input device twice, a
+  minute apart, and each was gone again.
+  [xpadneo's troubleshooting guide](https://github.com/atar-axis/xpadneo/blob/master/docs/TROUBLESHOOTING.md)
+  has it as "Controller Keeps Blinking After Pairing", reported on a Pi's own radio
+  with this pad and firmware: the pad takes the pairing as unfinished until the host
+  has sent its identity key, which bluez sends only with privacy on, and it wants to
+  be heard every 7.5 to 11.25 ms where the kernel offers 30 to 50.
+  - `setup-pi.sh` writes that guide's settings into `/etc/bluetooth/main.conf`, between
+    its marks at the head of their sections: `Privacy = device` under `[General]`, and
+    `MinConnectionInterval = 7`, `MaxConnectionInterval = 9`, `ConnectionLatency = 0`
+    and `ConnectionSupervisionTimeout = 200` under `[LE]`. It starts bluez again when
+    the file changes, on a console that is running, and `undo` takes them out.
+    `os-image/check.sh` looks for them on an image.
+  - A pad paired before the settings is forgotten on the Bluetooth screen and paired
+    again. So is a pad whose pair button has been pressed since, which wipes its key.
+    The guide's `JustWorksRepairing` would let such a pad pair again by itself, with
+    nobody asked; it is left out.
+  - On that Pi 5 the kernel took the settings
+    (`/sys/kernel/debug/bluetooth/hci0/conn_min_interval` and its neighbours, and
+    `privacy` in `btmgmt info`). Not seen yet: the pad working after a fresh pairing,
+    a pad coming back after a restart, another maker's pad paired with privacy on (the
+    guide says it stops a few unrelated devices pairing), and any of it on a Pi 4.
+  - Newer firmware is said to mend it at the pad's end: the Xbox Accessories app on
+    Windows, or an Xbox. Godot 4.7.2 carries the pad's layout over Bluetooth at this
+    firmware (`050000005e040000130b000009050000`).
 - A pad with no layout works with its buttons mixed up, and the guide says so
   (`Input.is_joy_known()` is false). Any of its buttons, on the guide's controller page
   (Menu, then Controllers), starts **Set up the buttons**: it asks for each face button,
@@ -125,9 +155,10 @@ wizardbox (kernel 6.18):
   buttons by their right names (without the file, A read as X). Not tried with a real
   pad no layout knows. Stick and trigger steps were skipped, since the virtual pad
   cannot move them.
-- Wireless Xbox pads are the gap: the dongle needs `xone`, and Bluetooth works best
-  with `xpadneo`. Both are built again for each kernel (DKMS), and neither is
-  installed.
+- The Xbox wireless dongle is the gap: it needs `xone`. Over Bluetooth `xpadneo` is
+  the fuller driver for an Xbox pad, where the kernel's own reads it here (above).
+  Both are built again for each kernel (DKMS), and neither is installed. An older
+  Xbox One pad, whose Bluetooth is not the low-energy kind, is not tried.
 - `joystick` (for `jstest`) and `evtest` show what a pad sends. They are in apt, not
   installed.
 - **Real pads tried**, both by cable, on wizardbox (2026-11-23 and 24):

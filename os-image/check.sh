@@ -356,6 +356,15 @@ listed /usr/local/sbin/console-ssh /etc/sudoers.d/console-ssh \
 	fail "the other root helpers and the uinput rule" "$(missing)"
 ok "console-ssh, console-timezone, their sudoers files, and the uinput rule"
 
+# Without these an Xbox Series pad pairs over Bluetooth and then does nothing.
+read_file /etc/bluetooth/main.conf
+for setting in "Privacy = device" "MinConnectionInterval = 7" "MaxConnectionInterval = 9" \
+	"ConnectionSupervisionTimeout = 200"; do
+	grep -qx "$setting" "$FILE" ||
+		fail "the Bluetooth settings an Xbox pad needs" "/etc/bluetooth/main.conf lacks: $setting"
+done
+ok "the Bluetooth settings an Xbox pad needs, in /etc/bluetooth/main.conf"
+
 # The packages stage-console asks for, installed.
 wanted="$(sed -e 's/#.*//' "$HERE/stage-console/00-packages/00-packages-nr" | tr -s ' \t\n' '\n' | grep . || true)"
 read_file /var/lib/dpkg/status

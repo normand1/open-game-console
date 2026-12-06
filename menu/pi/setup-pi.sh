@@ -30,6 +30,7 @@
 #   /etc/sudoers.d/console-timezone           lets the menu run that one command as root
 #   /usr/local/sbin/console-bluetooth         turns the Bluetooth radio on or off (bluetooth-radio.sh)
 #   /etc/sudoers.d/console-bluetooth          lets the menu run that one command as root
+#   /etc/bluetooth/main.conf                  the settings an Xbox pad needs to pair, in a marked block
 #   /usr/local/sbin/console-update-root       an update's root steps (update-root.sh), run as root
 #   /etc/sudoers.d/console-update             lets the menu run that one command as root
 #   /etc/console/release-signers              root's copy of the key updates must be signed with
@@ -74,6 +75,7 @@ ZONE_HELPER=/usr/local/sbin/console-timezone
 ZONE_SUDOERS=/etc/sudoers.d/console-timezone
 BT_HELPER=/usr/local/sbin/console-bluetooth
 BT_SUDOERS=/etc/sudoers.d/console-bluetooth
+BT_CONF=/etc/bluetooth/main.conf
 UPDATE_HELPER=/usr/local/sbin/console-update-root
 UPDATE_SUDOERS=/etc/sudoers.d/console-update
 UPDATE_SIGNERS=/etc/console/release-signers
@@ -108,6 +110,10 @@ if [ "${1:-}" = undo ]; then
             sudo chown root:root /dev/uinput
             sudo chmod 600 /dev/uinput
         fi
+    fi
+    if [ -f "$BT_CONF" ] && grep -q "^$BEGIN\$" "$BT_CONF"; then
+        sudo sed -i "/^$BEGIN\$/,/^$END\$/d" "$BT_CONF"
+        sudo systemctl try-restart bluetooth.service 2>/dev/null || true
     fi
     sudo systemctl daemon-reload
     [ -f "$CMDLINE.before-console" ] && sudo cp "$CMDLINE.before-console" "$CMDLINE"
@@ -284,6 +290,29 @@ lend "$HERE/timezone.sh" "$ZONE_HELPER" "$ZONE_SUDOERS"
 # --- Bluetooth controllers (bluetooth.py): the radio is soft-blocked, and only root may
 # unblock it. Pairing itself needs nothing more: bluez lets the console's user.
 lend "$HERE/bluetooth-radio.sh" "$BT_HELPER" "$BT_SUDOERS"
+
+# An Xbox Series pad pairs with bluez as it comes, and then does nothing: its light
+# keeps blinking and it sends no button. The pad takes the pairing as unfinished until
+# the console has sent its identity key, which bluez sends only with privacy on, and
+# it wants to be heard every 7.5 to 11.25 ms where bluez offers 30 to 50. The settings
+# go at the head of their sections, so one the owner sets further down still wins.
+# (menu/README.md, "Which controllers work", has what was seen and where this is from.)
+if [ -f "$BT_CONF" ]; then
+    before=$(cksum <"$BT_CONF")
+    $SUDO sed -i "/^$BEGIN\$/,/^$END\$/d" "$BT_CONF"
+    for section in General LE; do
+        grep -q "^\[$section\]" "$BT_CONF" || printf '\n[%s]\n' "$section" | $SUDO tee -a "$BT_CONF" >/dev/null
+    done
+    $SUDO sed -i \
+        -e "/^\[General\]/a $BEGIN\nPrivacy = device\n$END" \
+        -e "/^\[LE\]/a $BEGIN\nMinConnectionInterval = 7\nMaxConnectionInterval = 9\nConnectionLatency = 0\nConnectionSupervisionTimeout = 200\n$END" \
+        "$BT_CONF"
+    # bluez reads the file as it starts. On a running console it is started again, the
+    # once the file changes: a wireless pad in use drops, and is back at a button.
+    if [ "$(cksum <"$BT_CONF")" != "$before" ] && [ -d /run/systemd/system ]; then
+        $SUDO systemctl try-restart bluetooth.service || true
+    fi
+fi
 
 # --- updates (update.py, update-root.sh, update-check.sh) -----------------------------
 # The root steps trust only root's copy of the key; the check is copied out of
