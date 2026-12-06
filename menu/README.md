@@ -1760,6 +1760,17 @@ in 36 s:
   address, fetched it in 5 seconds and put it in place, and what it then held was this
   repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a console: the Pi 5
   those games were tried on holds the same files, copied there by hand.
+- 0.3.7 followed that evening, with the games list's second row, for streaming
+  services ([Streaming services](#streaming-services)), the Internet Archive's A to Z
+  with its adult games left out ([store/README.md](../store/README.md#internet-archive)),
+  a game's page in Get Games opened from the menu
+  ([The games list](#the-games-list)), the Super Nintendo gamepad's L and R at the
+  phone's top edge ([Custom gamepads](#custom-gamepads)), and the settings an Xbox
+  Series pad needs over Bluetooth ([Which controllers work](#which-controllers-work)).
+  The action published it in 52 seconds. A copy of 0.3.6 in a scratch home on the Mac
+  found it at the consoles' address, fetched it and put it in place, and what it then
+  held was this repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a
+  console, and nothing of the streaming row has run on one.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
