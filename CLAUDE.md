@@ -178,12 +178,27 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
   menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
   key, network, sign-in or `guide-seen`. `build.sh --dev` adds this Mac's SSH key and turns SSH on. Its
-  [README](os-image/README.md) has the two parts it fetches into `os-image/parts/`
-  (Godot, and Box64 from this repo's release `box64-0.4.4-rpi4`), the packages, and
-  what is on the image and what is left off.
+  [README](os-image/README.md) has the parts it fetches into `os-image/parts/`
+  (Godot, Box64 from this repo's release `box64-0.4.4-rpi4`, and the Mesa it holds),
+  the packages, and what is on the image and what is left off.
+  - Mesa is held at 26.2.7 on the image. pi-gen takes whatever Raspberry Pi's
+    archive has on the day, and with 26.2.8 the menu closed as it started, over and
+    over, on a Pi 5 (5 Dec 2026). Read
+    [Mesa is held at 26.2.7](os-image/README.md#mesa-is-held-at-2627) before
+    changing a graphics package or letting go of the hold: what the menu said is not
+    known, nor whether a Pi 4 is caught.
   - `check.sh` checks an image, and `build.sh` runs it at the end. `list.sh` lists a
     path on an image, since the Mac cannot read ext4.
-  - Only Get Games is on it. It has not been on a Pi yet (TASK-14.4). Its first boot
+  - A built image is published to download, in a release of its own (`image-0.3.4`
+    holds `open-game-console-0.3.4.img.xz`), and the website's `/install` page offers
+    it. Such a release, like a part's, is made with `--latest=false`: a console looks
+    for an update at the latest release, which has to be a version's.
+    [The published image](os-image/README.md#the-published-image) has how one is made.
+  - Only Get Games is on it. Its owner has started one Pi from the published image
+    (reported 5 Dec 2026), and it has no SSH to look at that Pi over:
+    [What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked)
+    has what went wrong on that first start, and what dev images on the same Pi, a
+    Pi 5, showed later that day. Its first boot
     names the Pi `open-game-console`; the dev Pi is still `wizardbox`, which the deploy
     scripts and the notes below use. The old `open-game-console-lite.img` is plain
     Raspberry Pi OS with first-boot settings and nothing of the console.
@@ -200,21 +215,34 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   apart: it opens on a choice of them (`store/pi/backend/hub.py` says what a source
   is, for adding another).
   - itch.io: the tested games, through butler, itch.io's own installer, and any other
-    game on the player's account with a Linux build, marked as not tested. Two things
+    game on the player's account with a Linux build, marked as not tested. It shows
+    no game to get until somebody has signed in, as GOG does: the owner asked for
+    that on 5 Dec 2026, since every install there needs an account. Two things
     it borrows from PortMaster for those: Godot 4.2+ games start on OpenGL ES, and a
     game PortMaster ported gets its key map (`store/index/portmaster-keys.json`).
   - PortMaster: its ready-to-run ARM64 ports, downloaded from its releases. A port
     starts through its own launch script, with a console stand-in for PortMaster's
     control folder (`store/pi/portmaster`), or as its test says.
   - GOG: the player's own GOG.com games that run here, on the console's own ScummVM
-    or DOSBox, or a Linux build through Box64. Off until a console's owner runs
-    `store/pi/setup-gog.sh`: it signs in as GOG Galaxy does, which GOG's terms forbid
+    or DOSBox, or a Linux build through Box64. Off until a console's owner turns it
+    on: it signs in as GOG Galaxy does, which GOG's terms forbid
     without GOG's leave ([GOG](store/README.md#gog) has why, and what has and has not
     been checked: a real account has signed in, and a DOS game from it played on the TV).
   - Internet Archive: the MS-DOS games of its software library, searched from a phone
-    and played in DOSBox. Off until a console's owner runs `store/pi/setup-archive.sh`:
+    and played in DOSBox. Off until a console's owner turns it on:
     most are under copyright, and the Archive grants access for research
     ([Internet Archive](store/README.md#internet-archive)).
+  - A source that is off is listed as off in Get Games' choice of sources, and turned
+    on from a phone the TV's code has trusted, which reads why it is off first. The
+    store then runs the source's script (`store/pi/setup-gog.sh`,
+    `setup-archive.sh`: Debian's ScummVM, DOSBox and innoextract through `sudo -n`),
+    as a console's owner can by hand. A card made from the image has no other way in
+    ([A source that is off](store/README.md#a-source-that-is-off): its owner turned
+    both on from a phone on a Pi 5 on 5 Dec 2026, GOG in nearly six minutes with
+    nothing to say how far it was). The scripts now say each step
+    (`@progress N M WORDS`) and have apt say how far it is, and the phone and the TV
+    show the step, the thing in hand, and a bar for the step and for the whole: seen
+    on the Mac and in a Debian container, not on a Pi.
   - No game from any source is on the OS image: each downloads when a player asks.
   Read its [README](store/README.md) before changing how games are found or installed:
   what is checked, the index's fields, the badges, and the tools that run it without
@@ -276,7 +304,7 @@ stays in its history. Keep each commit fit for a stranger to read:
 | Renderer | Godot's Vulkan "Mobile" renderer, on Mesa's V3DV driver |
 | Controls | Phones. The menu is worked from a phone too (its remote is a page on port 8080), or a gamepad, a keyboard, or the TV's own remote over HDMI-CEC ([The TV's remote](menu/README.md#the-tvs-remote): wizardbox's Samsung passes its arrows, OK and Play, but its Back only sometimes). A game with no page for phones gets the console's gamepad page on that port |
 | USB controllers | None ships with it. Wired Xbox, PlayStation, Switch and most PC pads work with the drivers in Raspberry Pi OS's kernel, so the image needs none added. Wireless ones pair in Menu, then Bluetooth controllers (no real pad tried yet), and a pad no layout knows has its buttons set up from the guide. A cheap pad whose driver gives it a joystick's buttons (a DragonRise SNES-style pad, tried) is read through SDL's layout for it, by games and by the console's way out of a game alike. Read [Which controllers work](menu/README.md#which-controllers-work) before adding a driver, for a pad whose buttons are mixed up, or for a wireless Xbox pad |
-| Network | A cable to the router, or Wi-Fi joined from the menu (Menu, then Wi-Fi: [Wi-Fi](menu/README.md#wi-fi)). A console with neither raises a Wi-Fi network of its own after 20 seconds, for a phone to join from the guide's code and choose the home network ([Wi-Fi](menu/README.md#wi-fi): its owner did so on wizardbox on 3 Dec 2026). While its own network is up the radio cannot look for others, so with no phone on it the menu takes it down for about seven seconds now and then, to look for a saved network and join it. The image carries a Wi-Fi country (US unless `build.sh --country` says another), so the radio is on from the first boot |
+| Network | A cable to the router, or Wi-Fi joined from the menu (Menu, then Wi-Fi: [Wi-Fi](menu/README.md#wi-fi)). A console with neither raises a Wi-Fi network of its own within a few seconds, and the guide counts a phone four steps from it to the home network: join it from a code, scan the new code, choose the home network, scan one last time. The TV then says it is connected, and OK opens the games. A join that fails brings the console's own network back, and the TV says why: a wrong password, or a network that would not let the console join before any password was tried ([Wi-Fi](menu/README.md#wi-fi): its owner walked the four steps and the way back on a Pi 5 on 5 Dec 2026; the page that says it is connected, and the second of those two reasons, are seen on the Mac only). While its own network is up the radio cannot look for others, so with no phone on it the menu takes it down for about seven seconds now and then, to look for a saved network and join it. The image carries a Wi-Fi country (US unless `build.sh --country` says another), so the radio is on from the first boot |
 | Camera | The one chosen in Menu, then Camera; with none chosen, a USB webcam if one is plugged in (a Logitech BRIO, read with `v4l2-ctl` at 640x480), else an OV5647 on the ribbon connector, read with `rpicam-vid`. On this Pi the ribbon input stopped receiving on 19 Nov 2026, with two cameras and two cables: the webcam is what works. The same card in a Pi 5 on 28 Nov 2026 read an OV5647 on its ribbon, 30 frames a second. A Pi 5 pads each row of the raw frames `rpicam-vid` writes (768 bytes for 704 pixels, 384 for 320): the motion library's tracker and the menu's Camera screen take the padding out, and a game that reads the camera itself must too, or its picture is bands of colour |
 
 The menu quits while a game runs, so a game has the whole machine. `session.py` starts

@@ -22,9 +22,9 @@ what has been tried and what has not.
   buttons on.
 - **Gets its games itself.** Get Games, an entry in the menu, downloads the games a
   player picks on their phone, from itch.io and from PortMaster. Two more sources, GOG
-  and the Internet Archive's MS-DOS games, are off until a console's owner turns them
-  on: [store/README.md](store/README.md) has why. No game is in this repo or on the
-  image.
+  and the Internet Archive's MS-DOS games, are listed there as off until a console's
+  owner turns them on, from a phone: [store/README.md](store/README.md) has why, and
+  what turning one on does. No game is in this repo or on the image.
 - **Is set up from the sofa.** Wi-Fi, the screen's size and margin, the sound output,
   the colours, controllers and updates are screens of the menu, worked from a phone. A
   console with no network raises a Wi-Fi network of its own, so that a phone can put it
@@ -48,16 +48,38 @@ what has been tried and what has not.
 - **A phone** with a camera and a web browser, for each player.
 - **Your home network**: Wi-Fi, or a cable from the Pi to the router. Phones reach the
   console over it.
-- **A computer to make the card on**, with this repo on it:
-  `git clone https://github.com/normand1/open-game-console.git`
+- **A computer to make the card on.**
 
 A USB game controller, a keyboard, a camera for games played with the hands, and a
 printed [case](case/README.md) are extras.
 
 ## Install it on an SD card
 
-No image is published to download yet, so a card is made from this repo. There are two
-ways. Neither has been walked from start to finish on a new card, so read the last row
+### Download the image
+
+1. **Download it**:
+   [open-game-console-0.3.4.img.xz](https://opengameconsole.org/download), 0.84 GB.
+   Leave it packed.
+2. **Write it to the card** with
+   [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose "Use custom"
+   for the operating system, then the file, then the card. Leave Imager's own
+   settings off (a user, a network, a key). The image has its user already, and the
+   console joins Wi-Fi from its own screen. The image is a copy of a whole card, so it
+   has to be written this way: copied onto the card as a file, it does nothing.
+3. **Start it**: [The first start](#the-first-start).
+
+The card is as a console would be handed to someone: no SSH, no key, no password
+anyone knows. Everything is done from the menu.
+[opengameconsole.org/install](https://opengameconsole.org/install) has the same steps,
+and the image's
+[release](https://github.com/normand1/open-game-console/releases/tag/image-0.3.4) has
+its sha256 and what is on it.
+
+### Make the card from this repo
+
+A card can also be made from this repo, on a computer that has it:
+`git clone https://github.com/normand1/open-game-console.git`. There are two ways.
+Neither has been walked from start to finish on a new card, so read the last row
 before choosing.
 
 | | [Build the console's image](#build-the-consoles-image) | [Start from Raspberry Pi OS](#start-from-raspberry-pi-os) |
@@ -151,12 +173,21 @@ phone's camera:
 
 - **With a network**, a cable to the router or a Wi-Fi network given in Imager, put the
   phone on your home Wi-Fi and scan the code. The phone's browser opens the remote.
-- **With none**, the console waits 20 seconds and then makes a Wi-Fi network of
-  its own, named `Console-` and four letters. Scan the code to join it, then scan the
-  code that takes its place, which opens the remote. On the remote, Menu, then Wi-Fi,
-  lists the networks around: choose yours and type its password on the phone. The
-  console leaves its own network for yours, and the TV shows a new code to scan once
-  the phone is back on your Wi-Fi. [Wi-Fi](menu/README.md#wi-fi) has the rest.
+- **With none**, the console makes a Wi-Fi network of its own within a few seconds,
+  named `Console-` and four letters, and the guide counts four steps from there to
+  your home Wi-Fi:
+  1. Scan the code to join the console's network.
+  2. Scan the new code that takes its place, which opens the remote.
+  3. Press OK on the remote, choose your network from the list and type its password
+     on the phone.
+  4. The console leaves its own network for yours. Scan one last time, once the phone
+     is back on your Wi-Fi.
+
+  The TV then says **You are connected**: press OK to open the games.
+
+  A wrong password, or a network that does not answer, brings the console's own
+  network back, with the first code to start again from.
+  [Wi-Fi](menu/README.md#wi-fi) has the rest.
 
 The guide's other two pages are for a game controller, if you have one, and how to
 choose a game. Once the console is on a network it looks for a newer release, and when
@@ -206,11 +237,13 @@ A new console has one entry in its menu: Get Games.
 - **One console runs it**: a Raspberry Pi 4 with 4 GB, called `wizardbox` in the
   READMEs. Its card also ran in a Raspberry Pi 5 for a few days at the end of November
   2026, and some of what the READMEs measure was measured there.
-- **The SD card image** builds and passes its own checks, and no Pi has started from
-  one yet
-  ([What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked)).
-  Its two parts are fetched by the build since 3 Dec 2026. Before that one of them was
-  on this project's own Mac alone, and nobody else has built the image yet.
+- **The SD card image** is published to download since 3 Dec 2026
+  ([The published image](os-image/README.md#the-published-image)). It builds and passes
+  its own checks, and its owner has started one Pi from it, which reached its menu and
+  Get Games. What went wrong on that first start, and what was changed for it, is in
+  [What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked).
+  The published one was built in a fresh copy of this repo, with both of its parts
+  fetched by the build. Nobody outside the project has built one yet.
 - **Releases** are made from main by a GitHub action, the first on 2 Dec 2026. That
   console has taken them from its Update screen and from the question it asks as it
   starts ([Updates](menu/README.md#updates)).
