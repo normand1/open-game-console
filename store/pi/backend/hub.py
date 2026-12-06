@@ -14,7 +14,13 @@ A source has:
                               "sections", "section", "filter", "games" (those installed
                               or on their way at least), "free", "hardware", "badges"
     shelf(section, choice)    one section's games, as rows (store.py's _row says what a
-                              row holds)
+                              row holds). A section may have choices of its own
+                              ("choices" in the state's section: id, title, count), as
+                              the Internet Archive's A to Z has its letters: `choice`
+                              is then one of them, the screens draw them and step
+                              through them, and a shelf too long to send whole says so
+                              ("total", "more") and is asked for again with how many
+                              are wanted ("s:200"). "heading" is a phone's words over it
     choose_section(section, choice)
     install(id), update(id), cancel(id), remove(id)
     cover_file(key)           a picture it holds, or None
@@ -33,6 +39,9 @@ The hub also holds what belongs to Get Games as a whole: the secret in the TV's 
 that trusts a phone, and the player's wish to go back to the menu, or to play a game
 installed here (play()): Get Games then closes and the console starts that game in its
 place, with no menu between (main.py hands it to session.py).
+
+The other way round, the menu may start Get Games for one installed game's page
+(show()): both screens then open on that game, in the source it came from.
 """
 from __future__ import annotations
 
@@ -188,6 +197,12 @@ class Hub:
         # A phone keeps its own, and says so each time it moves (POST /api/source): the
         # TV follows whichever moved last.
         self._source = ""
+        # The game the menu opened Get Games on (show()), until somebody goes elsewhere:
+        # {"source", "section", "key", "n"}. And what the hub itself has to say, where a
+        # source says nothing: why that game's page could not be opened.
+        self._show: Optional[dict] = None
+        self._shows = 0
+        self._said = ""
 
     def open(self, loaded: tuple[list[dict], str]) -> None:
         self._loaded = loaded  # kept for a source turned on later
@@ -212,6 +227,79 @@ class Hub:
         with self._lock:
             if source_id != self._source:
                 self._source = str(source_id)
+                self._rev += 1
+
+    def show(self, folder: Path) -> bool:
+        """The menu started Get Games for one game's page: `folder` is that game's entry in
+        the menu's games folder (main.py, from CONSOLE_SHOW). Both screens open on it:
+        the source it came from, a section that lists it (Installed, where a source
+        has one), and the game itself, which the TV chooses and a phone opens the
+        details of (state()'s "show"). They stay free to go anywhere from there.
+
+        Returns whether the game was found. When it was not, Get Games opens as it
+        always does, or on the game's source, and says why."""
+        try:
+            entry = json.loads((folder / "game.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entry = None
+        entry = entry if isinstance(entry, dict) else {}
+        title = str(entry.get("title") or "that game")[:80]
+        note = entry.get("store")
+        # Each source notes its own name and the game's id in the entries it writes;
+        # itch.io's name none, as they did before there were others.
+        game_id = note.get("id") if isinstance(note, dict) else None
+        source_id = note.get("source", "itch") if isinstance(note, dict) else None
+        with self._lock:
+            offer = self.offers.get(source_id) if isinstance(source_id, str) else None
+            source = self.sources.get(source_id) if isinstance(source_id, str) else None
+        if offer is not None:
+            return self._not_shown(f"{title} is from {offer.title}, which is off on this console.", folder)
+        try:
+            if source is None or source.entry(game_id).name != folder.name:
+                raise Refused("")
+        except Refused:
+            return self._not_shown(f"Get Games has no page for {title}.", folder)
+        state = source.snapshot()
+        sections = [section["id"] for section in state["sections"]]
+        found = None
+        for section in sorted(sections, key=lambda one: one != "installed"):  # Installed first
+            row = next((row for row in source.shelf(section, "all")["rows"] if row.get("id") == game_id), None)
+            if row is not None:
+                found = {"source": source.id, "section": section, "key": row["key"]}
+                break
+        if found is None:
+            # Installed, and in none of its sections now: a game of an account's that
+            # nobody is signed in to (itch.io lists those only to their owner).
+            self.choose(source.id)
+            return self._not_shown(f"Sign in to {source.title} to see {title} here." if state.get("signsIn")
+                                   and not state.get("account") else f"Get Games has no page for {title}.", folder)
+        source.choose_section(found["section"], "all")
+        with self._lock:
+            self._shows += 1
+            self._show = dict(found, n=self._shows)
+            self._source = source.id
+            self._said = ""
+            self._rev += 1
+        self.log(f"show: {title} ({folder.name}), in {source.id}'s {found['section']}")
+        return True
+
+    def _not_shown(self, words: str, folder: Path) -> bool:
+        with self._lock:
+            self._said = words
+            self._rev += 1
+        self.log(f"show: {folder.name}: {words}")
+        return False
+
+    def pressed(self, moved: bool = False) -> None:
+        """A phone, or the TV's keys, pressed something: what the hub had to say has been
+        read. `moved`: it went to another source or section, so the game Get Games
+        opened on is no longer where the screens are, and a phone that comes now is
+        not sent to it."""
+        with self._lock:
+            if self._said or (moved and self._show is not None):
+                self._said = ""
+                if moved:
+                    self._show = None
                 self._rev += 1
 
     def play(self, source_id: object, game_id: object) -> dict:
@@ -324,14 +412,21 @@ class Hub:
         "rev" moves when anything shown changes; "hubRev" when the TV's source or the
         TV's code does, which a source's own "rev" does not count. "starting" is the
         title of the game Play was pressed on, once Get Games is closing for it, else "".
+        "show" is the game the menu opened Get Games on (show()), {"source", "section",
+        "key": its row's, "n": which asking this is}, or null; and where that game's
+        page could not be opened, "notice" says why, unless the source has words of
+        its own.
         """
         with self._lock:
             common = {"sources": None, "source": self._source, "hubRev": self._rev,
-                      "starting": self.starting["title"] if self.starting else ""}
+                      "starting": self.starting["title"] if self.starting else "",
+                      "show": dict(self._show) if self._show else None}
+            said = self._said
         common["sources"] = self.listing()
         if source_id:
             state = self.get(source_id).snapshot()
             state.update(common)
+            state["notice"] = state.get("notice") or said
             return state
         try:
             free = self.free_space()
@@ -339,7 +434,7 @@ class Hub:
             free = None
         revs = sum(self.sources[s].snapshot()["rev"] for s in self.order)
         return dict(common, rev=common["hubRev"] + revs, console=self.console, address=self.address,
-                    free=free, hardware=self.hardware, notice="", ready=True, sections=[], section="",
+                    free=free, hardware=self.hardware, notice=said, ready=True, sections=[], section="",
                     filter="all", games=[], badges=[])
 
     def cover_file(self, key: str) -> Optional[Path]:

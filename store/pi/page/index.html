@@ -20,6 +20,10 @@
   Play, on an installed game, closes the store and the console starts that game in its
   place (POST /api/play). Every phone here is then shown what is starting.
 
+  Started from the menu's Store page button on an installed game, the store opens on
+  that game (the state's "show"): a phone that comes then goes to its source and
+  section and opens its details, until somebody has gone elsewhere (takeShow()).
+
   TV, in the band at the top, opens a menu for the TV itself, as the menu's remote and
   the console's gamepad have: its volume, the console brought to its screen, and the TV
   turned on and off, and two settings (POST /api/tv, done by the console's tv_remote.py).
@@ -125,6 +129,13 @@ main { padding: 12px 12px 24px; min-width: 0; }
 .seg { background: var(--field-dark); color: var(--mist); box-shadow: none; padding: 8px 16px 10px; font-size: 20px; }
 .seg:active { transform: none; }
 .seg.on { background: var(--bone); color: var(--shell); }
+/* A section's own choices (the letters of the Internet Archive's A to Z): as many as come, in rows. */
+#filters.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(30px, 1fr)); gap: 4px; }
+#filters.many .seg { padding: 8px 0 10px; min-width: 0; text-align: center; }
+#filters.many .seg.none { opacity: 0.4; }
+/* More of a long list, asked for at its foot. */
+#more { display: none; margin: 14px 0 0; }
+#more.on { display: block; }
 #items { display: grid; gap: 8px; grid-template-columns: 1fr; }
 @media (min-width: 900px) { #items { grid-template-columns: 1fr 1fr; } }
 
@@ -264,6 +275,7 @@ input {
     <div id="filters"></div>
     <p id="empty"></p>
     <div id="items"></div>
+    <button class="main" id="more"></button>
   </main>
 </div>
 
@@ -351,8 +363,9 @@ const MARKS = {
 const EMPTY = {certified: 'No games in the list yet.', purchased: 'No games bought yet.',
   'gog:runs': 'None of your GOG games can be installed here yet.', 'gog:all': 'No games on your GOG account.',
   'gog:installed': 'No GOG game installed.',
-  'archive:search': 'Nothing found. Try other words, or fewer.',
+  'archive:search': 'Nothing found. Try other words, or fewer. Adult games are left out.',
   'archive:popular': 'The Internet Archive\'s list has not come yet.',
+  'archive:az': 'The Internet Archive\'s list of all its games has not come yet.',
   'archive:installed': 'No game from the Internet Archive installed.'};
 const CHOICES = [['all', 'All'], ['free', 'Free'], ['paid', 'Paid']];
 const NONE_CHOSEN = {free: 'No free games in the list yet.', paid: 'No paid games in the list yet.'};
@@ -361,14 +374,20 @@ const NONE_CHOSEN = {free: 'No free games in the list yet.', paid: 'No paid game
 let state = null, shown = -1, misses = 0, leaving = false;
 let source = null;                        // this phone's source, "" for the choice; it starts at the TV's
 let section = null;                       // this phone's section; it starts at the TV's
-let choice = null;                        // all, free or paid certified games; likewise
-let shelf = null, shelfRev = -1, shelfOf = '', shelfChoice = '', shelfAsking = false;
+let choice = null;                        // all, free or paid certified games; likewise. Or one of
+                                          // a section's own choices: a letter of A to Z
+let depth = 0;                            // how many games of a long list to ask for; 0 for its first lot
+let shelf = null, shelfRev = -1, shelfOf = '', shelfChoice = '', shelfDepth = 0, shelfAsking = false;
 const items = new Map();                  // a game's key -> {el, drawn}
 let openKey = '', badgeKey = '';          // the game whose details or badge are open
 let sheetDrawn = '';                      // what the open details sheet was drawn from
 let asking = '', askingUntil = 0;         // the game "remove?" was asked of
 let wanted = null;                        // a press that waits for a sign-in: [path, body]
 let greeting = '';                        // a source just opened by a tap: its sign-in comes up if it needs one
+// The game the menu opened Get Games on (the state's "show"): which asking was taken up
+// last, and the game, until its section's games have come and its details open.
+let showSeen = 0, showKey = '', showSection = '';
+let chose = false;                        // this phone has gone somewhere by hand: no "show" moves it
 // A source that signs in shows no game to get until somebody has: why, over its button.
 const GATES = {
   itch: 'Sign in to itch.io to see its games. Every game there installs through an itch.io account, the free ones too.',
@@ -432,6 +451,7 @@ async function pull() {
     if (asked !== source) return;        // moved to another source while this was asked
     state = got;
     misses = 0;
+    if (takeShow()) return;              // gone to the source of the game to show: asked again there
     if (got.starting && !starting) startingNow(got.starting);
     if (!leaving) veil('');
     if (said && Date.now() > saidUntil) { said = ''; shown = -1; }
@@ -442,28 +462,47 @@ async function pull() {
     if (section === null || !state.sections.some((s) => s.id === section)) section = state.section;
     if (choice === null) choice = state.filter || 'all';
     if (state.rev !== shown) { shown = state.rev; draw(); }
+    drawNotice();                        // the store's own words come and go with no change to the source
     if (greeting) {
       const greet = greeting === source && gated();
       greeting = '';
       if (greet) openSign(null);
     }
-    if (state.rev !== shelfRev || section !== shelfOf || choice !== shelfChoice) await pullShelf();
+    if (state.rev !== shelfRev || section !== shelfOf || choice !== shelfChoice || depth !== shelfDepth) await pullShelf();
   } catch (e) {
     misses += 1;
     if (misses >= 3) await seek();
   }
 }
+// The menu opened Get Games on one game's page (the state's "show"). A phone that has
+// not been taken anywhere by hand goes to that game's source and section, and opens
+// its details once the section's games have come (drawShelf). True when it has just
+// moved to another source for it: that source's state is asked for next.
+function takeShow() {
+  const show = state.show;
+  if (!show || show.n === showSeen) return false;
+  if (chose) { showSeen = show.n; return false; }
+  if (show.source !== source) { openSource(show.source, false, false); return true; }
+  showSeen = show.n;
+  showKey = show.key; showSection = show.section;
+  if ((state.sections || []).some((s) => s.id === show.section)) section = show.section;
+  return false;
+}
 async function pullShelf() {
   if (shelfAsking) return;
   shelfAsking = true;
   try {
-    const asked = choice, from = source;
-    const answer = await fetch('/api/shelf?source=' + encodeURIComponent(from) + '&section=' + encodeURIComponent(section) + '&filter=' + encodeURIComponent(asked), {cache: 'no-store'});
+    const asked = choice, deep = depth, from = source;
+    const answer = await fetch('/api/shelf?source=' + encodeURIComponent(from) + '&section=' + encodeURIComponent(section) + '&filter=' + encodeURIComponent(asked + (deep ? ':' + deep : '')), {cache: 'no-store'});
     if (answer.ok && from === source) {
       shelf = await answer.json();
       shelfRev = shelf.rev;
       shelfOf = section = shelf.section;
       shelfChoice = asked;
+      shelfDepth = deep;
+      // A section with choices of its own says which one these games are: the one chosen
+      // last, on any screen, when this phone had named none of them.
+      if (choice === asked && choicesOf(shelf.section) && shelf.filter) choice = shelfChoice = shelf.filter;
       drawShelf();
     }
   } catch (e) {}
@@ -534,7 +573,7 @@ function drawChoice() {
     note.textContent = one.off ? offNote(one) : (one.busy ? 'Installing now' : (one.installed ? one.installed + ' installed' : ''));
     note.style.display = note.textContent ? '' : 'none';
   }
-  $('chooseroom').textContent = said || (typeof state.free === 'number' ? amount(state.free) + ' free on the console' : '');
+  $('chooseroom').textContent = said || state.notice || (typeof state.free === 'number' ? amount(state.free) + ' free on the console' : '');
   drawOffer();
 }
 
@@ -611,17 +650,21 @@ $('offer').addEventListener('click', (event) => { if (event.target === $('offer'
 
 // A source chosen here, or the choice again (""): this phone shows it, and so does the TV.
 // `greet`: opened by a tap, so a source nobody is signed in to opens on its sign-in.
-function openSource(id, greet) {
+// `tell` false: the TV is there already (the game the menu opened Get Games on is), so
+// this phone only follows.
+function openSource(id, greet, tell = true) {
   source = id;
+  if (tell) chose = true;
+  showKey = '';
   greeting = greet ? id : '';
-  section = null; choice = null; state = null;
-  shelf = null; shelfRev = -1; shelfOf = ''; shelfChoice = '';
+  section = null; choice = null; depth = 0; state = null;
+  shelf = null; shelfRev = -1; shelfOf = ''; shelfChoice = ''; shelfDepth = 0;
   for (const [, held] of items) held.el.remove();
   items.clear();
   closeSheet('detail'); closeSheet('meaning');
   $('findq').value = '';
   shown = -1;
-  post('/api/source', {source: id}).catch(() => {});
+  if (tell) post('/api/source', {source: id}).catch(() => {});
   window.scrollTo(0, 0);
   pull();
 }
@@ -635,6 +678,7 @@ $('find').addEventListener('submit', async (e) => {
   const go = $('findgo');
   go.disabled = true; go.textContent = 'Searching';
   $('findq').blur();
+  chose = true; showKey = '';
   await act(async () => { await post('/api/search', {source: source, q: words}); section = 'search'; window.scrollTo(0, 0); });
   go.disabled = false; go.textContent = 'Search';
 });
@@ -660,7 +704,7 @@ function draw() {
     sign.onclick = () => openSign(null);
     who.append(sign);
   }
-  $('notice').textContent = said || state.notice || (state.ready ? '' : 'The store\'s installer is not running.');
+  drawNotice();
   $('room').textContent = typeof state.free === 'number' ? amount(state.free) + ' free' : '';
   $('hint').textContent = gated() ? 'Sign in to see your games.' : '';
   $('gate').classList.toggle('on', gated());
@@ -668,6 +712,10 @@ function draw() {
   $('find').classList.toggle('on', !!state.searches);
   if (state.searches && document.activeElement !== $('findq') && !$('findq').value) $('findq').value = state.query || '';
   drawSections();
+}
+
+function drawNotice() {
+  $('notice').textContent = said || state.notice || (state.ready ? '' : 'The store\'s installer is not running.');
 }
 
 function drawSections() {
@@ -683,14 +731,32 @@ function drawSections() {
 // All, free or paid certified games, chosen here: the TV shows the same.
 function narrow(to) {
   if (to === choice) return;
+  chose = true; showKey = '';
   choice = to;
+  depth = 0;
   post('/api/section', {source: source, section: section, filter: to}).catch(() => {});
   drawFilters();
   pullShelf();
 }
+// A section's own choices, where the source gives it some: the letters of the
+// Internet Archive's A to Z, each with how many games it holds.
+function choicesOf(id) {
+  const one = state && (state.sections || []).find((s) => s.id === id);
+  return one && one.choices && one.choices.length ? one.choices : null;
+}
 function drawFilters() {
   const bar = $('filters');
   bar.textContent = '';
+  const own = gated() ? null : choicesOf(section);
+  bar.classList.toggle('many', !!own);
+  if (own) {
+    for (const one of own) {
+      const go = el('button', 'seg' + (one.id === choice ? ' on' : '') + (one.count === 0 ? ' none' : ''), one.title);
+      go.onclick = () => narrow(one.id);
+      bar.append(go);
+    }
+    return;
+  }
   if (section !== 'certified' || gated()) return;
   for (const [id, words] of CHOICES) {
     const go = el('button', 'seg' + (id === choice ? ' on' : ''), words);
@@ -698,11 +764,20 @@ function drawFilters() {
     bar.append(go);
   }
 }
+// The next hundred of a long list, added below those shown.
+$('more').onclick = () => {
+  if (!shelf || !shelf.more) return;
+  depth = shelf.rows.length + 100;
+  $('more').textContent = 'Fetching more';
+  pullShelf();
+};
 
 // A section chosen here: this phone shows it, and so does the TV.
 function choose(id) {
   if (id === section) return;
+  chose = true; showKey = '';
   section = id;
+  depth = 0;
   drawSections();
   drawFilters();
   $('heading').textContent = titleOf(id);
@@ -718,9 +793,15 @@ function titleOf(id) {
 // --- The games of the chosen section ---------------------------------------------
 function drawShelf() {
   // Signed out, a source lists only what is on the console already, if anything.
-  $('heading').textContent = gated() ? (shelf.rows.length ? 'On this console' : '') : titleOf(shelf.section);
+  $('heading').textContent = gated() ? (shelf.rows.length ? 'On this console' : '') : shelf.heading || titleOf(shelf.section);
   drawFilters();
+  // A list too long to send whole says so ("more"), and how many games it has in all.
+  $('more').classList.toggle('on', !!shelf.more && !gated());
+  $('more').textContent = shelf.more ? 'More games (' + shelf.rows.length + ' of ' + Number(shelf.total).toLocaleString('en-US') + ' shown)' : '';
+  // A section with choices of its own that count no games yet is still waiting for its list.
+  const own = choicesOf(shelf.section);
   const none = gated() ? ''
+    : own ? (own.some((one) => one.count > 0) ? 'No games under this one.' : EMPTY[source + ':' + shelf.section] || 'The list has not come yet.')
     : shelf.section === 'certified' && NONE_CHOSEN[shelf.filter] || EMPTY[source + ':' + shelf.section] || EMPTY[shelf.section] || 'No games here.';
   $('empty').textContent = shelf.rows.length ? '' : none;
   const list = $('items');
@@ -745,6 +826,12 @@ function drawShelf() {
   }
   for (const [key, held] of items) {
     if (!keep.has(key)) { held.el.remove(); items.delete(key); }
+  }
+  // The game the menu opened Get Games on: its details, once.
+  if (showKey && shelf.section === showSection) {
+    const key = showKey;
+    showKey = '';
+    if (find(key)) showDetail(key);
   }
   if (openKey) showDetail(openKey);
 }

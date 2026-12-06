@@ -10,7 +10,17 @@ research purposes only". A console's owner turns it on knowing that.
 
 What it lists. Most played: the collection's games by downloads, fetched as the source
 opens and kept for when the Archive cannot be reached. Search: a phone's words, matched
-against titles (advancedsearch.php, no account). Installed.
+against titles (advancedsearch.php, no account). Installed. A to Z: every game of the
+collection by its title, a letter at a time (the section's "choices"), a hundred games
+of the letter and then a hundred more as a screen asks. The whole list is fetched the
+first time somebody opens A to Z (the Archive's scrape API: about 9,000 games in 1.2 MB
+and a few seconds), kept in ~/store/archive/all.json, and fetched again when it is a
+week old.
+
+What it leaves out. The collection's adult games: strip poker, Leisure Suit Larry, the
+pictures of a magazine. None is listed, found by a search or installed (is_adult(),
+below, has how one is told). A game installed before 2026-12-06 stays under Installed,
+to play or remove.
 
 Installing. The game's record (archive.org/metadata/ID) says how the Archive runs it:
 "emulator": "dosbox", a zip that is its C: drive, and "emulator_start", the program
@@ -37,6 +47,7 @@ import shutil
 import stat
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -58,6 +69,20 @@ CHUNK = 256 * 1024
 TRIES = 3
 POPULAR = 60   # games in Most played
 RESULTS = 60   # the most a search shows
+LISTED = ("identifier", "title", "year", "creator", "downloads")  # what a list keeps of a game
+# A to Z: every game of the collection, by title. The Archive's scrape API gives a
+# list of any length, up to 10,000 games a call and then a cursor for the next (its
+# search stops at the 10,000th game).
+ALL_COUNT = 10000
+ALL_CALLS = 20      # the most calls made for one list: 200,000 games
+ALL_DAYS = 7        # how long a saved list stands before it is fetched again
+ALL_AGAIN = 60.0    # seconds before a fetch that failed is tried again
+PAGE = 100          # games of a letter a screen is given, and with each "more"
+LETTERS = "abcdefghijklmnopqrstuvwxyz"
+OTHER = "#"         # the choice for titles that begin with a digit, or in another script
+# The Archive's tiles kept on the card. A to Z can show thousands of games, and each
+# game seen leaves its picture here (about 15 KB): past this many the oldest go.
+KEPT_COVERS = 1500
 MAX_QUERY = 60
 UNSTOPPABLE = ("Adding it to the menu", "Removing")
 # The command the Archive starts a game with: a path in its zip, perhaps with words
@@ -97,6 +122,92 @@ SETTING = re.compile(r"^[A-Za-z0-9 _.%:\\-]{1,40}$")
 MAX_OWN_SETTINGS = 64 * 1024
 # The order of the sections in the console's settings file.
 SECTIONS = ("sdl", "dosbox", "render", "cpu", "mixer", "sblaster", "gus", "speaker", "dos", "joystick")
+
+# ---- Adult games, which the console leaves out (its owner's ask, 2026-12-06).
+#
+# The Archive has no switch for them, and its search and its Most played list them
+# with the rest: on that day four of the 60 most played were adult games. What says a
+# game is one is spread over its record, so is_adult() reads five things, and
+# NOT_ADULT asks the Archive's search to leave the same games out, so that a list of
+# 60 is 60 games. Over the collection's 8,945 games that day the two left out the same 92.
+#
+# The Archive's own marks, copied from MobyGames: "Adult" among a game's narrative
+# genres (60 games), and the ESRB's "Adults Only" (one of them). "Mature" is not one:
+# that is DOOM's rating.
+ADULT_NARRATIVE = "adult"
+ADULT_RATING = "adults only"
+# Tags an uploader gave it (its "subject"), where there is no MobyGames record.
+ADULT_TAGS = ("nsfw", "adult", "adults only", "adult content", "erotica", "erotic", "sex", "hentai", "porn",
+              "pornography", "nudity", "xxx", "18+")
+# Whole words of a title, or of the item's identifier. A word that is part of an
+# innocent one is not here ("tit" is in Titanic, "strip" in a comic strip), and nor is
+# one that is mostly innocent: "Penthouse" is also a level of RoboMaze II.
+ADULT_WORDS = ("sex", "sexy", "sexual", "sexotica", "sexxcapades", "porn", "porno", "softporn", "erotic", "erotica",
+               "hentai", "eroge", "xxx", "nude", "nudes", "nudity", "strip poker", "strippoker", "striptease",
+               "stripper", "strippers", "lust", "lustful", "fuck", "whore", "whorehouse", "brothel", "bordello",
+               "voyeur", "bikini", "bikinis", "centerfold", "playboy", "leisure suit")
+# Words of its description, for a game whose uploader wrote what it holds.
+ADULT_PHRASES = ("explicit sexual", "sexually explicit", "sexual content", "adult situations", "adults only",
+                 "adult game", "adult games", "adult content", "adult themes", "contains nudity", "x-rated",
+                 "xxx-rated", "pornographic", "pornography")
+# Games that nothing above tells, found by reading the collection's list: two made
+# with Penthouse magazine, Infocom's two "Leather Goddesses", and two of JAST's.
+ADULT_IDS = ("msdos_Penthouse_-_Hot_Numbers_Deluxe_1993", "msdos_Duke_Nukems_Penthouse_Paradise_1997",
+             "msdos_Leather_Goddesses_of_Phobos_1986", "msdos_Leather_Goddesses_of_Phobos_2_1992",
+             "msdos_Seasons_of_Sakura_1997", "msdos_Runaway_City_1998")
+# What a search asks to be told of each game, so is_adult() can read it.
+ADULT_FIELDS = ("subject", "description", "mobygames_narrative", "mobygames_esrb_rating")
+# Kept with the saved Most played, and raised when a rule above changes: a list saved
+# under other rules is not shown.
+FILTER = 1
+ADULT = "This console leaves out the Internet Archive's adult games."
+
+
+def _said(value: object) -> list[str]:
+    """A field of the Archive's record as its strings: it gives one value as a string
+    and several as a list."""
+    values = value if isinstance(value, list) else [value]
+    return [str(one) for one in values if one]
+
+
+def _plain(text: str) -> str:
+    """Words as they are compared: small letters and digits, one space between, and a
+    space at each end, so that " sex " is a whole word in it."""
+    return " " + " ".join(re.sub(r"[\W_]+", " ", re.sub(r"<[^>]*>", " ", text).lower()).split()) + " "
+
+
+def _holds(text: str, words: tuple) -> bool:
+    plain = _plain(text)
+    return any(_plain(word) in plain for word in words)
+
+
+def is_adult(record: dict) -> bool:
+    """Whether the Archive's record of a game says it is an adult game: a row of its
+    search, or the "metadata" of its own record. A field the record lacks says nothing."""
+    if str(record.get("identifier") or "").lower() in {one.lower() for one in ADULT_IDS}:
+        return True
+    for said in _said(record.get("mobygames_narrative")):
+        if ADULT_NARRATIVE in (genre.strip().lower() for genre in said.split(",")):
+            return True
+    if any(said.strip().lower() == ADULT_RATING for said in _said(record.get("mobygames_esrb_rating"))):
+        return True
+    for said in _said(record.get("subject")):
+        if any(tag.strip().lower() in ADULT_TAGS for tag in re.split(r"[;,]", said)):
+            return True
+    if any(_holds(said, ADULT_WORDS) for said in _said(record.get("title")) + _said(record.get("identifier"))):
+        return True
+    return any(_holds(said, ADULT_PHRASES) for said in _said(record.get("description")))
+
+
+def _one_of(words: tuple) -> str:
+    """Words for the Archive's search to match any of, each in quotes: a phrase, or a
+    word with a sign in it ("18+"), is otherwise read as several."""
+    return "(" + " OR ".join(f'"{word}"' for word in words) + ")"
+
+
+NOT_ADULT = (f' AND NOT mobygames_narrative:("{ADULT_NARRATIVE}") AND NOT mobygames_esrb_rating:("{ADULT_RATING}")'
+             f" AND NOT subject:{_one_of(ADULT_TAGS)} AND NOT title:{_one_of(ADULT_WORDS)}"
+             f" AND NOT description:{_one_of(ADULT_PHRASES)} AND NOT identifier:{_one_of(ADULT_IDS)}")
 
 
 def game_year(*values: object) -> int:
@@ -190,7 +301,24 @@ def settings(title: str, drive: Path, steps: str, year: int, own: dict[str, dict
     return "\n".join(lines)
 
 
-def game_id(identifier: str, taken: set) -> str:
+def filed_as(title: str) -> str:
+    """The words a title is filed under in A to Z: small letters without accents, with
+    no sign before them, no "MS-DOS:" (277 uploads of 2026-12-06 begin so) and no "The",
+    "A" or "An", so that "MS-DOS: Prince of Persia (CGA)" and "The Ultimate Doom" are
+    found at P and at U. Most of the collection's titles are written "Oregon Trail,
+    The" already."""
+    words = "".join(c for c in unicodedata.normalize("NFKD", title) if not unicodedata.combining(c)).casefold()
+    for lead in (r"[\W_]+", r"ms-?dos\s*[:\-]\s*", r"[\W_]+", r"(?:the|an?)\s+(?=\S)", r"[\W_]+"):
+        words = re.sub("^" + lead, "", words)
+    return " ".join(words.split())
+
+
+def letter_of(filed: str) -> str:
+    """The choice of A to Z a title filed so belongs to: its first letter, or OTHER."""
+    return filed[0] if filed[:1] in LETTERS and filed else OTHER
+
+
+def game_id(identifier: str, taken: object) -> str:
     """A menu entry's id for an Archive item: its identifier in the console's letters,
     without the collection's "msdos_" ("traffic-department-2192-1994")."""
     words = re.sub(r"^msdos[_-]", "", identifier, flags=re.I)
@@ -204,10 +332,11 @@ def game_id(identifier: str, taken: set) -> str:
 
 def query_for(words: str) -> str:
     """The Archive's search for a player's words: every word in the title, within the
-    collection. Only letters, digits and spaces reach it."""
+    collection, less its adult games (NOT_ADULT). Of the player's words only letters,
+    digits and spaces reach it."""
     plain = re.sub(r"[^\w ]+", " ", words, flags=re.UNICODE).split()[:8]
     terms = " AND ".join(f"title:({word})" for word in plain)
-    return f"collection:{COLLECTION}" + (f" AND {terms}" if terms else "")
+    return f"collection:{COLLECTION}" + (f" AND {terms}" if terms else "") + NOT_ADULT
 
 
 def start_steps(start: str) -> str:
@@ -273,6 +402,13 @@ class Archive:
         self._ids: dict[str, str] = {}          # identifier -> game id
         self._popular: list[str] = []
         self._results: list[str] = []
+        self.all_saved = self.root / "all.json"
+        self._all: dict[str, list[dict]] = {}   # A to Z: a letter -> its games, in order
+        self._all_at = 0.0                      # when that list was fetched
+        self._all_tried = -ALL_AGAIN            # when a fetch of it last began
+        self._all_busy = False
+        self._all_said = ""                     # the notice A to Z shows: fetching, or why not
+        self._letter = LETTERS[0]               # the letter of A to Z last chosen
         self._query = ""
         self._installed: dict[str, dict] = {}   # game id -> its menu entry's "store" note
         self._status: dict[str, dict] = {}
@@ -302,10 +438,13 @@ class Archive:
                 self._status[gid] = {"state": "installed", "step": "", "progress": None, "error": ""}
             try:
                 saved = json.loads(self.saved.read_text(encoding="utf-8"))
-                self._popular = [self._add(item) for item in saved.get("items") or [] if self._good(item)]
+                if saved.get("filter") == FILTER:  # not a list from before adult games were left out
+                    self._popular = [self._add(item) for item in saved.get("items") or []
+                                     if self._good(item) and not is_adult(item)]
             except (OSError, ValueError, AttributeError):
                 pass
         threading.Thread(target=self._fetch_popular, daemon=True).start()
+        threading.Thread(target=self._read_all, daemon=True).start()
         threading.Thread(target=self._work, daemon=True).start()
 
     def close(self) -> None:
@@ -337,7 +476,7 @@ class Archive:
     def _add(self, item: dict, gid: str = "") -> str:
         """An item the Archive listed, kept under its game id. Call with the lock held."""
         identifier = item["identifier"]
-        gid = gid or self._ids.get(identifier) or game_id(identifier, set(self._items))
+        gid = gid or self._ids.get(identifier) or game_id(identifier, self._items)
         creator = item.get("creator")
         if isinstance(creator, list):
             creator = ", ".join(str(c) for c in creator[:2])
@@ -345,8 +484,7 @@ class Archive:
                             "year": str(item.get("year") or "")[:4], "creator": str(creator or "")[:80],
                             "downloads": int(item.get("downloads") or 0) if str(item.get("downloads") or "0").isdigit() else 0}
         self._ids[identifier] = gid
-        self._status.setdefault(gid, self._fresh())
-        return gid
+        return gid  # with no status of its own until it is asked for: A to Z lists thousands
 
     def _fresh(self) -> dict:
         return {"state": "get", "step": "", "progress": None, "error": ""}
@@ -362,11 +500,17 @@ class Archive:
         return body if raw else json.loads(body)
 
     def _search(self, query: str, rows: int) -> list[dict]:
-        fields = "".join(f"&fl[]={name}" for name in ("identifier", "title", "year", "creator", "downloads"))
+        """The games a search finds, most downloaded first, as _add() takes them. An
+        adult game the Archive's search let through (query_for() asks it not to) is
+        dropped here."""
+        fields = "".join(f"&fl[]={name}" for name in LISTED + ADULT_FIELDS)
         url = (f"{self.archive}/advancedsearch.php?q={urllib.parse.quote(query)}{fields}"
                f"&sort[]=downloads+desc&rows={rows}&page=1&output=json")
-        docs = (self._get(url).get("response") or {}).get("docs") or []
-        return [doc for doc in docs if self._good(doc)]
+        docs = [doc for doc in (self._get(url).get("response") or {}).get("docs") or [] if self._good(doc)]
+        kept = [{name: doc[name] for name in LISTED if name in doc} for doc in docs if not is_adult(doc)]
+        if len(kept) < len(docs):
+            self.log(f"archive: {len(docs) - len(kept)} adult games left out of what the search sent")
+        return kept
 
     def _fetch_popular(self) -> None:
         try:
@@ -378,7 +522,7 @@ class Archive:
                 self._notice = ""
                 self._rev += 1
             part = self.saved.with_name(self.saved.name + ".part")
-            part.write_text(json.dumps({"items": items}) + "\n", encoding="utf-8")
+            part.write_text(json.dumps({"filter": FILTER, "items": items}) + "\n", encoding="utf-8")
             os.replace(part, self.saved)
             self.log(f"archive: {len(items)} most played games listed")
         except (OSError, ValueError, AttributeError) as error:
@@ -387,6 +531,105 @@ class Archive:
                 self._notice = ("Could not reach the Internet Archive. These are the games listed before."
                                 if self._popular else "Could not reach the Internet Archive.")
                 self._rev += 1
+
+    # ---------------------------------------------------------------- A to Z
+
+    def _file_all(self, items: list[dict], fetched: float) -> None:
+        """Every game of the collection, filed under its letter. Call with the lock held."""
+        filed = sorted(((filed_as(str(item.get("title") or item["identifier"])), item["identifier"].lower(), item)
+                        for item in items), key=lambda one: one[:2])
+        self._all = {}
+        for words, _, item in filed:
+            self._all.setdefault(letter_of(words), []).append(item)
+        self._all_at = fetched
+
+    def _read_all(self) -> None:
+        """As the source opens: the list saved on the card, if it was made under these
+        rules (FILTER), and the oldest of the pictures past KEPT_COVERS taken away."""
+        try:
+            saved = json.loads(self.all_saved.read_text(encoding="utf-8"))
+            items = [item for item in saved.get("items") or [] if self._good(item) and not is_adult(item)]
+            if saved.get("filter") == FILTER and items:
+                with self._lock:
+                    if not self._all:
+                        self._file_all(items, float(saved.get("fetched") or 0))
+                        self._rev += 1
+                self.log(f"archive: A to Z: {len(items)} games, saved {time.strftime('%Y-%m-%d', time.localtime(self._all_at))}")
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+        try:
+            tiles = sorted((f for f in self.covers.iterdir() if f.name.startswith("ia-") and f.suffix in
+                            {suffix for _, suffix in COVER_KINDS}), key=lambda f: f.stat().st_mtime)
+            for tile in tiles[:max(0, len(tiles) - KEPT_COVERS)]:
+                tile.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    def _want_all(self) -> None:
+        """A screen is at A to Z: fetch the list if there is none, or it is a week old.
+        Call with the lock held."""
+        now = time.monotonic()
+        stale = time.time() - self._all_at > ALL_DAYS * 86400
+        if self._all_busy or not (stale or not self._all) or now - self._all_tried < ALL_AGAIN:
+            return
+        self._all_busy, self._all_tried = True, now
+        if not self._all:
+            self._all_said = "Fetching the Internet Archive's list of all its games: a few seconds."
+            self._rev += 1
+        threading.Thread(target=self._fetch_all, daemon=True).start()
+
+    def _fetch_all(self) -> None:
+        """The collection's whole list, less its adult games, from the Archive's scrape
+        API: a call for every ALL_COUNT games, each after the first with the cursor
+        the one before gave."""
+        fields = ",".join(LISTED + tuple(name for name in ADULT_FIELDS if name != "description"))
+        try:
+            items: list[dict] = []
+            cursor = ""
+            for _ in range(ALL_CALLS):
+                url = (f"{self.archive}/services/search/v1/scrape?q={urllib.parse.quote(query_for(''))}"
+                       f"&fields={fields}&count={ALL_COUNT}" + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""))
+                answer = self._get(url, timeout=120)
+                docs = [doc for doc in answer.get("items") or [] if self._good(doc)]
+                items += [{name: doc[name] for name in LISTED if doc.get(name) is not None}
+                          for doc in docs if not is_adult(doc)]
+                cursor = str(answer.get("cursor") or "")
+                if not cursor:
+                    break
+                with self._lock:
+                    if not self._all:
+                        self._all_said = (f"Fetching the Internet Archive's list of all its games: {len(items):,} "
+                                          f"of {int(answer.get('total') or 0) + len(items):,} so far.")
+                        self._rev += 1
+            if not items:
+                raise ValueError("it listed no games")
+            fetched = time.time()
+            with self._lock:
+                self._file_all(items, fetched)
+                self._all_said = ""
+                self._all_busy = False
+                self._rev += 1
+            part = self.all_saved.with_name(self.all_saved.name + ".part")
+            part.write_text(json.dumps({"filter": FILTER, "fetched": fetched, "items": items}) + "\n", encoding="utf-8")
+            os.replace(part, self.all_saved)
+            self.log(f"archive: A to Z: {len(items)} games listed")
+        except (OSError, ValueError, AttributeError, TypeError) as error:
+            self.log(f"archive: A to Z: {error!r}")
+            with self._lock:
+                self._all_busy = False
+                self._all_said = "Could not reach the Internet Archive for the list of all its games."
+                if self._all:
+                    self._all_said += time.strftime(" This is its list of %-d %B %Y.", time.localtime(self._all_at))
+                self._rev += 1
+
+    def _a_to_z(self, choice: object) -> tuple[str, int]:
+        """A screen's choice at A to Z, "s" or "s:300": the letter, and how many of its
+        games to send. Another choice ("all", from a screen that has just come) is
+        the letter chosen last."""
+        letter, _, upto = str(choice or "").partition(":")
+        if letter not in LETTERS + OTHER or not letter:
+            letter = self._letter
+        return letter, min(max(int(upto), PAGE), 100000) if upto.isdigit() else PAGE
 
     def search(self, words: object) -> dict:
         """A phone's search: its results become the Search section, on both screens."""
@@ -436,15 +679,17 @@ class Archive:
         with self._lock:
             games = [self._row(gid) for gid in self._status
                      if self._status[gid]["state"] != "get" or self._status[gid]["error"]]
+            at_all = self._chosen_section() == "az"
             return {
                 "rev": self._rev, "console": self.console, "address": self.address,
                 "signsIn": False, "account": None, "offline": False, "signin": "",
                 "searches": True, "query": self._query,
-                "ready": True, "notice": self._notice, "free": free, "games": games,
+                "ready": True, "notice": self._all_said if at_all else self._notice, "free": free, "games": games,
                 "owned": None, "ownedRev": 0, "ownedNote": "",
                 "hardware": catalogue.hardware_words(self.hardware["board"], self.hardware["memory"])
                 if self.hardware else "",
-                "sections": self._sections(), "section": self._chosen_section(), "filter": "all",
+                "sections": self._sections(), "section": self._chosen_section(),
+                "filter": self._letter if at_all else "all",
                 "badges": [{"level": level, "label": label, "meaning": meaning}
                            for level, (label, meaning) in catalogue.BADGES.items()],
                 "credit": "From the Internet Archive's software library. Each game belongs to its makers.",
@@ -457,6 +702,10 @@ class Archive:
         out.append({"id": "popular", "title": "Most played"})
         if any(status["state"] != "get" for status in self._status.values()):
             out.append({"id": "installed", "title": "Installed"})
+        # Last, since the TV's left and right keys go through its letters one by one.
+        out.append({"id": "az", "title": "A to Z", "choices": [
+            {"id": letter, "title": letter.upper(), "count": len(self._all.get(letter, []))}
+            for letter in LETTERS + OTHER]})
         return out
 
     def _chosen_section(self) -> str:
@@ -470,11 +719,27 @@ class Archive:
             if section != self._section:
                 self._section = str(section)
                 self._rev += 1
+            if section == "az":
+                letter, _ = self._a_to_z(choice)
+                if letter != self._letter:
+                    self._letter = letter
+                    self._rev += 1
+                self._want_all()
 
     def shelf(self, section: object, choice: object = "all") -> dict:
         with self._lock:
             if section not in {s["id"] for s in self._sections()}:
                 section = self._chosen_section()
+            if section == "az":
+                self._want_all()
+                letter, upto = self._a_to_z(choice)
+                games = self._all.get(letter, [])
+                # What a phone writes over them: "S: 1,021 games", once the list has come.
+                heading = f"{letter.upper()}: {len(games):,} game{'' if len(games) == 1 else 's'}"
+                return {"rev": self._rev, "section": section, "filter": letter,
+                        "rows": [self._row(self._add(item)) for item in games[:upto]],
+                        "total": len(games), "more": len(games) > upto,
+                        "heading": heading if self._all else "A to Z"}
             if section == "search":
                 chosen = list(self._results)
             elif section == "installed":
@@ -550,6 +815,8 @@ class Archive:
             status = self._status.setdefault(gid, self._fresh())
             if status["state"] != "get":
                 raise Refused("That game is already installed, or on its way.")
+            if is_adult(self._items[gid]):  # one this console had installed, and has removed
+                raise Refused(ADULT)
             try:
                 self._check_room(gid, 0)
             except Refused as refusal:
@@ -656,6 +923,8 @@ class Archive:
         except (OSError, ValueError) as error:
             raise Refused("Could not reach the Internet Archive.") from error
         meta = record.get("metadata") or {}
+        if is_adult(dict(meta, identifier=identifier)):  # its whole record may say what a search's row did not
+            raise Refused(ADULT)
         if str(meta.get("emulator") or "").lower() != "dosbox" or str(meta.get("emulator_ext") or "zip").lower() != "zip":
             raise Refused("The Internet Archive does not run it in DOSBox, so this console cannot yet.")
         start = str(meta.get("emulator_start") or "")

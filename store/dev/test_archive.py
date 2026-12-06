@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "pi" / "backend"))
@@ -53,6 +54,8 @@ class FakeArchive:
         self.files: dict[tuple[str, str], bytes] = {}
         self.asked: list[str] = []
         self.broken = False
+        self.leaves_out = False  # whether its search does what "AND NOT" asks, as the real one does
+        self.a_call = 3  # games its list of everything gives a call, whatever is asked for
         world = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
@@ -73,6 +76,8 @@ class FakeArchive:
                 url = urllib.parse.urlsplit(self.path)
                 if url.path == "/advancedsearch.php":
                     return self._send(200, json.dumps(world.search(urllib.parse.parse_qs(url.query))).encode())
+                if url.path == "/services/search/v1/scrape":
+                    return self._send(200, json.dumps(world.scrape(urllib.parse.parse_qs(url.query))).encode())
                 parts = [urllib.parse.unquote(p) for p in url.path.strip("/").split("/")]
                 if parts[0] == "metadata" and parts[1] in world.items:
                     return self._send(200, json.dumps(world.record(parts[1])).encode())
@@ -89,27 +94,54 @@ class FakeArchive:
         self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
 
     def add(self, identifier: str, title: str, files: dict, start: str, downloads: int, year: str = "1994",
-            emulator: str = "dosbox", md5: str = "") -> None:
+            emulator: str = "dosbox", md5: str = "", listed: dict | None = None, **said) -> None:
+        """A game. `said` is more of its record (subject, description, mobygames_narrative),
+        and `listed` what a search's row says of those, where that is not the same."""
         data = zipped(files)
         name = identifier.replace("msdos_", "") + ".zip"
         self.files[(identifier, name)] = data
         self.items[identifier] = {"title": title, "year": year, "downloads": downloads, "start": start,
                                   "emulator": emulator, "zip": name, "size": len(data),
-                                  "md5": md5 or hashlib.md5(data).hexdigest()}
+                                  "md5": md5 or hashlib.md5(data).hexdigest(), "said": said,
+                                  "listed": said if listed is None else listed}
 
     def search(self, query: dict) -> dict:
         q = query["q"][0]
         assert q.startswith("collection:softwarelibrary_msdos_games"), q
-        words = [part.split("title:(")[1].rstrip(")").lower() for part in q.split(" AND ")[1:]]
-        found = [dict(identifier=i, title=it["title"], year=it["year"], downloads=it["downloads"], creator="Maker")
+        parts = q.split(" AND ")[1:]
+        words = [part.split("title:(")[1].rstrip(")").lower() for part in parts if part.startswith("title:(")]
+        fields = query.get("fl[]", [])
+        found = [dict({k: v for k, v in it["listed"].items() if k in fields},
+                      identifier=i, title=it["title"], year=it["year"], downloads=it["downloads"], creator="Maker")
                  for i, it in self.items.items() if all(w in it["title"].lower() for w in words)]
+        if self.leaves_out and any(part.startswith("NOT ") for part in parts):
+            found = [doc for doc in found if not archive.is_adult(doc)]
         found.sort(key=lambda d: -d["downloads"])
         return {"response": {"numFound": len(found), "docs": found[:int(query["rows"][0])]}}
 
+    def scrape(self, query: dict) -> dict:
+        """Its list of everything a search finds: some games a call, and a cursor for
+        the rest. A game is told as its search tells it, year and downloads as numbers."""
+        q = query["q"][0]
+        assert q.startswith("collection:softwarelibrary_msdos_games"), q
+        assert 100 <= int(query["count"][0]) <= 10000, query["count"]
+        fields = query["fields"][0].split(",")
+        found = [dict({k: v for k, v in it["listed"].items() if k in fields}, identifier=i, title=it["title"],
+                      year=int(it["year"]), downloads=it["downloads"], creator=["Maker", "Other"])
+                 for i, it in sorted(self.items.items())]
+        if self.leaves_out and " AND NOT " in q:
+            found = [doc for doc in found if not archive.is_adult(doc)]
+        start = int((query.get("cursor") or ["0"])[0])
+        answer = {"items": found[start:start + self.a_call], "total": len(found) - start,
+                  "count": len(found[start:start + self.a_call])}
+        if start + self.a_call < len(found):
+            answer["cursor"] = str(start + self.a_call)
+        return answer
+
     def record(self, identifier: str) -> dict:
         it = self.items[identifier]
-        return {"metadata": {"identifier": identifier, "title": it["title"], "emulator": it["emulator"],
-                             "emulator_ext": "zip", "emulator_start": it["start"], "year": it["year"]},
+        return {"metadata": dict(it["said"], identifier=identifier, title=it["title"], emulator=it["emulator"],
+                                 emulator_ext="zip", emulator_start=it["start"], year=it["year"]),
                 "files": [{"name": "00cover.jpg", "source": "original", "format": "JPEG", "size": "10"},
                           {"name": it["zip"], "source": "original", "format": "ZIP", "size": str(it["size"]),
                            "md5": it["md5"]}]}
@@ -156,9 +188,20 @@ class ArchiveClient(Client):
         with urllib.request.urlopen(self.base + "/api/state?source=archive", timeout=5) as answer:
             return json.loads(answer.read())
 
-    def shelf(self, section: str) -> dict:
-        with urllib.request.urlopen(f"{self.base}/api/shelf?source=archive&section={section}", timeout=5) as answer:
+    def shelf(self, section: str, choice: str = "all") -> dict:
+        address = f"{self.base}/api/shelf?source=archive&section={section}&filter={urllib.parse.quote(choice)}"
+        with urllib.request.urlopen(address, timeout=5) as answer:
             return json.loads(answer.read())
+
+    def letter(self, choice: str, seconds: float = 10.0) -> dict:
+        """A to Z's games under a letter, once its list has come."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            shelf = self.shelf("az", choice)
+            if " game" in shelf["heading"]:
+                return shelf
+            time.sleep(0.02)
+        raise AssertionError(f"A to Z never came: {self.state()['notice']!r}")
 
     def row(self, gid: str) -> dict:
         for section in ("search", "popular", "installed"):
@@ -198,7 +241,7 @@ class ArchiveTest(unittest.TestCase):
         state = client.state()
         self.assertTrue(state["searches"])
         self.assertFalse(state["signsIn"])
-        self.assertEqual([s["id"] for s in state["sections"]], ["popular"])
+        self.assertEqual([s["id"] for s in state["sections"]], ["popular", "az"])
         self.assertEqual([r["title"] for r in client.shelf("popular")["rows"]],
                          ["Prince of Persia", "Doom 2 (MS-DOS)", "Traffic Department 2192"])
         status, answer = client.post("/api/search", {"source": "archive", "q": "traffic  dep*"})
@@ -215,6 +258,19 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(client.post("/api/search", {"source": "archive", "q": "  ?! "})[0], 400)
         self.assertIn("title:(traffic) AND title:(dep)", urllib.parse.unquote(
             next(a for a in self.world.ia.asked if "traffic" in a)).replace("+", " "))
+
+    def test_the_menu_opens_get_games_on_an_installed_games_page(self) -> None:
+        """The Store page button of the menu's games list, on a game from here (hub.show)."""
+        client = self.world.open()
+        client.post("/api/search", {"source": "archive", "q": "traffic"})
+        client.press("/api/install", "traffic-department-2192-1994")
+        client.wait("traffic-department-2192-1994", "installed")
+        self.assertTrue(client.hub.show(self.world.games_dir / "archive-traffic-department-2192-1994"))
+        state = client.state()
+        self.assertEqual(state["show"], {"source": "archive", "section": "installed",
+                                         "key": "traffic-department-2192-1994", "n": 1})
+        self.assertEqual(state["section"], "installed")  # not the search it was found by
+        self.assertEqual(client.shelf("installed")["rows"][0]["key"], "traffic-department-2192-1994")
 
     def test_a_game_installs_and_starts_in_dosbox_as_the_archive_starts_it(self) -> None:
         client = self.world.open()
@@ -237,7 +293,7 @@ class ArchiveTest(unittest.TestCase):
         self.assertIn("[cpu]\ncore=auto\ncycles=max", conf)  # a game from 1994
         self.assertEqual(entry["store"]["year"], 1994)
         self.assertFalse(any((self.world.home / "archive" / "downloads").iterdir()))
-        self.assertEqual(client.state()["sections"][-1]["id"], "installed")
+        self.assertEqual([s["id"] for s in client.state()["sections"]], ["search", "popular", "installed", "az"])
 
     def conf(self, gid: str) -> str:
         return (self.world.home / "archive" / "games" / gid / "console-dosbox.conf").read_text()
@@ -356,6 +412,229 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(again.row("doom-2")["state"], "installed")
         self.assertEqual(again.post("/api/search", {"source": "archive", "q": "doom"})[0], 400)
 
+    def adult_games(self) -> None:
+        """Five adult games in the stand-in Archive, each told a different way, all of
+        them downloaded more than anything else there."""
+        ia, exe = self.world.ia, {"GO.EXE": "MZ"}
+        ia.add("msdos_Toi_Acid_Game_1989", "Toi Acid Game", exe, "GO.EXE", 990000, mobygames_narrative="Adult")
+        ia.add("blonde_202204", "American Blonde", exe, "GO.EXE", 980000, subject="NSFW")
+        ia.add("msdos_Porkys_Strip_Poker_1993", "Porky's Strip Poker", exe, "GO.EXE", 970000)
+        ia.add("koulu3", "Koulu 3", exe, "GO.EXE", 960000, subject=["pc", "dos"],
+               description="A text-based adventure game with <b>sexual content</b>. For DOS.")
+        ia.add("msdos_Seasons_of_Sakura_1997", "Seasons of Sakura", exe, "GO.EXE", 950000)
+
+    def test_adult_games_are_not_listed_or_found(self) -> None:
+        self.adult_games()
+        client = self.world.open()  # the stand-in's search sends them all: the console drops them
+        self.assertEqual([r["title"] for r in client.shelf("popular")["rows"]],
+                         ["Prince of Persia", "Doom 2 (MS-DOS)", "Traffic Department 2192"])
+        self.assertIn("5 adult games left out", " ".join(map(str, self.world.logged)))
+        for words in ("strip poker", "koulu", "sakura", "toi"):
+            status, answer = client.post("/api/search", {"source": "archive", "q": words})
+            self.assertEqual((status, answer["found"]), (200, 0), words)
+            self.assertEqual(client.shelf("search")["rows"], [])
+        self.assertEqual(client.post("/api/search", {"source": "archive", "q": "persia"})[1]["found"], 1)
+        for gid in ("porkys-strip-poker-1993", "koulu3"):  # an id not listed is not installed either
+            self.assertEqual(client.press("/api/install", gid)[0], 400)
+        saved = json.loads((self.world.home / "archive" / "popular.json").read_text())
+        self.assertEqual(saved["filter"], archive.FILTER)
+        self.assertEqual([item["identifier"] for item in saved["items"]],
+                         ["msdos_Prince_of_Persia_1990", "Doom-2", "msdos_Traffic_Department_2192_1994"])
+        self.assertNotIn("description", saved["items"][0])
+
+    def test_the_search_is_asked_to_leave_adult_games_out(self) -> None:
+        self.adult_games()
+        self.world.ia.leaves_out = True  # as the real Archive's search does
+        client = self.world.open()
+        self.assertEqual(len(client.shelf("popular")["rows"]), 3)
+        self.assertNotIn("left out", " ".join(map(str, self.world.logged)))  # none reached the console
+        asked = urllib.parse.unquote(next(a for a in self.world.ia.asked if "advancedsearch" in a)).replace("+", " ")
+        self.assertIn('NOT mobygames_narrative:("adult")', asked)
+        self.assertIn("fl[]=mobygames_narrative", asked)
+
+    def test_a_game_whose_own_record_says_it_is_adult_is_not_installed(self) -> None:
+        # Its row in a search says nothing, and its own record does: asked for, it is refused.
+        self.world.ia.add("msdos_Quiet_One_1991", "Quiet One", {"GO.EXE": "MZ"}, "GO.EXE", 5, listed={},
+                          mobygames_narrative="Adult, Comedy")
+        client = self.world.open()
+        self.assertEqual(client.press("/api/install", "quiet-one-1991")[0], 200)
+        end = time.monotonic() + 10
+        while not client.row("quiet-one-1991")["error"] and time.monotonic() < end:
+            time.sleep(0.02)
+        row = client.row("quiet-one-1991")
+        self.assertEqual((row["state"], row["error"]), ("get", archive.ADULT))
+        self.assertFalse((self.world.games_dir / "archive-quiet-one-1991").exists())
+        self.assertFalse(any("Quiet_One" in a and "/download/" in a for a in self.world.ia.asked))
+
+    def test_a_list_saved_before_adult_games_were_left_out_is_not_shown(self) -> None:
+        saved = self.world.home / "archive" / "popular.json"
+        saved.parent.mkdir(parents=True)
+        saved.write_text(json.dumps({"items": [{"identifier": "msdos_Toi_Acid_Game_1989", "title": "Toi Acid Game"},
+                                               {"identifier": "Doom-2", "title": "Doom 2 (MS-DOS)"}]}))
+        self.world.ia.broken = True
+        client = self.world.open()
+        self.assertEqual(client.shelf("popular")["rows"], [])
+        self.assertEqual(client.state()["notice"], "Could not reach the Internet Archive.")
+
+    def test_an_adult_game_installed_before_stays_to_play_or_remove(self) -> None:
+        self.adult_games()
+        gid = "porkys-strip-poker-1993"
+        with mock.patch.object(archive, "is_adult", lambda record: False):  # a console from before 2026-12-06
+            client = self.world.open()
+            client.press("/api/install", gid)
+            client.wait(gid, "installed")
+            client.store.close()
+        again = self.world.open()
+        self.assertEqual([r["title"] for r in again.shelf("installed")["rows"]], ["Porky's Strip Poker"])
+        self.assertNotIn(gid, [r["id"] for r in again.shelf("popular")["rows"]])
+        self.assertTrue((self.world.games_dir / ("archive-" + gid) / "run.sh").is_file())
+        again.press("/api/remove", gid)
+        end = time.monotonic() + 10
+        while (self.world.games_dir / ("archive-" + gid)).exists() and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertFalse((self.world.games_dir / ("archive-" + gid)).exists())
+        self.assertEqual([s["id"] for s in again.state()["sections"]], ["popular", "az"])  # and Installed has gone
+        status, answer = again.press("/api/install", gid)  # removed, it is not to be had again
+        self.assertEqual((status, answer["error"]), (400, archive.ADULT))
+
+    def a_to_z_games(self) -> None:
+        """Games whose titles are filed under letters other than their first signs."""
+        ia, exe = self.world.ia, {"GO.EXE": "MZ"}
+        ia.add("The_Ultimate_Doom", "The Ultimate Doom", exe, "GO.EXE", 9)
+        ia.add("ALLEY_CGA", "MS-DOS: Alley Cat (CGA Graphics)", exe, "GO.EXE", 8)
+        ia.add("msdos_Elan_1990", "\u00c9lan", exe, "GO.EXE", 7)
+        ia.add("msdos_1_Ton_1996", "1 Ton", exe, "GO.EXE", 6)
+        ia.add("msdos_Nam_1965-1975_1991", "'Nam 1965-1975", exe, "GO.EXE", 5)
+        ia.add("popo_car", "\u99ac\u8def\u82f1\u96c4 - Popo Car", exe, "GO.EXE", 4)
+
+    def test_a_to_z_lists_every_game_under_its_letter(self) -> None:
+        self.a_to_z_games()
+        self.adult_games()
+        client = self.world.open()
+        letters = client.state()["sections"][-1]
+        self.assertEqual((letters["id"], letters["title"]), ("az", "A to Z"))
+        self.assertEqual("".join(c["title"] for c in letters["choices"]), "ABCDEFGHIJKLMNOPQRSTUVWXYZ#")
+        self.assertFalse(any("scrape" in asked for asked in self.world.ia.asked))  # not until somebody looks
+        self.assertEqual(client.post("/api/section", {"source": "archive", "section": "az", "filter": "d"})[0], 200)
+        shelf = client.letter("d")
+        self.assertEqual((shelf["section"], shelf["filter"], shelf["total"], shelf["more"]), ("az", "d", 1, False))
+        self.assertEqual(shelf["heading"], "D: 1 game")
+        self.assertEqual([r["title"] for r in shelf["rows"]], ["Doom 2 (MS-DOS)"])
+        state = client.state()
+        self.assertEqual((state["section"], state["filter"], state["notice"]), ("az", "d", ""))
+        for letter, titles in (("u", ["The Ultimate Doom"]), ("a", ["MS-DOS: Alley Cat (CGA Graphics)"]),
+                               ("e", ["\u00c9lan"]), ("n", ["'Nam 1965-1975"]), ("p", ["Prince of Persia"]),
+                               ("t", ["Traffic Department 2192"]), ("m", []), ("s", []), ("b", []),
+                               ("#", ["1 Ton", "\u99ac\u8def\u82f1\u96c4 - Popo Car"])):
+            self.assertEqual([r["title"] for r in client.shelf("az", letter)["rows"]], titles, letter)
+        # Four of the five adult games the stand-in sent were dropped here, by a mark, a tag,
+        # a title or the list. The fifth is told only by its description, which this list
+        # is fetched without (it is 1 KB a game): that one is the Archive's search to leave
+        # out, as the real one does, and the console's to refuse when its record is read.
+        self.assertEqual([r["title"] for r in client.shelf("az", "k")["rows"]], ["Koulu 3"])
+        self.assertEqual(client.press("/api/install", "koulu3")[0], 200)
+        end = time.monotonic() + 10
+        while not client.shelf("az", "k")["rows"][0]["error"] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(client.shelf("az", "k")["rows"][0]["error"], archive.ADULT)
+        counts = {c["id"]: c["count"] for c in client.state()["sections"][-1]["choices"]}
+        self.assertEqual((counts["d"], counts["#"], counts["z"], sum(counts.values())), (1, 2, 0, 10))
+        # A screen that names no letter is given the one chosen last, on the phone or the TV.
+        self.assertEqual(client.shelf("az")["filter"], "d")
+        client.post("/api/section", {"source": "archive", "section": "az", "filter": "#"})
+        self.assertEqual((client.state()["filter"], client.shelf("az", "all")["filter"]), ("#", "#"))
+        # It came a few games a call, each call after the first from where the last ended.
+        calls = [urllib.parse.parse_qs(urllib.parse.urlsplit(a).query) for a in self.world.ia.asked if "/scrape" in a]
+        self.assertEqual([call.get("cursor", [""])[0] for call in calls], ["", "3", "6", "9", "12"])
+        self.assertIn(" AND NOT mobygames_narrative:", calls[0]["q"][0])
+        self.assertNotIn("description", calls[0]["fields"][0])
+        saved = json.loads((self.world.home / "archive" / "all.json").read_text())
+        self.assertEqual((saved["filter"], len(saved["items"])), (archive.FILTER, 10))
+        self.assertEqual(saved["items"][0], {"identifier": "ALLEY_CGA", "title": "MS-DOS: Alley Cat (CGA Graphics)",
+                                             "year": 1994, "creator": ["Maker", "Other"], "downloads": 8})
+        # A game found there installs as any other.
+        self.assertEqual(client.press("/api/install", "the-ultimate-doom")[0], 200)
+        client.wait("the-ultimate-doom", "installed")
+        self.assertEqual(self.entry("the-ultimate-doom")["title"], "The Ultimate Doom")
+
+    def test_a_letter_comes_a_hundred_games_at_a_time(self) -> None:
+        self.world.ia.a_call = 100
+        for n in range(250, 0, -1):
+            self.world.ia.add(f"game_{n:03}", f"Game {n:03}", {}, "GO.EXE", n)
+        client = self.world.open()
+        first = client.letter("g")
+        self.assertEqual((len(first["rows"]), first["total"], first["more"]), (100, 250, True))
+        self.assertEqual(first["heading"], "G: 250 games")
+        self.assertEqual([r["title"] for r in first["rows"][:2] + first["rows"][-1:]], ["Game 001", "Game 002", "Game 100"])
+        more = client.shelf("az", "g:200")
+        self.assertEqual((len(more["rows"]), more["more"], more["filter"]), (200, True, "g"))
+        every = client.shelf("az", "g:300")
+        self.assertEqual((len(every["rows"]), every["more"], every["rows"][-1]["title"]), (250, False, "Game 250"))
+        self.assertEqual(len(client.shelf("az", "g:7")["rows"]), 100)   # never fewer than a hundred
+        self.assertEqual(client.state()["games"], [])                   # nothing asked for, nothing kept of them
+
+    def test_a_to_z_is_kept_a_week_and_shown_when_the_archive_cannot_be_reached(self) -> None:
+        self.a_to_z_games()
+        client = self.world.open()
+        client.letter("u")
+        client.store.close()
+        calls = len([a for a in self.world.ia.asked if "/scrape" in a])
+        saved = self.world.home / "archive" / "all.json"
+        # Opened again the same day: the saved list, and the Archive is not asked.
+        self.world.ia.add("Zeta", "Zeta", {}, "GO.EXE", 1)
+        again = self.world.open()
+        self.assertEqual([r["title"] for r in again.letter("u")["rows"]], ["The Ultimate Doom"])
+        self.assertEqual(again.shelf("az", "z")["rows"], [])
+        self.assertEqual(len([a for a in self.world.ia.asked if "/scrape" in a]), calls)
+        again.store.close()
+        # A week on, with no Archive: the saved list still, and words that say whose day it is.
+        old = json.loads(saved.read_text())
+        old["fetched"] = time.time() - 8 * 86400
+        saved.write_text(json.dumps(old))
+        self.world.ia.broken = True
+        later = self.world.open()
+        later.post("/api/section", {"source": "archive", "section": "az", "filter": "u"})
+        self.assertEqual([r["title"] for r in later.letter("u")["rows"]], ["The Ultimate Doom"])
+        end = time.monotonic() + 5
+        while not later.state()["notice"] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertRegex(later.state()["notice"], r"^Could not reach the Internet Archive for the list of all its "
+                                                  r"games\. This is its list of \d+ \w+ \d{4}\.$")
+        later.store.close()
+        # A week on, with the Archive: fetched again, and the new game is there.
+        self.world.ia.broken = False
+        last = self.world.open()
+        last.letter("z")
+        end = time.monotonic() + 5
+        while not last.shelf("az", "z")["rows"] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual([r["title"] for r in last.shelf("az", "z")["rows"]], ["Zeta"])
+        self.assertGreater(json.loads(saved.read_text())["fetched"], time.time() - 60)
+
+    def test_with_no_list_and_no_archive_a_to_z_says_so(self) -> None:
+        self.world.ia.broken = True
+        client = self.world.open()
+        client.post("/api/section", {"source": "archive", "section": "az"})
+        end = time.monotonic() + 5
+        while "Could not" not in client.state()["notice"] and time.monotonic() < end:
+            time.sleep(0.02)
+        self.assertEqual(client.state()["notice"], "Could not reach the Internet Archive for the list of all its games.")
+        shelf = client.shelf("az", "a")
+        self.assertEqual((shelf["rows"], shelf["heading"], shelf["more"]), ([], "A to Z", False))
+
+    def test_the_oldest_pictures_go_past_the_number_kept(self) -> None:
+        covers = self.world.home / "covers"
+        covers.mkdir(parents=True)
+        for age, name in enumerate(("ia-newest.jpg", "ia-newer.png", "ia-old.jpg", "ia-oldest.jpg", "12345.png")):
+            (covers / name).write_bytes(b"x")
+            os.utime(covers / name, (1_700_000_000 - age * 1000, 1_700_000_000 - age * 1000))
+        with mock.patch.object(archive, "KEPT_COVERS", 2):
+            self.world.open()
+            end = time.monotonic() + 5
+            while (covers / "ia-old.jpg").exists() and time.monotonic() < end:
+                time.sleep(0.02)
+        self.assertEqual(sorted(f.name for f in covers.iterdir()), ["12345.png", "ia-newer.png", "ia-newest.jpg"])
+
     def test_without_dosbox_nothing_installs(self) -> None:
         client = self.world.open()
         client.store.dosbox = ""
@@ -397,8 +676,79 @@ class PartsTest(unittest.TestCase):
 
     def test_queries_hold_only_words(self) -> None:
         self.assertEqual(archive.query_for('traffic") OR (x'),
-                         "collection:softwarelibrary_msdos_games AND title:(traffic) AND title:(OR) AND title:(x)")
-        self.assertEqual(archive.query_for(""), "collection:softwarelibrary_msdos_games")
+                         "collection:softwarelibrary_msdos_games AND title:(traffic) AND title:(OR) AND title:(x)"
+                         + archive.NOT_ADULT)
+        self.assertEqual(archive.query_for(""), "collection:softwarelibrary_msdos_games" + archive.NOT_ADULT)
+        self.assertIn(' AND NOT title:("sex" OR ', archive.NOT_ADULT)
+        self.assertIn('"strip poker"', archive.NOT_ADULT)
+        self.assertIn(' AND NOT subject:("nsfw" OR ', archive.NOT_ADULT)
+
+    def test_titles_are_filed_under_their_first_word_that_counts(self) -> None:
+        for title, filed, letter in (
+            ("Prince of Persia", "prince of persia", "p"),
+            ("The Ultimate Doom", "ultimate doom", "u"),
+            ("MS-DOS: Prince of Persia (CGA Graphics and PC Speaker)", "prince of persia (cga graphics and pc speaker)", "p"),
+            ("MS-DOS - The Secret of Monkey Island", "secret of monkey island", "s"),
+            ("A Mind Forever Voyaging", "mind forever voyaging", "m"),
+            ("An American Tail", "american tail", "a"),
+            ("A-Train", "a-train", "a"),
+            ("Oregon Trail, The", "oregon trail, the", "o"),
+            ("'Nam 1965-1975", "nam 1965-1975", "n"),
+            ("(Did I Ever Tell You)", "did i ever tell you)", "d"),
+            ("$100,000 Pyramid", "100,000 pyramid", "#"),
+            ("\u00c9lan  Vital", "elan vital", "e"),
+            ("\ub300\ud56d\ud574\uc2dc\ub300 2", "\u1103\u1162\u1112\u1161\u11bc\u1112\u1162\u1109\u1175\u1103\u1162 2", "#"),
+            ("The", "the", "t"),
+            ("", "", "#"),
+        ):
+            self.assertEqual((archive.filed_as(title), archive.letter_of(archive.filed_as(title))), (filed, letter), title)
+
+    def test_adult_games_are_told_by_their_records(self) -> None:
+        # Records as the Archive gave them on 2026-12-06, cut down to what tells.
+        for record in (
+            {"identifier": "msdos_Cobra_Mission_1992", "title": "Cobra Mission", "mobygames_narrative": "Adult"},
+            {"identifier": "msdos_Fascination_1991", "title": "Fascination",
+             "mobygames_narrative": "Adult, Detective / Mystery"},
+            {"identifier": "x", "title": "X", "mobygames_narrative": ["Comedy", "Adult"]},
+            {"identifier": "x", "title": "X", "mobygames_esrb_rating": "Adults Only"},
+            {"identifier": "blonde_202204", "title": "American Blonde", "subject": "NSFW"},
+            {"identifier": "planet-of-lust-vga", "title": "Planet", "subject": ["dos", "vga", "adult"]},
+            {"identifier": "x", "title": "X", "subject": "dos; erotica; shareware"},
+            {"identifier": "msdos_Porkys_Strip_Poker_1993", "title": "Porky's Strip Poker "},
+            {"identifier": "msdos_Playhouse_Strippoker_1988", "title": "Playhouse Strippoker"},
+            {"identifier": "msdos_Softporn_II_1985", "title": "Softporn II"},
+            {"identifier": "msdos_Biing_Sex_Intrigue_and_Scalpels_1995", "title": "Biing! Sex, Intrigue and Scalpels"},
+            {"identifier": "larry_202209", "title": "larry_leisure_suit"},
+            {"identifier": "LSL_EGA", "title": "MS-DOS: Leisure Suit Larry (EGA Graphics)"},
+            {"identifier": "agi_fuck-quest-2", "title": "A quest"},  # by its identifier
+            {"identifier": "Plumbers_Dont_Wear_Ties_PC_Version", "title": "Plumbers Dont Wear Ties PC Version",
+             "description": "Audience: Not suitable for children under age 13, contains nudity and sexual content"},
+            {"identifier": "x", "title": "X", "description": "<p>XXX-rated multimedia <i>shareware</i></p>"},
+            {"identifier": "x", "title": "X", "description": ["A sequel.", "It&#39;s for Adults Only!"]},
+            {"identifier": "msdos_Penthouse_-_Hot_Numbers_Deluxe_1993", "title": "Penthouse - Hot Numbers Deluxe"},
+            {"identifier": "msdos_Leather_Goddesses_of_Phobos_1986", "title": "Leather Goddesses of Phobos"},
+        ):
+            self.assertTrue(archive.is_adult(record), record)
+        for record in (
+            {"identifier": "msdos_DOOM_1993", "title": "DOOM", "mobygames_esrb_rating": "Mature",
+             "description": "ESRB Rating Mature Description The Union Aerospace Corporation"},
+            {"identifier": "msdos_SimFarm_1993", "title": "SimFarm", "mobygames_esrb_rating": "Kids to Adults"},
+            {"identifier": "msdos_Elvira_-_Mistress_of_the_Dark_1990", "title": "Elvira - Mistress of the Dark",
+             "mobygames_narrative": "Horror"},
+            {"identifier": "msdos_Titanic_1991", "title": "Titanic"},
+            {"identifier": "msdos_Denarius_Avaricius_Sextus_1992", "title": "Denarius Avaricius Sextus"},
+            {"identifier": "agt_thestrip", "title": "Cruising the Strip", "subject": "AGT games"},
+            {"identifier": "passengers-on-the-wind-dos-es", "title": "Passengers On The Wind", "subject": ["comic strip"]},
+            {"identifier": "msdos_Ante-Up_at_The_Friday_Night_Poker_Club_1990", "title": "Ante-Up at The Friday Night Poker Club"},
+            {"identifier": "RM2P3", "title": "RoboMaze II Part 3: The Penthouse"},
+            {"identifier": "MONOPOLYDXXXX", "title": "MS-DOS: Monopoly Deluxe (Pixelated Sound)"},
+            {"identifier": "msdos_Night_Trap_1994", "title": "Night Trap",
+             "description": "Although it didn't contain nudity or particularly gory scenes, it was considered"},
+            {"identifier": "msdos_Moria_1992", "title": "Moria", "description": "choosing your sex and one of eight races"},
+            {"identifier": "norms-fft-disk", "title": "Introduction to Fourier Analysis", "subject": "Fourier"},
+            {"identifier": "Doom-2"},
+        ):
+            self.assertFalse(archive.is_adult(record), record)
 
 
 if __name__ == "__main__":

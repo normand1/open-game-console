@@ -236,13 +236,13 @@ const DOWN := 2
 # What the player is holding, which decides the names the hints give the buttons.
 enum { KEYS, PAD, PHONE, REMOTE }
 # REMOTE is the TV's own remote, over HDMI-CEC (../tv_remote.py): its OK, Back, and
-# Play for Menu. It has nothing for a favourite, the apps or a search: the phone's
-# keys are named for those.
+# Play for Menu. It has nothing for a favourite, the apps, a search or a game's page
+# in Get Games: the phone's keys are named for those.
 const BUTTON_NAMES := {
-	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "clear": "Bksp"},
-	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "clear": "B"},
-	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "clear": "Back"},
-	REMOTE: {"accept": "OK", "back": "Back", "menu": "Play", "fav": "Fav", "apps": "Apps", "search": "Find", "clear": "Back"},
+	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "store": "G", "clear": "Bksp"},
+	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "store": "RB", "clear": "B"},
+	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "clear": "Back"},
+	REMOTE: {"accept": "OK", "back": "Back", "menu": "Play", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "clear": "Back"},
 }
 # The presses the TV's remote shares with a keyboard: they leave the hints worded for
 # the remote, where its own keys put them.
@@ -722,6 +722,8 @@ func _load_games() -> void:
 			# How it is played, as its game.json says. null when it does not say.
 			"input": null,
 			"keys": null,  # the phone gamepad's buttons as keys, for a keyboard game
+			# Get Games installed it, and has a page for it there (library.gd's from_store).
+			"store": false,
 		}
 		var cover := "cover.png"
 		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
@@ -733,6 +735,7 @@ func _load_games() -> void:
 			game.app = game.app or data.get("app") == true
 			if data.get("keys") is Dictionary:
 				game.keys = data["keys"]
+			game.store = Library.from_store(folder, data.get("store"))
 			cover = str(data.get("cover", cover))
 			if game.command.is_empty():
 				game.problem = "%s has no \"command\", so there is nothing to start." % file
@@ -975,8 +978,14 @@ func _button(what: String) -> String:
 	return BUTTON_NAMES[_using][what]
 
 
-## Gives the phones the words for what the TV shows now.
+## Gives the phones the words for what the TV shows now, and whether their Store key
+## does anything.
 func _tell_phones() -> void:
+	# Once the menu is going, the phones have heard what is starting, or why it is
+	# closing: words after that would take it off their screens.
+	if _leaving >= 0.0:
+		return
+	_remote.store_key = _store_page_ready()
 	if not _phone_code.is_empty():
 		_remote.show("A phone is typing the code on the TV", "Back on the TV, or on that phone, stops it.")
 	elif _keep_left >= 0.0:
@@ -1200,6 +1209,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "" if event.echo else "apps"
 			KEY_SLASH:
 				press = "" if event.echo else "search"
+			KEY_G:
+				press = "" if event.echo else "store"
 			# The TV's remote: tv_remote.py gives its Back and Play these keys, and its
 			# OK Enter.
 			KEY_BACK:
@@ -1247,6 +1258,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "apps"
 			JOY_BUTTON_BACK:
 				press = "search"
+			JOY_BUTTON_RIGHT_SHOULDER:
+				press = "store"
 	if not press.is_empty():
 		_press(press)
 
@@ -1393,6 +1406,8 @@ func _press(what: String) -> void:
 				_restock()
 			"search":
 				_open_search()
+			"store":
+				_open_store_page()
 			"back":
 				_list_all()
 			"accept":
@@ -1908,6 +1923,43 @@ func _toggle_favourite() -> void:
 	_shelf.set_favourite(id, _library.toggle_favourite(id))
 	_sort_games()
 	_restock()
+
+
+## Get Games' own entry in the list, or {} on a console without it, or with one that
+## cannot start.
+func _store_entry() -> Dictionary:
+	for game in _games:
+		if game.id == STORE_ID:
+			return game if game.problem.is_empty() else {}
+	return {}
+
+
+## Whether the chosen game has a page in Get Games to open: Get Games installed it,
+## and is here to show it.
+func _has_store_page() -> bool:
+	return not _shown.is_empty() and _games[_selected].store and not _store_entry().is_empty()
+
+
+## Whether the Store button does anything now: the games list has the keys, with
+## nothing over it, and the chosen game has a page.
+func _store_page_ready() -> bool:
+	return _list_showing() and _nothing_open() and _computers.code.is_empty() and not _games.is_empty() \
+		and _has_store_page()
+
+
+## The chosen game's page in Get Games, where it was installed from. Get Games starts
+## as it does from its own cartridge, told which game to open on: "show", the game's
+## folder, which session.py hands it (CONSOLE_SHOW). The menu after it opens on the
+## game again. Nothing for a game that did not come from Get Games.
+func _open_store_page() -> void:
+	if not _has_store_page():
+		return
+	var store := _store_entry()
+	_leave({
+		"action": "game", "id": store.id, "title": store.title, "dir": store.dir,
+		"command": store.command, "input": store.input, "keys": store.keys,
+		"show": _games[_selected].id,
+	})
 
 
 ## Back on the games list: every game is listed again.
@@ -2579,8 +2631,9 @@ func _draw_star(x: float, y: float, colour: Color) -> void:
 	_canvas.draw_texture(_star_art, Vector2(x, y) * U, colour)
 
 
-## The list's own buttons, one under another: favourite, the console's apps only, and
-## search. Each says what it is set to.
+## The list's own buttons, one under another: favourite, the console's apps only,
+## search, and, for a game Get Games installed, its page there. Each says what it is
+## set to.
 func _draw_tools() -> void:
 	var y := TOOLS_BASELINE + (TOOLS_LINE + 5.0 if not _notice.is_empty() else 0.0)
 	var x := 24.0
@@ -2604,6 +2657,11 @@ func _draw_tools() -> void:
 		if _width(_small, SMALL, typed) > 150.0:
 			typed = _ellipsis(_small, SMALL, typed, 150.0)
 		_set_word(x, y, typed)
+	if _has_store_page():
+		y += TOOLS_LINE
+		x = _cap(24.0, _button("store"), y) + 5.0
+		# A phone's own key says "Store": the two read as one.
+		_text(_small, SMALL, "page" if _button("store") == "Store" else "Store page", x, y, BONE)
 
 
 ## A word on the accent: what a button of the list is set to.

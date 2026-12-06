@@ -5,7 +5,8 @@ and archive.py say why they are off). A console's owner turns either on from a p
 in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh).
 
 The menu starts this like any game (see ../game.json), and it has the machine to itself
-while it runs. It starts three things and ends when the player goes back to the menu,
+while it runs. Started from the menu's Store page button on an installed game, it opens
+on that game (CONSOLE_SHOW, hub.show). It starts three things and ends when the player goes back to the menu,
 or presses Play on an installed game: then it names that game in the session's
 console-play-next.json as it ends, and session.py starts it with no menu between:
 
@@ -29,6 +30,9 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_ARCHIVE    "1" for the Internet Archive's (its "archive")  off
     STORE_SETUP      a program run in place of the script that turns   the script
                      one of those on, with the script's name (tests)
+    CONSOLE_SHOW     the installed game to open on: its folder's   none: the choice of
+                     name in the games folder. The menu sets it     sources
+                     for the Store page button (session.py)
     CONSOLE_ADDRESS  the address phones are shown, "none" for none  this machine's
     CONSOLE_TV       the console's tv_remote.py, for the page's TV menu  ~/console/tv_remote.py
     GODOT            the Godot binary                              ~/godot/godot
@@ -273,6 +277,10 @@ def main() -> int:
             time.sleep(0.25)
     hub.open(load_index(index, home / "index-saved.json", log, bundled=bundled, signers=signers))
     log(f"open: {len(store.snapshot()['games'])} itch.io games listed from {index}; phones at {address or 'no address'}")
+    # Started for one installed game's page (the menu's Store page button): open on it.
+    shown = os.environ.get("CONSOLE_SHOW") or ""
+    if shown and "/" not in shown and not shown.startswith("."):
+        hub.show(games_dir / shown)
 
     screen = None
     if os.environ.get("STORE_SCREEN") != "0":

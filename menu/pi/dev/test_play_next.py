@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tests how session.py starts the game a game that just ended named to start next
-(console-play-next.json), as Get Games does for Play. Runs on the Mac or the Pi:
+(console-play-next.json), as Get Games does for Play, and how it starts Get Games for
+one game's page there (the menu's "show"). Runs on the Mac or the Pi:
 
     python3 dev/test_play_next.py
 """
@@ -105,7 +106,7 @@ class PlayNextTest(unittest.TestCase):
 
         for name, value in (("run_menu", run_menu), ("run_game", run_game),
                             ("set_display_mode", lambda _mode: None), ("note_played", lambda _id: None),
-                            ("watch_screens", lambda: None),
+                            ("watch_screens", lambda **_: None),
                             ("read_screen", lambda: {"mode": "1920x1080", "margin": 0}),
                             ("QUICK_END", quick_end)):
             was = getattr(session, name)
@@ -165,6 +166,35 @@ class PlayNextTest(unittest.TestCase):
                                      quick_end=60.0)
         self.assertEqual(len(opened), 2)
         self.assertIn("Cave Game stopped", opened[1][1], "the store's handing over was no fault; the game's end was")
+
+    # ------------------------------------------------------------ a game's page in Get Games
+
+    def test_get_games_is_told_the_game_to_open_on(self) -> None:
+        was = os.environ.get("CONSOLE_SHOW")
+        self.addCleanup(lambda: os.environ.pop("CONSOLE_SHOW", None) if was is None
+                        else os.environ.__setitem__("CONSOLE_SHOW", was))
+        os.environ["CONSOLE_SHOW"] = "left-over"  # the session's own is never passed on
+        self.assertEqual(session.game_env({**STORE, "show": "gog-keen"})["CONSOLE_SHOW"], "gog-keen")
+        self.assertNotIn("CONSOLE_SHOW", session.game_env(STORE))
+        for wrong in ("../gog-keen", ".hidden", "", 7, None, ["gog-keen"], "x" * 200):
+            self.assertNotIn("CONSOLE_SHOW", session.game_env({**STORE, "show": wrong}), wrong)
+
+    def test_the_menu_after_a_games_page_opens_on_that_game(self) -> None:
+        self.entry("gog-keen", {"title": "Commander Keen", "command": "sh run.sh"})
+        started, opened = self.run_session(
+            [{**STORE, "show": "gog-keen"}, {"action": "exit"}], {"get-games": (0, False, None)})
+        self.assertEqual([(g["id"], g.get("show")) for g in started], [("get-games", "gog-keen")])
+        self.assertEqual(opened[1], ("gog-keen", ""), "back on the game whose page it was")
+
+    def test_play_on_a_games_page_starts_it_and_the_menu_opens_on_it(self) -> None:
+        self.entry("gog-keen", {"title": "Commander Keen", "command": "sh run.sh"})
+        self.entry("gog-other", {"title": "Another", "command": "sh run.sh"})
+        started, opened = self.run_session(
+            [{**STORE, "show": "gog-keen"}, {"action": "exit"}],
+            {"get-games": (0, False, "gog-other"), "gog-other": (0, False, None)})
+        self.assertEqual([g["id"] for g in started], ["get-games", "gog-other"])
+        self.assertNotIn("show", started[1], "the game played is started as from the menu")
+        self.assertEqual(opened[1], ("gog-other", ""), "on the game played last")
 
 
 if __name__ == "__main__":

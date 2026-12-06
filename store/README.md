@@ -10,8 +10,9 @@ It opens on a choice of where to get games from:
 - **GOG**: the player's own games from GOG.com that run here, downloaded under their
   account. Off until a console's owner turns it on, from a phone ("GOG", below).
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
-  searched from a phone and played in DOSBox. Off until a console's owner turns it on,
-  from a phone ("Internet Archive", below).
+  less its adult games: its most played, an A to Z of them all, and a search from a
+  phone, played in DOSBox. Off until a
+  console's owner turns it on, from a phone ("Internet Archive", below).
 
 A player picks a source and then a game on their phone (or the TV's keys), it
 downloads, and it joins the menu. No game from any source is on the console's image:
@@ -100,6 +101,10 @@ If an install fails, `~/store/logs/store.log` on the Pi has the reason.
 4. Tap **Play** on it once it is installed: Get Games closes and the game starts, with
    no menu between. Or tap **Back to the menu**: the game is there.
 
+Later, with the game chosen in the menu's games list, **Store** on the menu's remote
+(RB on a gamepad, G on a keyboard) opens Get Games on that game's page again, to
+update or remove it ([A game's page, from the menu](#a-games-page-from-the-menu)).
+
 A game whose tested file has moved on shows **Update**: tap it. Its saves stay. Both
 screens show the room left on the card at the top.
 
@@ -141,6 +146,61 @@ brought the menu back on Keen. The phones' page was walked through Play in WebKi
 Chrome on the Mac against `dev/demo.py`, and opened a page put up in the store's place
 1.7 to 1.8 s after it answered. No real phone has pressed Play yet.
 
+### A game's page, from the menu
+
+The menu's games list has a Store page button for a game Get Games installed
+([The games list](../menu/README.md#the-games-list): Store on a phone, RB on a gamepad,
+G on a keyboard). It starts Get Games as OK on its own cartridge does, and names the
+game's menu entry in `CONSOLE_SHOW` (`itch-cave-game`, the folder in `~/games`). Get
+Games then opens on that game, not on its choice of sources (`Hub.show`, before the TV
+screen starts):
+
+- **Where.** The source is the one the entry's `store` note names (itch.io's notes
+  name none). The section is Installed where the source has one, and else the first
+  that lists the game: Certified for a tested itch.io game, Purchased or a collection
+  for one of the account's own. It is shown whole, with All chosen where a section
+  can be narrowed, whatever was chosen there last time.
+- **The TV** opens in that source with the game chosen in the list and its details
+  beside it. Enter plays it, and Delete and U remove and update it, as ever.
+- **A phone** opens the same source and section with the game's details open, where
+  Play, Update and Remove are. That goes for every phone that comes while both
+  screens are still there, and for one whose page was up before the store knew which
+  game. A phone that has chosen a source, a section or a search by hand is left where
+  it is.
+- **Only once.** The game is a place to start from. Closing the details leaves them
+  closed, and once anybody goes to another source or section, or searches, a phone
+  that comes later starts where the TV is, as always (`show` in `/api/state` is
+  cleared).
+- **Back to the menu** opens the menu on the game the button was pressed for, not on
+  Get Games.
+
+When there is no page to open, Get Games says why on both screens, until the next
+thing chosen on either, and opens as it otherwise would:
+
+| | It opens on | It says |
+|---|---|---|
+| The game's source is off on this console | the choice of sources | "Star Trader is from GOG, which is off on this console." |
+| One of an itch.io account's own games, with nobody signed in | itch.io, which asks a phone to sign in | "Sign in to itch.io to see Cave Game here." |
+| An entry that is not one of Get Games', or names a game its source does not know | the choice of sources | "Get Games has no page for Cave Game." |
+
+The menu offers the button only for an entry that carries a source's note in that
+source's folder, so the last is for a note that has gone stale. A ROM or a game sent
+from a computer has no page, and no button.
+
+Checked on a Mac on 2026-12-06, against `dev/demo.py` started with `CONSOLE_SHOW`
+naming a game installed in it from the stand-in itch.io: the TV screen opened in
+itch.io's Certified on the game, the second of two, with its details. The phones'
+page, in WebKit and Chrome, opened on the game's details having pressed nothing;
+closed, they stayed closed; a second phone was sent there too, and so was one whose
+first two answers from the store named no game; and after one phone chose Purchased, a
+phone that came later was not, and started in Purchased. With a GOG game's entry and
+GOG off, both screens opened on the choice of sources and said so. `dev/test_store.py`
+has five tests of it (a tested itch.io game after its section was narrowed, a
+PortMaster port, and the three rows of the table), and `dev/test_gog.py` and
+`dev/test_archive.py` one each. Not checked: any of it on a Pi or its TV, a real
+phone, and the button's whole way from the menu to the page in one run, which was
+seen in its two halves (the menu's choice, and Get Games given the same name).
+
 ## Sources
 
 Each source is one object in `backend/` with the same few calls, and `backend/hub.py`
@@ -155,7 +215,13 @@ source that signs in (itch.io, GOG) says so in its state (`signsIn`), and how
 `signin_finish`, `signout` and `refresh_owned`; the page's sign-in sheet follows. A
 source that searches says so (`searches`, and the words searched last in `query`) and
 has `search(words)`: the phone's page shows a search box, and the results become the
-source's `search` section, which the TV follows as it follows any section.
+source's `search` section, which the TV follows as it follows any section. A section
+can have choices of its own (`choices` in the state's section: `id`, `title` and
+`count` each), as the Internet Archive's A to Z has its letters: the phone's page
+draws them as buttons over the list, left and right on the TV go through them, and
+the one chosen is the `filter` of `shelf` and `choose_section`. A shelf too long to
+send whole says so (`total`, `more`), and is asked for again with how many are wanted
+(`filter` "s:200"); `heading` is what a phone writes over it.
 
 Every call to the web server names its source (`source` in its address or body); one
 that names none is itch.io's, as before there were others. One job writes to the card
@@ -462,11 +528,78 @@ sh ~/games/get-games/setup-archive.sh --off
 
 - **What it lists.** **Most played**: the collection's 60 most downloaded games, fetched
   as the source opens and kept in `~/store/archive/popular.json` for when the Archive
-  cannot be reached. **Search**: a phone's words, each matched against titles
+  cannot be reached. **A to Z**: every game of the collection, under the letter its
+  title is filed by (next). **Search**: a phone's words, each matched against titles
   (`advancedsearch.php`; only letters, digits and spaces reach it), the 60 most
   downloaded matches. **Installed**. Pictures are the Archive's tile for each game
   (`/services/img/ID`), fetched when a screen first shows one. Every game is badged Not
   tested.
+- **A to Z.** The whole collection as a directory, which the console's owner asked for
+  on 2026-12-06: 27 choices, A to Z and # (a title that begins with a digit or a
+  letter of another alphabet), each with how many games it holds. S had 1,021 that
+  day, Q 65 and # 140.
+  - **On a phone** the letters are a block of buttons over the list, and the heading
+    says the letter and its count ("S: 1,021 games"). **On the TV** left and right go
+    through the letters while A to Z is the section shown, and on to the section
+    beside it from the first: the list of sections says "A to Z: S", and under it how
+    far down the letter the chosen game is ("103 of 575"). The TV follows the letter a
+    phone chose, as it follows a section.
+  - **A letter's games come a hundred at a time** (`PAGE`). The phone's **More games**
+    button and the foot of the TV's list ask for a hundred more of the same letter:
+    `filter=s:200` on `/api/shelf` is the first 200 of S, and the answer says how many
+    there are (`total`) and whether that is not all of them (`more`).
+  - **A title is filed as a library files it** (`filed_as()`): with no "The", "A" or
+    "An" in front, none of the "MS-DOS:" that 277 uploads begin with, no accents and
+    no sign before its first letter, capitals counting for nothing. "The Day 5 -
+    Assault Dragon" is under D beside "Day 4, The - Icarus", and "3-D Body Adventure"
+    under #.
+  - **The list is fetched when somebody first opens A to Z**, not as the source opens:
+    one call to the Archive's scrape API (`/services/search/v1/scrape`, which goes on
+    past the 10,000 results its search stops at, a cursor at a time), about 1 MB for
+    8,853 games. Both screens say it is being fetched. It is kept in
+    `~/store/archive/all.json` for a week (`ALL_DAYS`), then fetched again the next
+    time A to Z is opened; the kept one is shown meanwhile, and with its date when
+    the Archive cannot be reached.
+  - **It comes without each game's description** (1 KB a game, 8 MB in all), so
+    `is_adult()` reads every mark here but the words of a description. The Archive is
+    asked to leave the same games out as for a search (`NOT_ADULT`, which does read
+    descriptions), and a game's whole record is read before it installs (below).
+  - **Pictures** come as a row is first shown, as in every list. Walking the whole
+    directory would leave 8,853 of them on the card, so the source keeps the 1,500
+    fetched last (`KEPT_COVERS`), and drops the rest each time Get Games opens.
+- **What it leaves out.** The collection's adult games: strip poker, Leisure Suit
+  Larry, a magazine's pictures. The Archive has no switch for them and lists them with
+  the rest: four of its 60 most played were adult games on 2026-12-06, when the
+  console's owner asked for them gone. None is listed, found by a search or installed,
+  and no setting brings them back. `is_adult()` in `archive.py` tells one by any of
+  five things in the Archive's record of it:
+  - the Archive's own marks, copied from MobyGames: "Adult" among the game's narrative
+    genres (`mobygames_narrative`, 60 games), or the ESRB's "Adults Only" (one of
+    them). "Mature" is not a mark: that is DOOM's rating;
+  - a tag its uploader gave it (`subject`): `NSFW`, `adult`, `erotica` and ten more
+    (13 games, none of them marked);
+  - a whole word of its title or its identifier: "sex", "strip poker", "leisure suit"
+    and thirty-one more (`ADULT_WORDS`). A word that is part of an innocent one is not
+    among them ("tit" is in Titanic), nor one that is mostly innocent ("Penthouse" is
+    also a level of RoboMaze II);
+  - words of its description, where its uploader wrote what it holds: "sexual
+    content", "adults only", "contains nudity" and eleven more (`ADULT_PHRASES`);
+  - its identifier, for six games that nothing above tells, found by reading the
+    collection's list (`ADULT_IDS`): two made with Penthouse magazine, Infocom's two
+    Leather Goddesses of Phobos, and two of JAST's.
+
+  The search the console sends asks the Archive to leave the same games out
+  (`NOT_ADULT`), so Most played is still 60 games and a search's 60 are 60. Each row
+  that comes back is checked again (one dropped there is in the store's log), and so
+  is a game's whole record before anything downloads. Most played is saved only as
+  filtered, and a list saved by an older console is not shown. The phone's page says
+  "Adult games are left out" under a search that found nothing.
+
+  It goes by marks and words, so it misses an adult game whose record and title say
+  nothing: one found so goes in `ADULT_IDS`, and `FILTER` beside it goes up by one.
+  It also leaves out a few games for a mark that is the Archive's, not the console's
+  ("Hobbit, The" of 1983 is a spoof marked Adult). A game installed before
+  2026-12-06 stays under Installed, to play or remove; removed, it cannot be had again.
 - **Installing.** The game's record (`/metadata/ID`) says how the Archive runs it:
   `emulator: dosbox`, a zip that is its C: drive, and `emulator_start`, the program or
   batch file to start (`TrafficD/IAFIX.BAT`). In the 40 most played on 2026-11-26 every
@@ -518,13 +651,47 @@ sh ~/games/get-games/setup-archive.sh --off
   and Space.
 - **Removing** takes the menu entry and the game's folder, and with it the game's saves.
 
-Checked: `dev/test_archive.py` (18 tests against a stand-in Archive). The page's search
+Checked: `dev/test_archive.py` (31 tests against a stand-in Archive). The page's search
 and an install, in WebKit. On wizardbox, 2026-11-26: the real Archive's most played and
 a search for "traffic department" listed, and Traffic Department 2192 (the item
 `msdos_Traffic_Department_2192_1994`) downloaded with its MD5 matching, installed
 through the source's code, and started from the menu on the TV, at its own episode
 menu. Not yet: a game played from a phone, and a search from a real phone. How twenty
 more ran is below.
+
+What is left out was checked on a Mac against the real Archive on 2026-12-06, and on
+no console. Over all 8,945 games, the Archive's search for the console's words and
+`is_adult()` on each game's row left out the same 92: the 60 the Archive marks, and 32
+by a tag, a word or the list, none of which read as a game that should have stayed.
+The source's own code then listed 60 most played with none
+of them among the 92 (the four that had been there were Leisure Suit Larry 1 and 5,
+Strip Poker Professional and Softporn II), found nothing for "strip poker", "sex",
+"softporn", "leather goddesses" and "sakura", one game for "larry" (Loader Larry) and
+22 for "poker", and refused to install a game that only its own record marks. The
+phone's page, in WebKit and Chrome, listed 60 most played, said "Adult games are left
+out" under a search for "strip poker", and found the 22 for "poker". Not checked: what
+a search costs a Pi now that each row carries its description (about 1 KB a game over
+the collection).
+
+A to Z was checked the same day, on the Mac against the real Archive and on no
+console: `dev/demo.py` with the source on, the phone's page driven in WebKit and
+Chrome, and the TV's screen run in Godot with scripted keys.
+- The list came 3 to 4 s after A to Z was first opened: 8,853 games, none of which
+  `is_adult()` tells, in a file of 1.1 MB.
+- On the page: 27 letters, 100 games under S and "More games (100 of 1,021 shown)",
+  200 after a press, all 65 of Q with no button, and the letter kept on coming back
+  from Most played. A second browser opened on the letter the first had left. The
+  letters are 30 pixels wide on a phone held sideways and 32 on a small one upright.
+- On the TV: right from Most played to A to Z, and through its letters; down to the
+  foot of D's first hundred brought the second; three presses left from D were A, and
+  one more Most played. Twelve presses right with no wait between them ended on M
+  with M's games, and thirty more on #, where the store said the same.
+- Before the list had come the TV said it was being fetched, and showed it within ten
+  seconds with no key pressed.
+
+Not checked: any of it on a Pi or its TV, a real phone, a gamepad's or a TV remote's
+left and right held down, how long the list takes a Pi to fetch and to sort, and a
+list a week old being replaced.
 
 ### Twenty of the most played, on the TV (2026-11-29)
 
@@ -1083,7 +1250,8 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
                             +-- web server on port 8080
                                   /            the phones' page
                                   /api/state   a source's state: who is signed in, the sections,
-                                               the one chosen (?source= for the choice of sources)
+                                               the one chosen (?source= for the choice of sources),
+                                               and the game the menu opened Get Games on (show)
                                   /api/shelf   one section's games, as both screens draw them
                                   /api/source  the source opened on a phone or the TV
                                   /api/turn-on a source that is off, turned on from a phone
@@ -1095,7 +1263,9 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
 ```
 
 - **It is a game, as far as the menu knows.** `pi/game.json` is an ordinary menu entry.
-  The menu's code is untouched.
+  The menu knows two things more of it: its place in the games list, and that it has a
+  page for each game it installed
+  ([A game's page, from the menu](#a-games-page-from-the-menu)).
 - **butler does everything that touches itch.io**, as itch's
   [launcher guide](https://itch.io/docs/butler/launcher-integration.html) asks. The
   store sends it JSON over a local socket (`backend/butlerd.py`).
@@ -1153,6 +1323,7 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
   a 1 GB Pi 4) and sets them against each game's `tested_on` (`catalogue.fit`, its words in
   `catalogue.BADGES`). **Certified**: tested on a board of its generation (Pi 3, 4 or 5
   family) with no more memory than it has. **Should run**: tested only on an earlier
+                                               (filter: its choice, "s", or "s:200" for more)
   generation. **Unknown**: tested only on a newer generation or with more memory, or
   the console is not a board the list names. **Not tested**: one of the account's own
   games. Tapping a badge on a phone says what it means, which tests it rests on, and
@@ -1215,7 +1386,8 @@ On the Pi:
 ~/store/gog/           GOG's sign-in (auth.json), the account's games (library.json),
                        and the games themselves, in games/
 ~/games/archive-<id>/  a menu entry for each game installed from the Internet Archive
-~/store/archive/       its most played (popular.json), and its games, in games/
+~/store/archive/       its most played (popular.json), every game it lists, for A to Z
+                       (all.json), and its games, in games/
 ~/.local/share/PortMaster/  the stand-in for PortMaster's control folder (pi/portmaster)
 ~/store/butler/        butler, by version, and "current"
 ~/store/butler.db      butler's database: the sign-in, what is installed
@@ -1378,3 +1550,4 @@ On the Pi:
   still look and sign in. None of them can read the sign-in back out.
 
 The fonts are Jersey 10 and Jersey 25, under the SIL Open Font License (`pi/page/OFL.txt`).
+| `dev/screen_keys.gd` | (On the Mac.) The TV's screen in a window against `dev/demo.py`, with a list of keys to press, pictures to save and the screen's own section, choice and list printed. How A to Z's left and right were checked. Its head has the command. |

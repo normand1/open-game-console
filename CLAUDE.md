@@ -8,7 +8,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 
 - `menu/`: the console's own software. [menu/README.md](menu/README.md) covers adding a
   game (a folder in `~/games` with a `game.json`), the menu's controls, the games
-  list's row of cartridges in 3D (favourites, a search, the console's own apps), the
+  list's row of cartridges in 3D (favourites, a search, the console's own apps, and a
+  button that opens Get Games on the page of a game it installed), the
   controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
@@ -233,7 +234,18 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   - Internet Archive: the MS-DOS games of its software library, searched from a phone
     and played in DOSBox. Off until a console's owner turns it on:
     most are under copyright, and the Archive grants access for research
-    ([Internet Archive](store/README.md#internet-archive)).
+    ([Internet Archive](store/README.md#internet-archive)). Its adult games are left
+    out of every list and search, and not installed: the owner asked for that on
+    6 Dec 2026. `is_adult()` in `store/pi/backend/archive.py` tells one by the
+    Archive's own marks, its tags and words of its title, and the search is asked to
+    leave the same games out. Checked against the real Archive from the Mac, on no
+    console. Beside its most played it has an A to Z of every game, a letter at a
+    time and a hundred games at a time (the owner asked for a directory the same
+    day). A to Z is the pattern for a section with choices of its own (`choices`,
+    which a phone draws as buttons and the TV's left and right go through) and for a
+    list too long to send whole (`total`, `more`, and `filter` "s:200"). Its list of
+    8,853 games is fetched when A to Z is first opened and kept a week. Seen on the
+    Mac in both browsers and in Godot, on no console.
   - A source that is off is listed as off in Get Games' choice of sources, and turned
     on from a phone the TV's code has trusted, which reads why it is off first. The
     store then runs the source's script (`store/pi/setup-gog.sh`,

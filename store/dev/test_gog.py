@@ -450,6 +450,21 @@ class GogTest(unittest.TestCase):
         self.assertIn("keymap_global_VMOUSEUP=JOY_UP", seeded)
         self.assertEqual(client.row("steel-sky")["state"], "installed")
 
+    def test_the_menu_opens_get_games_on_an_installed_games_page(self) -> None:
+        """The Store page button of the menu's games list, on a game from GOG (hub.show)."""
+        client = self.signed_in()
+        client.press("/api/install", "steel-sky")
+        client.wait("steel-sky", "installed")
+        self.assertTrue(client.hub.show(self.world.games_dir / "gog-steel-sky"))
+        state = client.state()
+        self.assertEqual(state["show"], {"source": "gog", "section": "installed", "key": "steel-sky", "n": 1})
+        self.assertEqual(state["section"], "installed")
+        self.assertEqual(client.shelf("installed")["rows"][0]["key"], "steel-sky")
+        # Another section chosen by hand: the screens have moved on, and a phone that
+        # comes now is not sent to the game.
+        client.post("/api/section", {"source": "gog", "section": "all"})
+        self.assertIsNone(client.state()["show"])
+
     def test_a_dos_game_from_its_windows_installer_starts_on_the_consoles_dosbox_with_gogs_settings(self) -> None:
         client = self.signed_in()
         self.assertEqual(client.press("/api/install", "dos-quest")[0], 200)

@@ -1037,6 +1037,88 @@ class StoreTest(unittest.TestCase):
         self.assertIn("install it again", answer["error"])
         self.assertIsNone(client.hub.starting)
 
+    # ------------------------------------------------- opened from the menu, on one game
+
+    def at(self, client: Client, source: str = "") -> dict:
+        """What a screen is told: the choice of sources, or one source."""
+        with urllib.request.urlopen(f"{client.base}/api/state?source={source}", timeout=5) as answer:
+            return json.loads(answer.read())
+
+    def test_the_menu_opens_get_games_on_an_installed_games_page(self) -> None:
+        client = self.signed_in()
+        client.post("/api/install", {"id": "cave-game"})
+        client.wait("cave-game", "installed")
+        # Wherever the store was left: its certified games narrowed to the paid ones,
+        # which Cave Game is not shown among, and another section chosen.
+        self.assertEqual(client.post("/api/section", {"section": "certified", "filter": "paid"})[0], 200)
+        self.assertEqual(client.post("/api/section", {"section": "purchased"})[0], 200)
+        self.assertIsNone(self.at(client)["show"])
+        self.assertTrue(client.hub.show(self.world.games_dir / "itch-cave-game"))
+        choice = self.at(client)
+        self.assertEqual(choice["source"], "itch", "the TV opens on the game's source")
+        self.assertEqual(choice["show"], {"source": "itch", "section": "certified", "key": "cave-game", "n": 1})
+        state = self.at(client, "itch")
+        self.assertEqual((state["section"], state["filter"], state["notice"]), ("certified", "all", ""))
+        self.assertEqual(state["show"], choice["show"], "and a phone that comes is sent to it")
+        with urllib.request.urlopen(client.base + "/api/shelf?source=itch&section=certified&filter=all", timeout=5) as answer:
+            rows = json.loads(answer.read())["rows"]
+        self.assertIn("cave-game", [row["key"] for row in rows], "its row is in the section named")
+        # Pressing a game's own buttons leaves it there; going elsewhere does not.
+        self.assertEqual(client.post("/api/cancel", {"id": "cave-game"})[0], 400)
+        self.assertIsNotNone(self.at(client)["show"])
+        self.assertEqual(client.post("/api/section", {"section": "purchased"})[0], 200)
+        self.assertIsNone(self.at(client)["show"], "a phone that comes now is not sent to it")
+        self.assertIsNone(self.at(client, "itch")["show"])
+
+    def test_a_game_with_no_page_in_get_games_is_said_so(self) -> None:
+        client = self.signed_in()
+        folder = self.world.games_dir / "usb-blocks"
+        folder.mkdir()
+        (folder / "game.json").write_text(json.dumps({"title": "Blocks", "command": "./blocks"}))
+        was = self.at(client)["rev"]
+        self.assertFalse(client.hub.show(folder))
+        choice = self.at(client)
+        self.assertEqual((choice["source"], choice["show"]), ("", None), "the choice of sources, as ever")
+        self.assertEqual(choice["notice"], "Get Games has no page for Blocks.")
+        self.assertNotEqual(choice["rev"], was, "the screens draw it")
+        # A note that names a game of the store's, in a folder that is not the store's.
+        (folder / "game.json").write_text(json.dumps({"title": "Blocks", "command": "./blocks",
+                                                      "store": {"id": "cave-game"}}))
+        self.assertFalse(client.hub.show(folder))
+        # One that is not installed, and no folder at all.
+        self.assertFalse(client.hub.show(self.world.games_dir / "itch-cave-game"))
+        self.assertEqual(self.at(client)["notice"], "Get Games has no page for that game.")
+        # Read, once anything is pressed.
+        self.assertEqual(client.post("/api/source", {"source": "itch"})[0], 200)
+        self.assertEqual(self.at(client)["notice"], "")
+
+    def test_an_accounts_game_with_nobody_signed_in_says_to_sign_in(self) -> None:
+        self.an_untested_game()
+        client = self.signed_in()
+        client.wait_owned()
+        client.post("/api/install", {"itch": 701})
+        client.wait("mushroom-oasis", "installed")
+        self.assertTrue(client.hub.show(self.world.games_dir / "itch-mushroom-oasis"))
+        self.assertEqual(self.at(client)["show"]["section"], "purchased")
+        self.assertEqual(client.post("/api/signout")[0], 200)
+        self.assertFalse(client.hub.show(self.world.games_dir / "itch-mushroom-oasis"))
+        state = self.at(client, "itch")
+        self.assertEqual(state["source"], "itch", "its source all the same")
+        self.assertEqual(state["notice"], "Sign in to itch.io to see Mushroom Oasis here.")
+
+    def test_a_game_from_a_source_that_is_off_says_so(self) -> None:
+        from hub import Offer
+        client = self.world.open()
+        hub = Hub([client.store], log=lambda _m: None, offers=[
+            Offer("gog", "GOG", "Your GOG games.", ["Why it is off."], setup=lambda _tell: "no", make=lambda: None)])
+        folder = self.world.games_dir / "gog-keen"
+        folder.mkdir()
+        (folder / "game.json").write_text(json.dumps({"title": "Commander Keen", "command": "sh run.sh",
+                                                      "store": {"source": "gog", "id": "keen"}}))
+        self.assertFalse(hub.show(folder))
+        self.assertEqual(hub.state("")["notice"], "Commander Keen is from GOG, which is off on this console.")
+        self.assertEqual(hub.state("")["source"], "")
+
     def test_the_pages_tv_menu_is_done_by_the_console(self) -> None:
         client = self.world.open()
         self.assertEqual(client.post("/api/tv", {"do": "volume-up"}),
@@ -2217,6 +2299,21 @@ class PortMasterTest(unittest.TestCase):
         self.assertIn("account", client.state())
         status, _ = client.post("/api/install", {"source": "portmaster", "id": "nothing"})
         self.assertEqual(status, 400)
+
+    def test_the_menu_opens_get_games_on_an_installed_ports_page(self) -> None:
+        client = self.world.open()
+        client.press("/api/install", "cave")
+        client.wait("cave", "installed")
+        client.post("/api/section", {"source": "portmaster", "section": "g-puzzle"})
+        self.assertTrue(client.hub.show(self.world.games_dir / "portmaster-cave"))
+        state = client.state()
+        self.assertEqual(state["source"], "portmaster")
+        self.assertEqual(state["section"], "installed", "the section that lists what is on the console")
+        self.assertEqual(state["show"], {"source": "portmaster", "section": "installed", "key": "cave", "n": 1})
+        self.assertEqual([row["key"] for row in client.shelf("installed")["rows"]], ["cave"])
+        # Opened on another game later: a new asking, for the screens to take up.
+        self.assertTrue(client.hub.show(self.world.games_dir / "portmaster-cave"))
+        self.assertEqual(client.state()["show"]["n"], 2)
 
     def test_a_source_that_is_off_is_listed_and_a_trusted_phone_turns_it_on(self) -> None:
         """GOG and the Internet Archive are off on a new console, whose card has no way

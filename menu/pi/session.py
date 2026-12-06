@@ -21,6 +21,10 @@ phones. Each phone on it is a virtual controller, or, for a game whose "input" h
 A game that ends by itself may name the game to start next (PLAY_NEXT): Get Games does,
 for Play on a game it installed. That game then starts with no menu between, read from
 its game.json by the menu's own rules (read_entry), and the menu after it opens on it.
+
+The other way: the menu may start Get Games for one game's page there (the choice's
+"show": that game's folder in GAMES_DIR). Get Games is told it in CONSOLE_SHOW, and the
+menu after it opens on that game again.
 """
 import fcntl
 import glob
@@ -694,6 +698,33 @@ def read_entry(game_id: str) -> tuple[dict | None, str]:
             "keys": data["keys"] if isinstance(data.get("keys"), dict) else None}, ""
 
 
+def shown_game(choice: dict) -> str:
+    """The game the menu started this one to show (the choice's "show": Get Games, for
+    that game's page there), as its folder's name in GAMES_DIR; or "". A name is all it
+    may be: it goes into the game's environment, and is the game the next menu opens on."""
+    show = choice.get("show")
+    if not isinstance(show, str) or not show or "/" in show or show.startswith(".") or len(show) > 128:
+        return ""
+    return show
+
+
+def game_env(game: dict) -> dict:
+    """The environment a game is started in: the session's own, and what the console
+    tells a game."""
+    # The margin a TV cuts off, as a percentage of each side, chosen in the menu: a game
+    # should keep its words and controls that far in (CLAUDE.md).
+    # The camera chosen in the menu, for a game that tracks hands (the motion library's
+    # tracker reads it).
+    env = with_sound(with_pads(dict(os.environ, GODOT=GODOT, CONSOLE_SAFE_AREA=str(read_screen()["margin"]),
+                                    CONSOLE_CAMERA=read_camera())))
+    # The game whose page Get Games is to open on, when the menu started it for that:
+    # never one left over in the session's own environment.
+    env.pop("CONSOLE_SHOW", None)
+    if shown_game(game):
+        env["CONSOLE_SHOW"] = shown_game(game)
+    return env
+
+
 def take_play_next() -> tuple[dict | None, str]:
     """The game the game that just ended named to start next (PLAY_NEXT), as the menu's
     choice; or None, with words for the menu when it named one that cannot start."""
@@ -749,12 +780,9 @@ def run_game(game: dict, make_pad=None, make_keyboard=None) -> tuple[int, bool]:
         elif keys:
             log(f"phone gamepad: its buttons press keys: {keys}")
         host.start()
-    # The margin a TV cuts off, as a percentage of each side, chosen in the menu: a game
-    # should keep its words and controls that far in (CLAUDE.md).
-    # The camera chosen in the menu, for a game that tracks hands (the motion library's
-    # tracker reads it).
-    env = with_sound(with_pads(dict(os.environ, GODOT=GODOT, CONSOLE_SAFE_AREA=str(read_screen()["margin"]),
-                                    CONSOLE_CAMERA=read_camera())))
+    env = game_env(game)
+    if "CONSOLE_SHOW" in env:
+        log(f"{game['title']} is to open on {env['CONSOLE_SHOW']}")
     # While this is here, the day's OS upgrade waits (setup-pi.sh, apt-daily-upgrade),
     # and so does a game sent from a computer (the receiver puts none in meanwhile).
     running = running_mark()
@@ -945,8 +973,9 @@ def main() -> None:
             sys.exit(1)
         action = choice.get("action")
         if action == "game":
-            selected = choice["id"]
-            note_played(selected)
+            # Started for another game's page (Get Games): the menu comes back on that game.
+            selected = shown_game(choice) or choice["id"]
+            note_played(choice["id"])
             PLAY_NEXT.unlink(missing_ok=True)
             started = time.monotonic()
             code, stopped = run_game(choice)

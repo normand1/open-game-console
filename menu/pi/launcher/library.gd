@@ -10,6 +10,9 @@ extends RefCounted
 ##
 ## The order: favourites first, then the rest. In each, the game played last comes
 ## first, then the games never played in title order. Get Games is last of the rest.
+##
+## It also tells which games Get Games installed (from_store): those have a page
+## there, which the list's Store page button opens.
 
 const Guide := preload("res://guide.gd")
 const Cartridges := preload("res://cartridges.gd")
@@ -102,6 +105,19 @@ func shown(games: Array[Dictionary]) -> Array[int]:
 
 func narrowed() -> bool:
 	return apps_only or not query.strip_edges().is_empty()
+
+
+## Whether a game's folder is one Get Games wrote, and so has a page there: from the
+## note Get Games leaves in its game.json ("store"). Each of its sources notes its own
+## name and the game's id there (itch.io's notes name no source, as they did before
+## there were others), and the two name the folder: "gog-" and the id. A game sent from
+## a computer has a note too ("sent") and no page; a game from a USB stick may carry
+## a note copied from anywhere, in a folder that is not the store's.
+static func from_store(folder: String, note: Variant) -> bool:
+	if not note is Dictionary or not note.get("id") is String:
+		return false
+	var source: Variant = note.get("source", "itch")
+	return source is String and source != "sent" and folder == "%s-%s" % [source, note.id]
 
 
 ## Whether a title has every word of what was typed, in any order, whatever the case.

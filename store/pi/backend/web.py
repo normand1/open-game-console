@@ -72,6 +72,10 @@ GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout", "/api/t
 # The calls for one source, named in their body ("source", itch.io when it is not).
 SOURCED = ("/api/install", "/api/update", "/api/cancel", "/api/remove", "/api/section",
            "/api/signin/start", "/api/signin", "/api/signout", "/api/owned/again", "/api/search")
+# The calls that take the screens somewhere else: the game the menu opened Get Games on
+# (hub.show) is then no longer where they are. And the calls that are no press at all.
+MOVES = ("/api/source", "/api/section", "/api/search")
+NO_PRESS = ("/api/pair", "/api/tv")
 # What the page's TV menu may ask for (the console's tv_remote.py ACTIONS).
 TV_ACTIONS = ("status", "volume-up", "volume-down", "mute", "show", "on", "off", "set")
 TV_MORE = ("volume", "settings", "power")  # what an answer may carry besides its words
@@ -256,7 +260,10 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
                 self._json(403, {"error": UNTRUSTED, "untrusted": True})
                 return
             try:
-                self._json(200, self._do(path, body))
+                answer = self._do(path, body)
+                if path not in NO_PRESS:
+                    hub.pressed(moved=path in MOVES)
+                self._json(200, answer)
             except Refused as error:
                 self._json(400, {"error": str(error)})
             except KeyError:

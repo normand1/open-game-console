@@ -7,7 +7,13 @@ const QrCode := preload("res://qr_code.gd")
 ## Inside one: a sidebar of its sections, the chosen section's games, and the chosen
 ## game. The source and the section are the ones last chosen on a phone or with the
 ## keys here: the store keeps them (POST /api/source and /api/section), so a phone
-## opening PortMaster, or moving to Purchased, moves the TV too.
+## opening PortMaster, or moving to Purchased, moves the TV too. A section with choices
+## of its own (the letters of the Internet Archive's A to Z) has left and right go
+## through them, and a list too long to come whole brings more at its foot.
+##
+## Started from the menu's Store page button on an installed game, the store opens on
+## that game (the state's "show"): its source and section as above, and the game
+## chosen in the list, with its details beside it (_choose_shown()).
 ##
 ## It shows what the store's web server says (GET /api/state and /api/shelf on this
 ## machine, twice a second) and sends back the few presses a keyboard or gamepad can
@@ -58,6 +64,7 @@ const CODE_MODULE := 2.0  # grid squares to a module of the QR code
 const FOOT_BASELINE := 342.0
 
 const POLL := 0.5
+const MORE := 100  # games more to ask for at the foot of a long list
 const ASK_FOR := 4.0
 const SAY_FOR := 6.0
 
@@ -74,13 +81,25 @@ var _asked_source := ""  # the source the state in flight was asked for
 var _switched_at := -10.0  # when these keys last opened a source: the store's word may lag
 var _sections: Array = []  # {id, title}, from the state
 var _section := "certified"  # the one shown
-var _filter := "all"  # all, free or paid certified games, as last chosen on a phone
+var _filter := "all"  # all, free or paid certified games, as last chosen on a phone; or
+# one of a section's own choices (the letter of the Internet Archive's A to Z), which
+# left and right go through here
+var _depth := 0  # how many games of a long list to ask for: 0 for its first lot
+var _asked_depth := 0  # how many the list in flight, or the one shown, was asked for
+var _more := false  # the list shown has more games than were sent
+var _total := 0  # how many it has in all, where the store says (0 where it does not)
+var _turned_at := -10.0  # when left or right last chose here: the store's word may lag
+var _told_section := ""  # the section and choice the store was last told of
+var _told_filter := ""
 var _rows: Array = []  # the shown section's games, from /api/shelf
 var _shelf_rev := -1
 var _shelf_of := ""
 var _shelf_filter := ""
 var _selected := 0
 var _top := 0
+var _show_n := 0  # which "show" of the store's was taken up last
+var _show_key := ""  # the game it named, until the list that holds it has come: then it is chosen
+var _show_section := ""
 var _misses := 0
 var _pad := false  # the last press came from a gamepad: the hints name its buttons
 var _asking := ""  # the game "remove?" was asked of
@@ -115,7 +134,7 @@ func _ready() -> void:
 	_state_http = _http(_on_state)
 	_shelf_http = _http(_on_shelf)
 	_post_http = _http(_on_posted)
-	_section_http = _http(func(_r: int, _c: int, _h: PackedStringArray, _b: PackedByteArray) -> void: pass)
+	_section_http = _http(func(_r: int, _c: int, _h: PackedStringArray, _b: PackedByteArray) -> void: _tell_section())
 	_cover_http = _http(_on_cover)
 	_pairing_http = _http(_on_pairing)
 	_poll = Timer.new()
@@ -222,9 +241,27 @@ func _on_state(result: int, code: int, _headers: PackedStringArray, body: Packed
 		return
 	var sections: Variant = data.get("sections")
 	_sections = sections if sections is Array else []
-	_section = str(data.get("section", "certified"))
-	_filter = str(data.get("filter", "all"))
-	if _rev != _shelf_rev or _section != _shelf_of or _filter != _shelf_filter:
+	if _now() - _turned_at > 1.0:
+		var section := str(data.get("section", "certified"))
+		var filter := str(data.get("filter", "all"))
+		if section != _section or filter != _filter:
+			_depth = 0  # chosen on a phone: its first lot of games
+		_section = section
+		_filter = filter
+		_told_section = section  # the store's own word: it needs no telling
+		_told_filter = filter
+	else:
+		# Left or right was pressed a moment ago, and this may be the store's word from
+		# before it heard: keep what was chosen here, and read its next word afresh.
+		_rev = -1
+	# The game the menu opened the store on: chosen once its section's games are here.
+	var show: Variant = data.get("show")
+	if show is Dictionary and int(show.get("n", 0)) != _show_n and str(show.get("source", "")) == _source:
+		_show_n = int(show.get("n", 0))
+		_show_key = str(show.get("key", ""))
+		_show_section = str(show.get("section", ""))
+		_choose_shown()
+	if int(data.get("rev", -1)) != _shelf_rev or _section != _shelf_of or _filter != _shelf_filter:
 		_ask_shelf()
 	# The code's secret changes each time a phone pairs, and the store's rev with it.
 	if _pairing_http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
@@ -254,6 +291,11 @@ func _switch(to: String) -> void:
 	_shelf_rev = -1
 	_shelf_of = ""
 	_shelf_filter = ""
+	_depth = 0
+	_more = false
+	_total = 0
+	_told_section = ""
+	_told_filter = ""
 	_selected = 0
 	_top = 0
 	_asking = ""
@@ -262,6 +304,7 @@ func _switch(to: String) -> void:
 
 ## Opens a source, or the choice again (""), here and on the store.
 func _open_source(to: String) -> void:
+	_show_key = ""  # gone elsewhere by hand
 	_switch(to)
 	_switched_at = _now()
 	_post("/api/source", {"source": to}, true)
@@ -271,8 +314,11 @@ func _ask_shelf() -> void:
 	if _source.is_empty():
 		return
 	if _shelf_http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
+		# A long list comes a lot at a time: "s:200" asks for the first 200 of its S.
+		var choice := _filter + (":%d" % _depth if _depth > 0 else "")
+		_asked_depth = _depth
 		_shelf_http.request(_url("/api/shelf?source=%s&section=%s&filter=%s" % [
-			_source.uri_encode(), _section.uri_encode(), _filter.uri_encode()]))
+			_source.uri_encode(), _section.uri_encode(), choice.uri_encode()]))
 
 
 func _on_shelf(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
@@ -282,20 +328,48 @@ func _on_shelf(result: int, code: int, _headers: PackedStringArray, body: Packed
 	if not data is Dictionary:
 		return
 	var of := str(data.get("section", ""))
-	if of != _shelf_of:  # another section: from its top
-		_selected = 0
+	# A section whose games are narrowed (certified's, or one with choices of its own)
+	# says which of them these are.
+	var narrowed := of == "certified" or not _choices_of(of).is_empty()
+	var sent := str(data.get("filter", "all")) if narrowed else _filter
+	if of != _shelf_of or (narrowed and of != "certified" and sent != _shelf_filter):
+		_selected = 0  # another section, or another letter: from its top
 		_top = 0
 	_shelf_of = of
-	_shelf_filter = str(data.get("filter", "all")) if of == "certified" else _filter
+	_shelf_filter = sent
 	_shelf_rev = int(data.get("rev", -1))
+	_more = bool(data.get("more", false))
+	_total = int(data.get("total", 0))
 	var rows: Variant = data.get("rows")
 	_rows = rows if rows is Array else []
+	_choose_shown()
 	_selected = clampi(_selected, 0, maxi(_rows.size() - 1, 0))
 	_top = clampi(_top, maxi(_selected - ROWS + 1, 0), _selected)
 	_want_covers()
-	if _section != of or (of == "certified" and _filter != _shelf_filter):  # moved on while this was asked
+	# Come to a section with choices of its own having named none of them (the store
+	# then sends the one chosen last): that one is the choice here too.
+	if _section == of and narrowed and of != "certified" and _choice_index(_choices_of(of)) < 0:
+		_filter = sent
+	# Moved on while this was asked, or to the foot of the list and wanting more.
+	if _section != of or (narrowed and _filter != _shelf_filter) or _depth != _asked_depth:
 		_ask_shelf()
 	queue_redraw()
+
+
+## Chooses the game the menu opened the store on (the state's "show"), once the list
+## shown is the section that holds it: its details are then beside it. Once only: the
+## keys move on from there as from any game.
+func _choose_shown() -> void:
+	if _show_key.is_empty() or _shelf_of != _show_section:
+		return
+	for at in _rows.size():
+		if str(_rows[at].get("key", "")) == _show_key:
+			_selected = at
+			_top = clampi(at - 1, 0, maxi(_rows.size() - ROWS, 0))  # a game above it, where there is one
+			_show_key = ""
+			_asking = ""
+			queue_redraw()
+			return
 
 
 ## The pictures of the games in view and just beyond, a section of hundreds is not
@@ -458,27 +532,61 @@ func _chosen() -> Dictionary:
 
 
 func _move(by: int) -> void:
+	_show_key = ""  # chosen by hand now
 	if _rows.is_empty():
 		return
 	_selected = clampi(_selected + by, 0, _rows.size() - 1)
 	_top = clampi(_top, _selected - ROWS + 1, _selected)
 	_asking = ""
 	_want_covers()
+	# At the foot of a long list that came in part: ask for the next hundred as well.
+	if by > 0 and _more and _selected >= _rows.size() - 1 and _depth <= _rows.size():
+		_depth = _rows.size() + MORE
+		_ask_shelf()
 
 
 ## Left and right: the section before or after, here and on the store (phones do the
-## same, and the TV follows them).
+## same, and the TV follows them). In a section with choices of its own (the letters of
+## the Internet Archive's A to Z) they go through its choices first, and on to the
+## section beside it from the first or the last.
 func _turn(by: int) -> void:
+	var choices := _choices_of(_section)
+	var choice := _choice_index(choices)
 	var at := _section_index()
-	var to := clampi(at + by, 0, _sections.size() - 1)
-	if _sections.is_empty() or to == at:
-		return
-	_section = str(_sections[to].get("id", "certified"))
+	# With none of them shown yet (its games have not come), right is its first.
+	var next := choice + by if choice >= 0 else (0 if by > 0 else -1)
+	if next >= 0 and next < choices.size():
+		_filter = str(choices[next].get("id", ""))
+	else:
+		var to := clampi(at + by, 0, _sections.size() - 1)
+		if _sections.is_empty() or to == at:
+			return
+		_section = str(_sections[to].get("id", "certified"))
+		if not choices.is_empty():
+			_filter = "all"  # a letter is no choice of the section beside it
+	_show_key = ""
 	_asking = ""
-	if _section_http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED:
-		_section_http.request(_url("/api/section"), ["Content-Type: application/json"], HTTPClient.METHOD_POST,
-			JSON.stringify({"source": _source, "section": _section}))
+	_depth = 0
+	_turned_at = _now()
+	_tell_section()
 	_ask_shelf()
+
+
+## Tells the store the section and choice shown here, unless it has been told. One
+## telling at a time: this is called again as each ends, so the last press is told
+## however fast the key repeats.
+func _tell_section() -> void:
+	if _source.is_empty() or (_section == _told_section and _filter == _told_filter):
+		return
+	if _section_http.get_http_client_status() != HTTPClient.STATUS_DISCONNECTED:
+		return
+	_told_section = _section
+	_told_filter = _filter
+	var body := {"source": _source, "section": _section}
+	if _choice_index(_choices_of(_section)) >= 0:
+		body["filter"] = _filter
+	_section_http.request(_url("/api/section"), ["Content-Type: application/json"], HTTPClient.METHOD_POST,
+		JSON.stringify(body))
 
 
 func _section_index() -> int:
@@ -486,6 +594,24 @@ func _section_index() -> int:
 		if str(_sections[at].get("id", "")) == _section:
 			return at
 	return 0
+
+
+## A section's own choices, as the store's state gives them ({id, title, count}): the
+## letters of the Internet Archive's A to Z. None for most sections.
+func _choices_of(section: String) -> Array:
+	for one: Variant in _sections:
+		if one is Dictionary and str(one.get("id", "")) == section:
+			var choices: Variant = one.get("choices")
+			return choices if choices is Array else []
+	return []
+
+
+## Where the choice shown is among a section's choices; -1 when it is none of them.
+func _choice_index(choices: Array) -> int:
+	for at in choices.size():
+		if choices[at] is Dictionary and str(choices[at].get("id", "")) == _filter:
+			return at
+	return -1
 
 
 func _accept() -> void:
@@ -618,6 +744,12 @@ func _draw() -> void:
 			empty = "Scan the code on the left."
 		elif _section == "certified":
 			empty = "No %s games in the list yet." % _filter if _filter in ["free", "paid"] else "No games in the list yet."
+		elif not _choices_of(_section).is_empty():
+			# A section with choices of its own that count no games is waiting for its list.
+			var counted := false
+			for one: Variant in _choices_of(_section):
+				counted = counted or (one is Dictionary and int(one.get("count", 0)) > 0)
+			empty = "No games under this one." if counted else "The list has not come yet."
 		_text(_small, SMALL, empty, (LIST_LEFT + 616.0) / 2.0, BAND_TOP + 110, MIST, 0)
 	else:
 		_draw_list()
@@ -691,6 +823,16 @@ func _draw_sections() -> void:
 		var words := str(_sections[index].get("title", ""))
 		if str(_sections[index].get("id", "")) == "certified" and _filter in ["free", "paid"]:
 			words += ": " + _filter.capitalize()  # narrowed on a phone
+		elif chosen:
+			# Its own choice, where it has some: "A to Z: S".
+			var choices := _choices_of(_section)
+			var choice := _choice_index(choices)
+			if choice >= 0:
+				words += ": " + str(choices[choice].get("title", ""))
+				# Under it, where the list shown is in a long one: "37 of 960".
+				if _total > 0 and _shelf_of == _section and row + 1 < SIDE_ROWS and index == _sections.size() - 1:
+					_text(_small, SMALL, "%d of %d" % [mini(_selected + 1, _total), _total], SIDE_LEFT,
+						y + SIDE_ROW + 16.0, MIST)
 		var title := _fit(_small, SMALL, words, SIDE_WIDTH - 4.0)
 		_text(_small, SMALL, title, SIDE_LEFT, y + 16.0, BONE if chosen else MIST)
 
@@ -741,7 +883,7 @@ func _draw_list() -> void:
 	if _top > 0:
 		for k in 3:
 			_box(middle - k, BAND_TOP + 4.0 + k, 2 * k + 1, 1, MIST)
-	if _top + ROWS < _rows.size():
+	if _top + ROWS < _rows.size() or _more:
 		for k in 3:
 			_box(middle - k, BAND_TOP + BAND_HEIGHT - 5.0 - k, 2 * k + 1, 1, MIST)
 

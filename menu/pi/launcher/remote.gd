@@ -3,7 +3,8 @@ extends RefCounted
 ##
 ## The menu serves a small page (remote/index.html) on port 8080, the port every game
 ## on the console uses for its own phone controller. A phone that opens the page gets
-## arrows, OK, Back and Menu, and three keys for the games list: Fav, Apps and Find. Each
+## arrows, OK, Back and Menu, and four keys for the games list: Fav, Apps, Find and Store
+## (the chosen game's page in Get Games, lit while it has one: store_key). Each
 ## press arrives here, and launcher.gd treats it as it treats a key. The page carries no
 ## rules: it shows the words it is sent.
 ##
@@ -22,7 +23,7 @@ extends RefCounted
 ## (the first after none for ARRIVED_AFTER seconds) wakes the TV and shows the console.
 
 ## A phone pressed "left", "right", "up", "down", "accept", "back" or "menu", or one of
-## the games list's own: "fav", "apps" or "search".
+## the games list's own: "fav", "apps", "search" or "store".
 signal pressed(what: String, pad: int)
 ## A phone let go of a button it pressed.
 signal released(what: String)
@@ -44,7 +45,7 @@ const TV_SETTINGS := ["off_with_console", "wake_with_phones"]
 const ARRIVED_AFTER := 120.0
 
 const PORT := 8080
-const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search"]
+const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search", "store"]
 const LONGEST_ANSWER := 63  # a Wi-Fi password's longest
 ## Network interfaces that are not a home network: loopback, tunnels, containers.
 const SKIP := [
@@ -65,6 +66,10 @@ var console_name := ""
 var hotspot := {}
 ## Whether a phone has joined it.
 var hotspot_client := false
+## Whether the page's Store key does anything now: the chosen game came from Get Games
+## and has a page there. The phones are told with the next words (show), and show the
+## key dim while it does nothing.
+var store_key := false
 ## With no network: whether the console's own Wi-Fi is on its way (launcher.gd asks for
 ## it a few seconds after starting). False once that has failed, as on a console with no
 ## radio: a cable is then the only way to it, and the guide says so.
@@ -76,6 +81,7 @@ var _address := ""
 var _head := ""
 var _line := ""
 var _url := ""  # a page for the phones to open, under the words, or ""
+var _store := false  # store_key, as the phones were last told
 var _looked := LOOK_EVERY  # so the first poll looks
 var _ask := {}  # what the phones are asked to type, while they are
 var _region := ""  # the country a phone's language setting names, such as "US"
@@ -193,11 +199,12 @@ func phones() -> int:
 ## The words every phone shows above its keys, now and when one joins, and a link to
 ## open under them (`url`, a page on the internet), or none.
 func show(head: String, line: String, url := "") -> void:
-	if head == _head and line == _line and url == _url:
+	if head == _head and line == _line and url == _url and store_key == _store:
 		return
 	_head = head
 	_line = line
 	_url = url
+	_store = store_key
 	for pad: int in _phones:
 		_server.send(pad, _words())
 
@@ -376,7 +383,7 @@ static func _private(address: String) -> bool:
 
 
 func _words() -> Dictionary:
-	var words := {"t": "show", "head": _head, "line": _line}
+	var words := {"t": "show", "head": _head, "line": _line, "store": _store}
 	if not _url.is_empty():
 		words.url = _url
 	return words

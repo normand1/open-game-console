@@ -38,8 +38,8 @@ WebKit on a Mac, at an iPhone's size.
 A new console shows three pages before its menu:
 
 1. **Your phone is the controller.** A QR code of the console's address. Scanning it
-   opens a remote in the phone's browser: arrows, OK, Back and Menu, and three keys
-   for the games list (Fav, Apps and Find). The page says so
+   opens a remote in the phone's browser: arrows, OK, Back and Menu, and four keys
+   for the games list (Fav, Apps, Find and Store). The page says so
    once a phone is in. A console with no network yet takes four counted steps here,
    from its own Wi-Fi to the home network: [Wi-Fi](#wi-fi) has them.
 2. **Got a game controller?** Plug one into a USB port and press a button on it. The
@@ -631,7 +631,14 @@ starts that game at once, with no menu between: read from its `game.json` by the
 own rules (`read_entry`), served the gamepad as from the menu, and the menu after it
 opens on it. A game that cannot start is named in the next menu's notice. The file is
 taken once, cleared before every game, and ignored after a game stopped from Home.
-`python3 pi/dev/test_play_next.py` tests it (11 tests).
+`python3 pi/dev/test_play_next.py` tests it (14 tests).
+
+**The menu may name a game for Get Games to open on.** The games list's Store page
+button ([The games list](#the-games-list)) starts Get Games with one more word in the
+menu's choice: `"show": "itch-cave-game"`, the chosen game's folder in `~/games`.
+`session.py` gives it to the game it starts in `CONSOLE_SHOW` (`game_env`: no other
+game is given one), and the menu after it opens on the game named, not on Get Games.
+A name with a `/` in it, or a leading dot, is dropped. The same tests cover it.
 
 **A game that ends by itself within 5 seconds of starting** (`QUICK_END` in
 `session.py`), naming no game after it, is taken not to have started, and the next
@@ -659,6 +666,7 @@ can stay on the Pi alone: Wizard Siege's is 230 MB
 | Mark it a favourite, or not | Fav | Y | F | none |
 | List only the console's apps | Apps | X | Tab | none |
 | Search by name | Find | Select | / | none |
+| Open its page in Get Games, for a game from there | Store | RB | G | none |
 | List every game again | Back | B | Backspace | Back, when the TV passes it on |
 | System menu (see below) | Menu | Start | Esc | Play or Pause |
 | Choose a row in it | ↑ ↓ | D-pad or left stick | ↑ ↓ | ↑ ↓ |
@@ -889,6 +897,18 @@ one line of its description, and its line of how it is played.
   its title has every word typed, in any order and whatever the case. Enter or Done
   keeps the games found listed, until Back. Esc or Cancel lists every game again, with
   the game that was chosen before the search.
+- **Store page.** G, RB on a gamepad or Store on a phone opens Get Games on the chosen
+  game's own page, in the source it came from: the game chosen in the TV's list with
+  its details beside it, and its details open on each phone, with Play, Update and
+  Remove a press away. The key is listed under the other three, top left, only while
+  the chosen game is one Get Games installed (`from_store()` in `library.gd`, from the
+  `store` note in the game's `game.json` and its folder's name). A game from a folder
+  of your own, a USB stick or a computer has none, nor has Get Games itself, and the
+  key does nothing there. A phone's key is always in its place, dim while it would do
+  nothing, so no key moves under a thumb. Back from Get Games opens the menu on the
+  game it was opened for. The TV's remote has no key for it.
+  [A game's page, from the menu](../store/README.md#a-games-page-from-the-menu) has
+  what Get Games does with it, and what was checked: all of it on a Mac, none on a Pi.
 
 - **The code for phones.** The top right corner always has the QR code that makes a
   phone a controller: the guide's own, with the secret that trusts the phone that
@@ -912,7 +932,8 @@ What a player set is kept in `~/.config/console/shelf.json` (`pi/launcher/librar
 the favourites, and each game's cartridge, by the game's id. A factory reset takes it
 with the rest of that folder. The Apps button and a search are not kept: a menu opens
 on every game. `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"`
-tests the order, the filters, the search and the file (37 checks).
+tests the order, the filters, the search, the file and which games have a page in Get
+Games (48 checks).
 
 A cartridge whose game cannot be played with what is plugged in is shown dark. Covers
 are loaded after the menu has drawn, the chosen game's first, on another thread, so the
@@ -1723,7 +1744,8 @@ pi/session.py           menu -> game -> menu loop, and the way back out of a gam
                         game's whole process group asked to stop, and made to after 3 s
                         (a game deaf to TERM, as Ren'Py under Box64, kept the screen);
                         dev/test_session_stop.py tests it. A game that ends may name
-                        the next to start, with no menu between (dev/test_play_next.py).
+                        the next to start, with no menu between, and the menu may name
+                        the game Get Games is to open on (dev/test_play_next.py).
                         It also keeps the receiver for games sent from a computer running
                         (keep_receiver), and stops it for a factory reset
 pi/pad_host.py          the gamepad for phones, served while a game with no page of its own runs
@@ -1748,7 +1770,8 @@ pi/launcher/shelf.gd    the games list's row of cartridges, in 3D: where each st
 pi/launcher/cartridges.gd  the five designs a game can be shown on, the deck each drops
                         into, and a favourite's star; sculpt.gd builds their shapes
 pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the list's
-                        order, the Apps button and the search; dev/test_library.gd tests it
+                        order, the Apps button, the search, and which games Get Games
+                        installed; dev/test_library.gd tests it
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme
                         screen's state and words; dev/test_theme.gd tests it
 pi/launcher/savers.gd   the seven screen savers the resting menu can show; dev/test_savers.gd
@@ -1809,9 +1832,10 @@ running, its remote is at `http://localhost:8080`, where the arrow keys, Enter,
 Backspace and Esc press its buttons.
 
 `pi/dev/shots.gd` presses the games list's own keys too (`key:fav`, `key:apps`,
-`key:search`, then `type:` for a name) and a gamepad's buttons (`pad:y`, `pad:select`,
-`pad:dright`, `pad:a`), which is how the row of letters a gamepad searches with was
-seen. It waits for a frame before each picture, and a window covered by another draws
+`key:search`, then `type:` for a name, and `key:store`) and a gamepad's buttons
+(`pad:y`, `pad:select`, `pad:dright`, `pad:a`, `pad:rb`), which is how the row of
+letters a gamepad searches with was seen. `--next=FILE` keeps the choice the menu
+hands the session as it closes. It waits for a frame before each picture, and a window covered by another draws
 none: keep the menu's window in view. `CONSOLE_SHELF_TRACE=1` has the menu print the
 frames it drew a second, every five seconds while the games list shows, and
 `CONSOLE_SHELF_TRACE=free` does it without waiting for the screen, to see how long a
@@ -2022,6 +2046,16 @@ up. `cage` has no option to start in 1080p.
   Mac, against a menu on the Mac. No finger has pressed them on a phone, and nobody
   has heard the two sounds a game's start makes (`leap` as the cartridge goes up,
   `land` as it is pressed home).
+- The Store page button has been pressed on a Mac only (2026-12-06), against a
+  made-up games folder: one game with itch.io's note, one with GOG's, one from a
+  folder of its own, and Get Games. With scripted presses (`shots.gd`) the line was
+  there for the two from Get Games and not for the third, G did nothing on the third,
+  and on the second it flew Get Games' cartridge into its deck and handed the session
+  Get Games with `"show": "gog-star-trader"`. The phone's key was walked in Chrome
+  and WebKit against that menu: lit on those two games, dim on the third, on Get
+  Games and with the system menu open, and pressed it said "Starting Get Games" and
+  the menu closed with the same choice. A gamepad's RB was not pressed, and no Pi,
+  phone or TV has seen any of it.
 - A search finds titles only, and has no letters but A to Z, the digits and a space
   for a gamepad.
 - The gamepad has no sticks, triggers or shoulder buttons. The virtual controller

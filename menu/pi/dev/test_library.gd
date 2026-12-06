@@ -1,6 +1,7 @@
 extends SceneTree
 ## Tests library.gd: favourites, the cartridge each game is shown on, shelf.json, the
-## list's order, the Apps button and the search. Needs no screen:
+## list's order, the Apps button, the search, and which games came from Get Games.
+## Needs no screen:
 ##
 ##   godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"
 ##
@@ -26,6 +27,7 @@ func _initialize() -> void:
 	_order()
 	_filters()
 	_search()
+	_from_store()
 	_broken_files()
 
 	DirAccess.remove_absolute(Library.file())
@@ -138,6 +140,22 @@ func _search() -> void:
 		func(i: int) -> bool: return str(_games()[i].title).to_lower().contains("s")), str(library.shown(_games())))
 	library.query = "zzz"
 	_check("a name no game has lists none", library.shown(_games()).is_empty())
+
+
+## Which games have a page in Get Games, for the Store page button: the ones whose
+## game.json carries the note a source of Get Games writes, in that source's folder.
+func _from_store() -> void:
+	_check("itch.io's, whose note names no source", Library.from_store("itch-cave-game", {"id": "cave-game", "cave": "c1"}))
+	for source: String in ["portmaster", "gog", "archive"]:
+		_check("%s's" % source, Library.from_store(source + "-keen", {"source": source, "id": "keen"}))
+	_check("not a game with no note", not Library.from_store("wizard-siege", null))
+	_check("not a note that is no note", not Library.from_store("itch-x", "x") and not Library.from_store("itch-x", {"id": 7}))
+	_check("not a ROM sent from a computer",
+		not Library.from_store("rom-snes-kart", {"source": "sent", "kind": "rom", "id": "rom-snes-kart"}))
+	_check("not a game sent from a computer, whatever it notes", not Library.from_store("sent-blocks", {"source": "sent", "id": "blocks"}))
+	_check("not a note copied into another folder (a USB stick's)", not Library.from_store("usb-cave-game", {"id": "cave-game"}))
+	_check("not a source that is no word", not Library.from_store("7-keen", {"source": 7, "id": "keen"}))
+	_check("not Get Games itself", not Library.from_store("get-games", null))
 
 
 func _broken_files() -> void:
