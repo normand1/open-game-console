@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -255,6 +256,26 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(state["ready"])
         self.assertEqual(state["address"], "10.0.0.5:8080")
         self.assertEqual(client.game("cave-game")["state"], "get")
+
+    def test_no_game_is_offered_until_somebody_has_signed_in(self) -> None:
+        client = self.world.open()
+
+        def offered() -> list:
+            with urllib.request.urlopen(f"{client.base}/api/shelf?section=certified&filter=all", timeout=5) as answer:
+                return [(row["key"], row["state"]) for row in json.loads(answer.read())["rows"]]
+
+        # No game installs without an account, so none is shown to ask for.
+        self.assertEqual(offered(), [])
+        self.assertEqual(client.post("/api/signin", {"key": "good-key"})[0], 200)
+        self.assertEqual(offered(), [("cave-game", "get"), ("old-game", "blocked")])
+        # Signed out again, what is on the console stays listed: it can still be removed.
+        self.assertEqual(client.post("/api/install", {"id": "cave-game"})[0], 200)
+        client.wait("cave-game", "installed")
+        self.assertEqual(client.post("/api/signout")[0], 200)
+        self.assertEqual(offered(), [("cave-game", "installed")])
+        self.assertEqual(client.post("/api/remove", {"id": "cave-game"})[0], 200)
+        client.wait("cave-game", "get")
+        self.assertEqual(offered(), [])
 
     def test_a_game_whose_runtime_is_missing_says_so_and_will_not_install(self) -> None:
         client = self.signed_in()
@@ -662,7 +683,7 @@ class StoreTest(unittest.TestCase):
         self.world.games[0]["free"] = True
         self.world.games[1]["free"] = False
         self.world.write()
-        client = self.world.open()
+        client = self.signed_in()
 
         def shelf(choice: str) -> list:
             with urllib.request.urlopen(f"{client.base}/api/shelf?section=certified&filter={choice}", timeout=5) as answer:
@@ -2196,6 +2217,182 @@ class PortMasterTest(unittest.TestCase):
         self.assertIn("account", client.state())
         status, _ = client.post("/api/install", {"source": "portmaster", "id": "nothing"})
         self.assertEqual(status, 400)
+
+    def test_a_source_that_is_off_is_listed_and_a_trusted_phone_turns_it_on(self) -> None:
+        """GOG and the Internet Archive are off on a new console, whose card has no way
+        in but its phones: each is in the choice of sources, saying what turning it on
+        means, and a phone the TV's code has trusted turns it on."""
+        import archive
+        from hub import Offer
+        itch_client = World(self).open()
+        made, gate, ran = [], threading.Event(), []
+
+        class Shelf:  # what turning on makes: a source with nothing in it yet
+            id, title, about = archive.Archive.id, archive.Archive.title, archive.Archive.about
+
+            def open(self, loaded): made.append(loaded)
+            def close(self): pass
+            def summary(self): return {"installed": 0, "busy": False}
+            def snapshot(self): return {"rev": 1, "games": [], "sections": [], "section": "", "filter": "all",
+                                        "notice": "", "ready": True, "badges": []}
+
+        def setup(tell) -> str:
+            ran.append(1)
+            tell({"stage": 2, "stages": 4, "words": "Downloading DOSBox", "detail": "dosbox (1,234 kB), file 1 of 3",
+                  "part": 0.4, "overall": 0.35})
+            gate.wait(10)
+            return "" if len(ran) > 1 else "The console could not fetch the programs it needs."
+
+        offer = Offer(Shelf.id, Shelf.title, Shelf.about, archive.Archive.terms, setup=setup, make=Shelf)
+        after = Offer("later", "Later", "A source left off.", ["Why it is off."], setup=lambda _tell: "no", make=Shelf)
+        hub = Hub([itch_client.store], offers=[offer, after], log=lambda _m: None)
+        phones = {"a" * 32}
+        server = web.serve(hub, HERE.parent / "pi" / "page" / "index.html", 0, lambda _m: None,
+                           trusted=lambda token: token in phones, trust_this_machine=False)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        hub.open((["the index"], "from a test"))
+        client = Client(itch_client.store, server.server_address[1], hub)
+
+        def choice() -> list:
+            with urllib.request.urlopen(client.base + "/api/state?source=", timeout=5) as answer:
+                return json.loads(answer.read())["sources"]
+
+        def wait_for(test, seconds: float = 10.0) -> list:
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                now = choice()
+                if test(now):
+                    return now
+                time.sleep(0.02)
+            raise AssertionError(f"never: {choice()}")
+
+        listed = choice()
+        self.assertEqual([(s["id"], s.get("off", False)) for s in listed],
+                         [("itch", False), ("archive", True), ("later", True)])
+        self.assertTrue(any("copyright" in words for words in listed[1]["terms"]))  # why it is off, to read first
+        # It cannot be opened while it is off, and a phone the TV has not trusted cannot turn it on.
+        self.assertEqual(client.post("/api/source", {"source": "archive"})[0], 400)
+        status, answer = client.post("/api/turn-on", {"source": "archive"}, token="b" * 32)
+        self.assertEqual((status, answer.get("untrusted")), (403, True))
+        self.assertEqual(ran, [])
+        self.assertEqual(client.post("/api/turn-on", {"source": "steam"}, token="a" * 32)[0], 400)
+
+        # The first try fails (no network, say): it stays off, and says why.
+        self.assertEqual(client.post("/api/turn-on", {"source": "archive"}, token="a" * 32)[0], 200)
+        self.assertTrue(wait_for(lambda now: now[1]["busy"])[1]["off"])
+        # Meanwhile it says how far it has got, for the phone's bars and the TV's.
+        going = wait_for(lambda now: now[1]["progress"])[1]["progress"]
+        self.assertEqual((going["stage"], going["stages"], going["words"], going["part"], going["overall"]),
+                         (2, 4, "Downloading DOSBox", 0.4, 0.35))
+        self.assertIsNone(choice()[2]["progress"])  # the other one is not being turned on
+        self.assertEqual(client.post("/api/turn-on", {"source": "archive"}, token="a" * 32)[0], 200)  # asked twice: once
+        gate.set()
+        failed = wait_for(lambda now: not now[1]["busy"])
+        self.assertEqual((failed[1]["off"], failed[1]["said"]), (True, "The console could not fetch the programs it needs."))
+        self.assertIsNone(failed[1]["progress"])  # nothing is in hand any more
+        self.assertEqual((len(ran), made), (1, []))
+
+        # The second works: the source joins the others, opened with the index, and can be chosen.
+        self.assertEqual(client.post("/api/turn-on", {"source": "archive"}, token="a" * 32)[0], 200)
+        on = wait_for(lambda now: not now[1].get("off"))
+        # It keeps its place in the list: nothing moves under a finger.
+        self.assertEqual([(s["id"], s.get("off", False)) for s in on], [("itch", False), ("archive", False), ("later", True)])
+        self.assertEqual(on[1]["title"], "Internet Archive")
+        self.assertEqual(made, [(["the index"], "from a test")])
+        self.assertEqual(client.post("/api/source", {"source": "archive"})[0], 200)
+        self.assertEqual(client.post("/api/turn-on", {"source": "archive"}, token="a" * 32)[0], 200)  # on already: nothing
+        self.assertEqual(len(ran), 2)
+
+        # Before the sources have opened (the list of games is still being fetched), nothing is turned on.
+        early = Hub([itch_client.store], offers=[Offer("later", "Later", "", [], setup=lambda _tell: "", make=Shelf)])
+        with self.assertRaises(store_module.Refused):
+            early.turn_on("later")
+
+    def test_the_scripts_that_turn_a_source_on_run_from_get_games(self) -> None:
+        """main.py runs setup-gog.sh or setup-archive.sh for a phone, and gives the phone
+        plain words when the script fails."""
+        import main as store_main
+        said = []
+        stand_in = self.world.root / "setup-stand-in"
+        stand_in.write_text('#!/bin/sh\necho "@progress 1 2 Downloading DOSBox"\n'
+                            'echo "dlstatus:1:50.0000:Retrieving file 1 of 2"\n'
+                            'for n in 1 2 3 4 5 6 7 8 9; do echo "apt line $n"; done\n'
+                            'echo "@progress 2 2 Checking that it runs"\n'
+                            'echo "ran $1 for $STORE_HOME, asked by Get Games: $GET_GAMES"\n[ "$1" = setup-archive.sh ]\n')
+        stand_in.chmod(0o755)
+        told = []
+        with unittest.mock.patch.dict(os.environ, {"STORE_SETUP": str(stand_in)}):
+            self.assertEqual(store_main.run_setup(Path("/nowhere/setup-archive.sh"), self.world.home, said.append,
+                                                  told.append), "")
+            wrong = store_main.run_setup(Path("/nowhere/setup-gog.sh"), self.world.home, said.append)
+        # How far it got, each time that changed: the stage, then how far apt was in it.
+        self.assertEqual([(t["stage"], t["stages"], t["words"], t["part"], t["overall"]) for t in told],
+                         [(1, 2, "Downloading DOSBox", None, 0.0), (1, 2, "Downloading DOSBox", 0.5, 0.25),
+                          (2, 2, "Checking that it runs", None, 0.5)])
+        self.assertFalse(any("@progress" in line or "dlstatus" in line for line in said))  # not the log's business
+        self.assertIn("could not fetch the programs", wrong)
+        # apt's many lines: the log keeps the end of what a script that worked said, and
+        # all ten lines of one that failed, with how it ended.
+        self.assertEqual(said[:6], [f"setup-archive.sh: apt line {n}" for n in (5, 6, 7, 8, 9)]
+                         + [f"setup-archive.sh: ran setup-archive.sh for {self.world.home}, asked by Get Games: 1"])
+        self.assertEqual(said[6], "setup-gog.sh: apt line 1")
+        self.assertEqual(said[-2:], [f"setup-gog.sh: ran setup-gog.sh for {self.world.home}, asked by Get Games: 1",
+                                     "setup-gog.sh: ended with 1"])
+        self.assertEqual(len(said), 6 + 10 + 1)
+        said.clear()
+        with unittest.mock.patch.dict(os.environ, {"STORE_SETUP": str(self.world.root / "not-there")}):
+            self.assertIn("could not start", store_main.run_setup(Path("setup-gog.sh"), self.world.home, said.append))
+        # Both scripts are there, and are sound shell: Get Games runs them by name.
+        for name in ("setup-gog.sh", "setup-archive.sh"):
+            script = HERE.parent / "pi" / name
+            self.assertEqual(subprocess.run(["sh", "-n", str(script)]).returncode, 0, name)
+            self.assertIn("sudo -n", script.read_text(), name)  # with no terminal it must not wait for a password
+
+    def test_how_far_a_setup_script_has_got_is_read_from_its_lines(self) -> None:
+        """hub.Stages: the script's own stages, and apt's lines within one (as apt 3.0
+        prints them with APT::Status-Fd, on Debian 13)."""
+        from hub import Stages
+        stages = Stages()
+        self.assertIsNone(stages.shown())
+        self.assertFalse(stages.read("Reading package lists..."))  # for the log, and nothing to show yet
+        self.assertIsNone(stages.shown())
+        self.assertTrue(stages.read("@progress 2 5 Downloading ScummVM, innoextract"))
+        self.assertEqual(stages.shown(), {"stage": 2, "stages": 5, "words": "Downloading ScummVM, innoextract",
+                                          "detail": "", "part": None, "overall": 0.2})
+        # apt names a package as it fetches it, and says how far the whole download is.
+        self.assertFalse(stages.read("Get:3 http://deb.debian.org/debian trixie/main arm64 scummvm-data all 2.9.0+dfsg-1 [62.8 MB]"))
+        self.assertTrue(stages.read("dlstatus:3:42.5131:Retrieving file 3 of 40 (1min 5s remaining)"))
+        self.assertEqual(stages.shown(), {"stage": 2, "stages": 5, "words": "Downloading ScummVM, innoextract",
+                                          "detail": "scummvm-data (62.8 MB), file 3 of 40, 1min 5s left",
+                                          "part": 0.43, "overall": 0.29})
+        # A list of packages is not a package: fetching the lists names nothing.
+        fresh = Stages()
+        fresh.read("@progress 1 5 Fetching the list of programs")
+        self.assertFalse(fresh.read("Get:5 http://deb.debian.org/debian trixie/main arm64 Packages [9,670 kB]"))
+        fresh.read("dlstatus:5:80.0000:Retrieving file 5 of 6")
+        self.assertEqual((fresh.shown()["detail"], fresh.shown()["part"], fresh.shown()["overall"]), ("file 5 of 6", 0.8, 0.16))
+        # Installing: what dpkg is doing, without the processor's name.
+        self.assertTrue(stages.read("@progress 3 5 Installing ScummVM, innoextract"))
+        self.assertEqual((stages.shown()["detail"], stages.shown()["part"]), ("", None))  # a new stage starts clean
+        self.assertTrue(stages.read("pmstatus:scummvm-data:37.5000:Unpacking scummvm-data (all)"))
+        self.assertEqual((stages.shown()["detail"], stages.shown()["part"], stages.shown()["overall"]),
+                         ("Unpacking scummvm-data", 0.38, 0.47))
+        self.assertTrue(stages.read("pmstatus:dpkg-exec:100.0000:Running dpkg"))
+        self.assertEqual(stages.shown()["overall"], 0.6)
+        # Lines that make no sense change nothing, and stay out of the log.
+        before = stages.shown()
+        for line in ("@progress", "@progress x y z", "@progress 9 5 Too far", "dlstatus:1:half:what", "pmstatus:",
+                     "@shares", "@shares a b", "@shares 50 0 50", "@shares 50 50"):  # the last: not one for each stage
+            self.assertTrue(stages.read(line), line)
+        self.assertEqual(stages.shown(), before)
+        # A script that says what share of the wait each stage is: the whole is counted so.
+        shared = Stages()
+        for line in ("@shares 5 70 12 11 2", "@progress 2 5 Downloading ScummVM", "dlstatus:9:50.0000:Retrieving file 9 of 40"):
+            self.assertTrue(shared.read(line), line)
+        self.assertEqual((shared.shown()["part"], shared.shown()["overall"]), (0.5, 0.4))
+        shared.read("@progress 5 5 Checking that they run")
+        self.assertEqual(shared.shown()["overall"], 0.98)
 
     def test_a_port_whose_programs_lack_libraries_is_found_out(self) -> None:
         import portmaster

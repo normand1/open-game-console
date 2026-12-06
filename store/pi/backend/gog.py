@@ -411,6 +411,15 @@ class Gog:
     id = "gog"
     title = "GOG"
     about = "Your own games from GOG.com: DOS and adventure classics, and Linux games."
+    # What turning it on means, said on the phone before it is (hub.Offer): it is off
+    # on a console until its owner says otherwise (store/README.md, "GOG").
+    terms = [
+        "GOG has no sign-in for other launchers, so the console signs in the way GOG's own "
+        "launcher, GOG Galaxy, does. GOG's User Agreement (11.1(e)) does not allow that "
+        "without GOG's leave, and breaking it can cost the account that signed in.",
+        "It is your account, and your choice. Turning it on fetches ScummVM, DOSBox and "
+        "innoextract, which takes a few minutes.",
+    ]
 
     def __init__(self, *, home: Path, games_dir: Path, log: Callable[[str], None] = print,
                  hardware: Optional[dict] = None, keep_free: int = KEEP_FREE,

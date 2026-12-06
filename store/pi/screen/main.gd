@@ -68,7 +68,7 @@ var _state := {}
 var _rev := -1
 var _hub_rev := -1  # the store's own: which source the TV shows, and the TV's code
 var _source := ""  # the source shown: "" for the choice of sources
-var _sources: Array = []  # {id, title, about, installed, busy}, from the state
+var _sources: Array = []  # {id, title, about, installed, busy, off}, from the state
 var _source_at := 0  # the source chosen in the choice
 var _asked_source := ""  # the source the state in flight was asked for
 var _switched_at := -10.0  # when these keys last opened a source: the store's word may lag
@@ -423,7 +423,7 @@ func _choice_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_up", true):
 		_source_at = clampi(_source_at - 1, 0, maxi(_sources.size() - 1, 0))
 	elif event.is_action_pressed("ui_accept"):
-		if _source_at < _sources.size():
+		if _source_at < _sources.size() and not _sources[_source_at].get("off", false):
 			_open_source(str(_sources[_source_at].get("id", "")))
 	elif event.is_action_pressed("ui_cancel"):
 		if _state.is_empty():
@@ -612,7 +612,11 @@ func _draw() -> void:
 	_draw_sections()
 	if _rows.is_empty():
 		var empty := "No games here."
-		if _section == "certified":
+		if _state.get("signsIn", false) and _state.get("account") == null:
+			# Nothing is offered until somebody has signed in, which a phone does.
+			_text(_small, SMALL, "Sign in on a phone to see the games.", (LIST_LEFT + 616.0) / 2.0, BAND_TOP + 92, BONE, 0)
+			empty = "Scan the code on the left."
+		elif _section == "certified":
 			empty = "No %s games in the list yet." % _filter if _filter in ["free", "paid"] else "No games in the list yet."
 		_text(_small, SMALL, empty, (LIST_LEFT + 616.0) / 2.0, BAND_TOP + 110, MIST, 0)
 	else:
@@ -648,9 +652,25 @@ func _draw_choice() -> void:
 			_box(32, y, 576, row_height - 6.0, FIELD)
 			_box(32, y, 3, row_height - 6.0, BEZEL)
 		_text(_big, BIG, str(one.get("title", "")), 44, y + 30, BONE if chosen else MIST)
-		_text(_small, SMALL, _fit(_small, SMALL, str(one.get("about", "")), 540.0), 44, y + 47, BONE if chosen else MIST)
+		var about := str(one.get("about", ""))
 		var note := "Installing now" if one.get("busy", false) else (
 			"%d installed" % int(one.get("installed", 0)) if int(one.get("installed", 0)) > 0 else "")
+		if one.get("off", false):  # off on this console: a phone turns it on, from its page
+			note = "Being turned on" if one.get("busy", false) else "Off. A phone turns it on"
+			# How far that has got, as its script says: the stage and the thing in hand in
+			# place of what the source is, and a line along the row for the whole.
+			var progress: Variant = one.get("progress")
+			if one.get("busy", false) and progress is Dictionary:
+				note = "Step %d of %d" % [int(progress.get("stage", 0)), int(progress.get("stages", 0))]
+				var part: Variant = progress.get("part")
+				if part is float or part is int:
+					note += ", %d%%" % roundi(float(part) * 100.0)
+				about = str(progress.get("words", ""))
+				if not str(progress.get("detail", "")).is_empty():
+					about += ": " + str(progress.get("detail", ""))
+				_box(44, y + row_height - 9.0, 540.0, 2, SHELL if chosen else FIELD)
+				_box(44, y + row_height - 9.0, 540.0 * clampf(float(progress.get("overall", 0.0)), 0.0, 1.0), 2, BONE)
+		_text(_small, SMALL, _fit(_small, SMALL, about, 540.0), 44, y + 47, BONE if chosen else MIST)
 		if not note.is_empty():
 			_text(_small, SMALL, note, 596, y + 22, MIST, 1)
 	_draw_foot()
@@ -846,7 +866,7 @@ func _draw_foot() -> void:
 	if _source.is_empty():  # the choice of sources
 		if _sources.size() > 1:
 			x = _hint(x, ["up", "down"], "Choose")
-		if not _sources.is_empty():
+		if _source_at < _sources.size() and not _sources[_source_at].get("off", false):
 			x = _hint(x, ["A" if _pad else "Enter"], "Open")
 		_hint(x, ["B" if _pad else "Esc"], "Menu")
 		return

@@ -10,6 +10,8 @@ before there were others: a phone with an older page open keeps working.
     GET  /api/shelf?source=ID&section=...&filter=...   one section's games
     GET  /covers/<key>           a game's picture
     POST /api/source        {"source": ID or ""}   a phone or the TV opened a source
+    POST /api/turn-on       {"source": ID}   a source that is off on this console (hub.Offer):
+                            it returns at once, and the state's "sources" say how it goes
     POST /api/section       {"source", "section", "filter"}
     POST /api/install       {"source", "id"}
     POST /api/update        {"source", "id"}   an installed game, to the file the index names now
@@ -35,8 +37,8 @@ before there were others: a phone with an older page open keeps working.
 
 A call that cannot be done answers 400 with {"error": words for the screen}.
 
-Install, update, remove and sign out change the console, so a phone must be trusted for
-them: its page sends the token it keeps (header X-Console-Phone), and the menu keeps the
+Install, update, remove, sign out and turning a source on change the console, so a phone
+must be trusted for them: its page sends the token it keeps (header X-Console-Phone), and the menu keeps the
 tokens of phones that typed a code shown on the TV in ~/.config/console/phones.json.
 Anything else answers 403 with {"error": ..., "untrusted": true}. The store cannot show
 a code, so the words send the phone back to the menu for one. The store's own TV
@@ -66,7 +68,7 @@ KINDS = {".png": "image/png", ".jpg": "image/jpeg"}
 # The console's two fonts, beside the page (the menu's remote serves them at these names too).
 FONTS = ("/jersey10.ttf", "/jersey25.ttf")
 # The calls only a trusted phone may make.
-GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout")
+GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout", "/api/turn-on")
 # The calls for one source, named in their body ("source", itch.io when it is not).
 SOURCED = ("/api/install", "/api/update", "/api/cancel", "/api/remove", "/api/section",
            "/api/signin/start", "/api/signin", "/api/signout", "/api/owned/again", "/api/search")
@@ -287,6 +289,8 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
                 source.remove(body.get("id"))
             elif path == "/api/source":
                 hub.choose(body.get("source"))
+            elif path == "/api/turn-on":  # a source that is off on this console
+                hub.turn_on(body.get("source"))
             elif path == "/api/leave":
                 hub.leave.set()
             elif path == "/api/play":

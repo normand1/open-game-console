@@ -232,6 +232,14 @@ class Archive:
     id = "archive"
     title = "Internet Archive"
     about = "MS-DOS games from the Internet Archive's software library: search, and play in DOSBox."
+    # What turning it on means, said on the phone before it is (hub.Offer): it is off
+    # on a console until its owner says otherwise (store/README.md, "Internet Archive").
+    terms = [
+        "Most of the Internet Archive's MS-DOS games are still under their makers' "
+        "copyright, and the Archive's terms grant access for scholarship and research only.",
+        "It is your choice whether that is how you use it. Turning it on fetches DOSBox, "
+        "which takes a minute or two.",
+    ]
 
     def __init__(self, *, home: Path, games_dir: Path, log: Callable[[str], None] = print,
                  hardware: Optional[dict] = None, keep_free: int = KEEP_FREE,

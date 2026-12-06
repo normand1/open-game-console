@@ -24,6 +24,11 @@ A source has:
 Only one job writes to the card at a time, whichever source it is for: they share one
 lock (`card`), which main.py hands to each.
 
+A source can be off on a console (GOG and the Internet Archive are, until its owner
+says otherwise): an Offer stands for it in the choice of sources, saying what turning
+it on means, and a phone the TV's code has trusted turns it on (turn_on). The source
+then joins the others as it is, with nothing closed or started again.
+
 The hub also holds what belongs to Get Games as a whole: the secret in the TV's code
 that trusts a phone, and the player's wish to go back to the menu, or to play a game
 installed here (play()): Get Games then closes and the console starts that game in its
@@ -32,6 +37,7 @@ place, with no menu between (main.py hands it to session.py).
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import threading
 from pathlib import Path
@@ -47,14 +53,121 @@ def load_index(index: str, saved: Path, log: Callable[[str], None], *, bundled: 
     return catalogue.load(index, saved, log, bundled=bundled, signers=signers)
 
 
+class Offer:
+    """A source that is off on this console, and can be turned on from a phone.
+
+    `about` is its line in the choice of sources, and `terms` what turning it on means:
+    paragraphs the phone shows before the button, since each is off for a reason its
+    owner should read. `setup(tell)` makes the console ready for it (fetches the
+    programs it runs games with, and writes the choice down for the next start); it
+    returns "" when that worked, else words for the phone. Meanwhile it calls `tell`
+    with how far it has got (Stages.shown()), as often as that changes. `make()` then
+    returns the source."""
+
+    def __init__(self, id: str, title: str, about: str, terms: list[str],
+                 setup: Callable[[Callable[[Optional[dict]], None]], str], make: Callable[[], object]) -> None:
+        self.id, self.title, self.about, self.terms = id, title, about, list(terms)
+        self.setup, self.make = setup, make
+        self.busy = False  # being turned on now
+        self.said = ""  # what went wrong the last time, for the phone that asked
+        self.progress: Optional[dict] = None  # how far turning it on has got, while busy
+
+
+class Stages:
+    """How far a script that turns a source on has got, read from the lines it prints.
+
+    The script says "@progress N M WORDS" as stage N of its M begins, and may say first
+    what share of the whole wait each stage is likely to be ("@shares 5 70 12 11 2":
+    downloading is most of it). Within a stage apt
+    says how far it is, when the script asks it to (APT::Status-Fd):
+    "dlstatus:COUNT:PERCENT:WORDS" as it downloads and "pmstatus:PACKAGE:PERCENT:WORDS"
+    as it installs. apt's own "Get:" lines name each package as it is fetched, with its
+    size.
+
+    shown() is what the screens draw: {"stage", "stages", "words", "detail", "part",
+    "overall"}. "words" is the stage and "detail" the thing in hand ("scummvm-data
+    (62.8 MB), file 3 of 31, 1min 5s left"). "part" is how far the stage is and
+    "overall" how far the whole is, each from 0 to 1; "part" is None for a stage that
+    does not say. In "overall" each stage counts for its share, or the same as the
+    others when the script gave no shares, or not one for each stage."""
+
+    GET = re.compile(r"^Get:\d+ \S+ \S+ \S+ (\S+) \S+ \S+ \[([\d.,]+ ?\w+)\]$")
+    FILE = re.compile(r"(\d+) of (\d+)(?: \((.+?) remaining\))?")
+    ARCH = re.compile(r"\s*\([a-z0-9-]+\)$")
+
+    def __init__(self) -> None:
+        self.stage, self.stages, self.words = 0, 0, ""
+        self.detail = ""
+        self.part: Optional[float] = None
+        self._name = ""  # the package apt named last
+        self._shares: list[float] = []
+
+    def read(self, line: str) -> bool:
+        """Takes a line the script printed. True if it was about progress alone, and so
+        has no place in the log."""
+        if line.split(" ", 1)[0] == "@shares":
+            try:
+                shares = [float(share) for share in line.split()[1:]]
+            except ValueError:
+                return True
+            if shares and all(share > 0 for share in shares):
+                self._shares = shares
+            return True
+        if line.split(" ", 1)[0] == "@progress":
+            said = line.split(" ", 3)
+            try:
+                stage, stages = int(said[1]), int(said[2])
+            except (IndexError, ValueError):
+                return True
+            if 1 <= stage <= stages:
+                self.stage, self.stages = stage, stages
+                self.words = said[3].strip() if len(said) > 3 else ""
+                self.detail, self.part, self._name = "", None, ""
+            return True
+        if line.startswith(("dlstatus:", "pmstatus:")):
+            said = line.split(":", 3)
+            try:
+                part = float(said[2]) / 100.0
+            except (IndexError, ValueError):
+                return True
+            self.part = min(max(part, 0.0), 1.0)
+            words = said[3].strip() if len(said) > 3 else ""
+            if said[0] == "dlstatus":
+                found = self.FILE.search(words)
+                self.detail = ", ".join(piece for piece in (
+                    self._name, f"file {found.group(1)} of {found.group(2)}" if found else "",
+                    f"{found.group(3)} left" if found and found.group(3) else "") if piece)
+            else:
+                self.detail = self.ARCH.sub("", words)
+            return True
+        found = self.GET.match(line.strip())
+        if found:
+            self._name = f"{found.group(1)} ({found.group(2)})"
+        return False
+
+    def shown(self) -> Optional[dict]:
+        if not self.stage:
+            return None
+        shares = self._shares if len(self._shares) == self.stages else [1.0] * self.stages
+        overall = (sum(shares[:self.stage - 1]) + shares[self.stage - 1] * (self.part or 0.0)) / sum(shares)
+        return {"stage": self.stage, "stages": self.stages, "words": self.words, "detail": self.detail,
+                "part": None if self.part is None else round(self.part, 2), "overall": round(overall, 2)}
+
+
 class Hub:
     def __init__(self, sources: list, *, console: str = "open game console", address: str = "",
                  free_space: Optional[Callable[[], Optional[int]]] = None, hardware: str = "",
-                 log: Callable[[str], None] = print) -> None:
+                 log: Callable[[str], None] = print, offers: Optional[list] = None) -> None:
         if not sources:
             raise ValueError("Get Games needs at least one source")
         self.sources = {source.id: source for source in sources}
         self.order = [source.id for source in sources]
+        # The sources that are off. The choice lists them after the others, and each keeps
+        # its place there once it is on (_places), so nothing moves under a finger.
+        self.offers = {offer.id: offer for offer in offers or [] if offer.id not in self.sources}
+        self._places = self.order + list(self.offers)
+        self._loaded: tuple[list[dict], str] = ([], "")
+        self._opened = False  # no source is turned on before the others have opened
         self.console = console
         self.address = address
         self.free_space = free_space or (lambda: None)
@@ -77,11 +190,13 @@ class Hub:
         self._source = ""
 
     def open(self, loaded: tuple[list[dict], str]) -> None:
-        for source_id in self.order:
+        self._loaded = loaded  # kept for a source turned on later
+        for source_id in list(self.order):
             self.sources[source_id].open(loaded)
+        self._opened = True
 
     def close(self) -> None:
-        for source in self.sources.values():
+        for source in list(self.sources.values()):
             source.close()
 
     def get(self, source_id: object) -> object:
@@ -134,12 +249,73 @@ class Hub:
             return True
 
     def listing(self) -> list[dict]:
-        """The sources, in order, as the choice shows them."""
+        """The sources, in order, as the choice shows them. One that is off says so
+        ("off": true), with what turning it on means ("terms"), whether that is being
+        done now ("busy"), how far that has got ("progress": Stages.shown(), or null
+        before its script has said) and what went wrong the last time ("said")."""
+        with self._lock:
+            offers = dict(self.offers)
         out = []
-        for source_id in self.order:
+        for source_id in self._places:
+            offer = offers.get(source_id)
+            if offer is not None:
+                out.append({"id": offer.id, "title": offer.title, "about": offer.about, "off": True,
+                            "terms": offer.terms, "busy": offer.busy, "said": offer.said, "installed": 0,
+                            "progress": dict(offer.progress) if offer.busy and offer.progress else None})
+                continue
             source = self.sources[source_id]
             out.append(dict(source.summary(), id=source.id, title=source.title, about=source.about))
         return out
+
+    def turn_on(self, source_id: object) -> None:
+        """A phone asked for a source that is off to be turned on. It returns at once: the
+        work (fetching programs can take minutes) goes on a thread, and listing() says
+        how it stands. Asked again meanwhile, or for a source that is on, it does nothing."""
+        with self._lock:
+            offer = self.offers.get(source_id) if isinstance(source_id, str) else None
+            if offer is None:
+                if isinstance(source_id, str) and source_id in self.sources:
+                    return
+                raise Refused("There is no such place to get games from.")
+            if not self._opened:
+                raise Refused("Get Games is still opening. Try again in a moment.")
+            if offer.busy:
+                return
+            offer.busy = True
+            offer.said = ""
+            offer.progress = None
+            self._rev += 1
+        threading.Thread(target=self._turn_on, args=(offer,), daemon=True).start()
+
+    def _turn_on(self, offer: Offer) -> None:
+        self.log(f"{offer.id}: turning it on")
+        source = None
+        def tell(progress: Optional[dict]) -> None:
+            with self._lock:
+                if offer.busy and progress != offer.progress:
+                    offer.progress = dict(progress) if progress else None
+                    self._rev += 1
+
+        try:
+            wrong = offer.setup(tell)
+            if not wrong:
+                source = offer.make()
+                source.open(self._loaded)
+        except Exception as error:  # say so on the phone, and leave it off
+            self.log(f"{offer.id}: could not be turned on: {error!r}")
+            wrong = "The console hit a problem turning it on. See its log."
+            source = None
+        with self._lock:
+            offer.busy = False
+            offer.progress = None
+            if source is None:
+                offer.said = wrong or "It could not be turned on."
+            else:
+                del self.offers[offer.id]
+                self.sources[source.id] = source
+                self.order.append(source.id)
+            self._rev += 1
+        self.log(f"{offer.id}: {'on' if source is not None else 'still off: ' + offer.said}")
 
     def state(self, source_id: Optional[str]) -> dict:
         """What a screen draws. For a source, its own state, with the sources beside it;
@@ -167,7 +343,7 @@ class Hub:
                     filter="all", games=[], badges=[])
 
     def cover_file(self, key: str) -> Optional[Path]:
-        for source in self.sources.values():
+        for source in list(self.sources.values()):  # one may be turned on meanwhile
             found = source.cover_file(key)
             if found is not None:
                 return found

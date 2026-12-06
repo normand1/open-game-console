@@ -9,9 +9,12 @@
 #                          "gog": true in ~/store/config.json
 #   sh setup-gog.sh --off  "gog": false. The programs stay.
 #
-# Get Games reads config.json as it opens: close it and open it again from the menu.
+# A phone does the same from Get Games: GOG is in its choice of sources, marked off,
+# with what turning it on means and a button that runs this. Run by hand, Get Games
+# reads config.json as it opens: close it and open it again from the menu.
 set -eu
 
+PATH=$PATH:/usr/games  # where Debian puts ScummVM, and not on every session's path
 STORE=${STORE_HOME:-$HOME/store}
 RUNTIMES=$STORE/runtimes
 # innoextract 1.13.0, the fork Debian packages from forky on (Debian 13 has 1.9, from
@@ -48,8 +51,48 @@ fi
 
 # ScummVM and DOSBox: Debian's own, which the store starts in place of the ones GOG
 # packs for PCs. innoextract: Debian's, for when the newer one below will not run.
-sudo apt-get install -y --no-install-recommends scummvm dosbox innoextract
+# Get Games runs this too, for a phone that turns the source on: with no terminal, sudo
+# must fail and not wait for a password (the console's user needs none on a card made
+# by os-image/build.sh). apt's lists are fetched first: a new card may have none.
+if [ -t 0 ]; then SUDO="sudo"; else SUDO="sudo -n"; fi
+MISSING=""
+NAMES=""
+for PROGRAM in scummvm:ScummVM dosbox:DOSBox innoextract:innoextract; do
+  command -v "${PROGRAM%%:*}" >/dev/null 2>&1 && continue
+  MISSING="$MISSING ${PROGRAM%%:*}"
+  NAMES="${NAMES:+$NAMES, }${PROGRAM#*:}"
+done
 
+# Each stage is said as it begins. For Get Games that is a line it reads
+# ("@progress N M WORDS": stage N of M), to show on the phone that asked and on the TV;
+# and apt is asked to say how far it is within a stage (APT::Status-Fd: "dlstatus:" and
+# "pmstatus:" lines among its others). Downloading is a stage of its own, since it is
+# most of the wait: about five of the six minutes on the first console to do this.
+# "@shares" says so: what part of the whole wait each stage is likely to be, in
+# hundredths, for the bar that shows the whole.
+STAGES=2
+SHARES="85 15"
+if [ -n "$MISSING" ]; then STAGES=5; SHARES="5 70 12 11 2"; fi
+APT_SAYS=""
+if [ -n "${GET_GAMES:-}" ]; then APT_SAYS="-o APT::Status-Fd=1"; echo "@shares $SHARES"; fi
+stage() {
+  if [ -n "${GET_GAMES:-}" ]; then echo "@progress $1 $STAGES $2"; else echo "[$1 of $STAGES] $2"; fi
+}
+
+if [ -n "$MISSING" ]; then
+  # Two minutes for whatever else has apt's lock, as a console looking for updates may.
+  # shellcheck disable=SC2086  # the options and the names are separate words
+  {
+    stage 1 "Fetching the list of programs"
+    $SUDO apt-get -o DPkg::Lock::Timeout=120 $APT_SAYS update || echo "apt's lists could not be fetched: trying with those there are"
+    stage 2 "Downloading $NAMES"
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 $APT_SAYS install -y --no-install-recommends --download-only $MISSING
+    stage 3 "Installing $NAMES"
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=120 $APT_SAYS install -y --no-install-recommends $MISSING
+  }
+fi
+
+stage $((STAGES - 1)) "Downloading innoextract $INNO_VERSION"
 TO=$RUNTIMES/innoextract-$INNO_VERSION
 NEW=$RUNTIMES/.innoextract-$INNO_VERSION.new
 rm -rf "$NEW"
@@ -73,7 +116,12 @@ else
   echo "innoextract-$INNO_VERSION: it does not run here (lacking: ${LACKS:-?}): Debian's $(innoextract --version | head -1) is used"
 fi
 
+stage "$STAGES" "Checking that they run"
 echo "scummvm: $(scummvm --version | head -1)"
 echo "dosbox: $(dosbox -version 2>&1 | grep -i version | head -1)"
 set_gog on
-echo "gog: on. Close Get Games and open it again."
+if [ -n "${GET_GAMES:-}" ]; then  # Get Games ran this, and takes the source up as it is
+  echo "gog: on"
+else
+  echo "gog: on. Close Get Games and open it again."
+fi

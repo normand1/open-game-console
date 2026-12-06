@@ -172,6 +172,14 @@ main { padding: 12px 12px 24px; min-width: 0; }
 .sheet .facts div::before { content: ""; position: absolute; left: 0; top: 0.42em; width: 6px; height: 6px; background: var(--bezel); }
 .sheet .say { color: var(--shell); background: var(--bezel); padding: 8px 10px; margin-bottom: 12px; }
 .sheet .acts { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 4px 0 6px; }
+/* A source being turned on: its stage, the thing in hand, and a bar for each of the
+   stage and the whole. */
+.stages { margin: 8px 0 12px; }
+.stages p { margin: 0 0 6px; }
+.stages .row { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
+.stages .row span { flex: 0 0 auto; min-width: 5.2em; }
+.stages .row span.count { min-width: 2.8em; text-align: right; }
+.stages .bar { flex: 1 1 auto; }
 .sheet .close { margin-top: 14px; }
 .legend { display: grid; gap: 8px; margin: 14px 0 4px; padding-top: 12px; border-top: 2px solid var(--field); }
 .legend div { display: grid; grid-template-columns: 18px 1fr; gap: 2px 8px; align-items: center; font-size: 20px; }
@@ -199,10 +207,16 @@ input {
 .source b { display: block; font-weight: 400; font-size: 34px; line-height: 1; margin-bottom: 6px; }
 .source span { display: block; font-size: 20px; line-height: 1.1; }
 .source i { display: block; font-style: normal; font-size: 18px; margin-top: 6px; color: var(--field-dark); }
+.source.off { background: transparent; color: var(--bone); box-shadow: inset 0 0 0 3px var(--mist); }
+.source.off i { color: var(--mist); }
 #choose .foot { margin-top: 8px; }
 #frame.off { display: none; }
 #back { margin: 0 0 6px 15px; }
 #credit { color: var(--mist); font-size: 18px; margin: -4px 0 12px; }
+/* A source nobody is signed in to: why its games are not shown, over the way in. */
+#gate { display: none; margin: 0 0 18px; }
+#gate.on { display: block; }
+#gate p { margin: 0 0 12px; }
 #credit:empty { display: none; }
 #veil { text-align: center; padding-top: 28vh; background: var(--field); }
 #veil h2 { font-size: 40px; }
@@ -241,6 +255,10 @@ input {
         spellcheck="false" maxlength="60" placeholder="Search for a game" aria-label="Search for a game">
       <button class="main" id="findgo">Search</button>
     </form>
+    <div id="gate">
+      <p id="gatewords"></p>
+      <button class="main" id="gatego">Sign in</button>
+    </div>
     <h2 class="big" id="heading"></h2>
     <p id="credit"></p>
     <div id="filters"></div>
@@ -251,6 +269,7 @@ input {
 
 <div class="sheet" id="detail"><div class="box" id="detailbox"></div></div>
 <div class="sheet" id="meaning"><div class="box" id="meaningbox"></div></div>
+<div class="sheet" id="offer"><div class="box" id="offerbox"></div></div>
 
 <div class="sheet" id="tvsheet">
   <div class="box">
@@ -349,6 +368,13 @@ let openKey = '', badgeKey = '';          // the game whose details or badge are
 let sheetDrawn = '';                      // what the open details sheet was drawn from
 let asking = '', askingUntil = 0;         // the game "remove?" was asked of
 let wanted = null;                        // a press that waits for a sign-in: [path, body]
+let greeting = '';                        // a source just opened by a tap: its sign-in comes up if it needs one
+// A source that signs in shows no game to get until somebody has: why, over its button.
+const GATES = {
+  itch: 'Sign in to itch.io to see its games. Every game there installs through an itch.io account, the free ones too.',
+  gog: 'Sign in to GOG to see your games there.',
+};
+function gated() { return !!(state && state.signsIn && !state.account); }
 let said = '', saidUntil = 0;             // what the last press got back, when it was refused
 let starting = '';                        // the game Play was pressed on, here or on another phone
 
@@ -416,6 +442,11 @@ async function pull() {
     if (section === null || !state.sections.some((s) => s.id === section)) section = state.section;
     if (choice === null) choice = state.filter || 'all';
     if (state.rev !== shown) { shown = state.rev; draw(); }
+    if (greeting) {
+      const greet = greeting === source && gated();
+      greeting = '';
+      if (greet) openSign(null);
+    }
     if (state.rev !== shelfRev || section !== shelfOf || choice !== shelfChoice) await pullShelf();
   } catch (e) {
     misses += 1;
@@ -467,27 +498,122 @@ function veil(head, line) {
 }
 
 // --- The choice of where games come from ------------------------------------------
+let choiceDrawn = '';  // what the list of sources was built from
+function offNote(one) {
+  if (!one.busy) return 'Off. Tap to read what turning it on means.';
+  const now = one.progress;
+  return now ? 'Being turned on: step ' + now.stage + ' of ' + now.stages + ', ' + Math.round(now.overall * 100) + '% overall'
+    : 'Being turned on';
+}
 function drawChoice() {
   $('frame').classList.add('off');
   $('choose').classList.add('on');
   $('title').textContent = 'Get Games';
   $('who').textContent = '';
   const list = $('sources');
-  list.textContent = '';
+  // Built again only when a source comes, goes or changes, so a tap is never lost to a
+  // redraw: one being turned on says how far it is every second, and that is written
+  // into the note it has.
+  const drawn = JSON.stringify((state.sources || []).map((one) => [one.id, one.title, one.about, !!one.off, !!one.busy, one.installed]));
+  if (drawn !== choiceDrawn || !list.firstChild) {
+    choiceDrawn = drawn;
+    list.textContent = '';
+    for (const one of state.sources || []) {
+      const go = el('button', one.off ? 'source off' : 'source');
+      go.append(el('b', 'big', one.title), el('span', '', one.about));
+      const note = el('i', '');
+      note.id = 'note-' + one.id;
+      go.append(note);
+      go.onclick = () => one.off ? showOffer(one.id) : openSource(one.id, true);
+      list.append(go);
+    }
+  }
   for (const one of state.sources || []) {
-    const go = el('button', 'source');
-    go.append(el('b', 'big', one.title), el('span', '', one.about));
-    const note = one.busy ? 'Installing now' : (one.installed ? one.installed + ' installed' : '');
-    if (note) go.append(el('i', '', note));
-    go.onclick = () => openSource(one.id);
-    list.append(go);
+    const note = $('note-' + one.id);
+    if (!note) continue;
+    note.textContent = one.off ? offNote(one) : (one.busy ? 'Installing now' : (one.installed ? one.installed + ' installed' : ''));
+    note.style.display = note.textContent ? '' : 'none';
   }
   $('chooseroom').textContent = said || (typeof state.free === 'number' ? amount(state.free) + ' free on the console' : '');
+  drawOffer();
 }
 
+// --- A source that is off on this console ------------------------------------------
+// Its sheet says what turning it on means, in the console's words, over the button
+// that does it. Turning on can take minutes (programs are fetched): the sheet follows
+// it, and opens the source once it is on.
+let offerId = '';     // the source the sheet is for
+let offerDrawn = '';  // what the sheet was drawn from
+function showOffer(id) { offerId = id; offerDrawn = ''; said = ''; drawOffer(); }
+function closeOffer() { offerId = ''; offerDrawn = ''; $('offer').classList.remove('on'); }
+function drawOffer() {
+  if (!offerId) return;
+  const one = ((state && state.sources) || []).find((s) => s.id === offerId);
+  if (!one) { closeOffer(); return; }
+  if (!one.off) { closeOffer(); openSource(one.id, true); return; }  // it is on now
+  // Drawn again only when something in it changed, so a tap is never lost to a redraw.
+  // How far turning on has got changes every second: that is written into what is
+  // there (drawStages).
+  const drawn = JSON.stringify([one.busy, one.said, said]);
+  if (drawn === offerDrawn) { drawStages(one); return; }
+  offerDrawn = drawn;
+  const box = $('offerbox');
+  box.textContent = '';
+  box.append(el('h2', 'big', one.title + ' is off'), el('p', '', one.about));
+  for (const words of one.terms || []) box.append(el('p', 'mist', words));
+  if (said || one.said) box.append(el('p', 'say', said || one.said));
+  const acts = el('div', 'acts');
+  const go = el('button', 'main', one.busy ? 'Turning it on' : 'Turn ' + one.title + ' on');
+  go.disabled = !!one.busy;
+  go.onclick = () => act(() => post('/api/turn-on', {source: one.id}));
+  acts.append(go);
+  box.append(acts);
+  if (one.busy) {
+    // The stage, a bar for it, the thing in hand, and a bar for the whole.
+    const stages = el('div', 'stages');
+    stages.id = 'stages';
+    const row = (id, words) => {
+      const bar = el('div', 'bar'), line = el('div', 'row'), count = el('span', 'count');
+      bar.id = id; count.id = id + 'n';
+      bar.append(el('i'));
+      line.append(el('span', 'mist', words), bar, count);
+      return line;
+    };
+    const stage = el('p'), detail = el('p', 'mist');
+    stage.id = 'stagesnow'; detail.id = 'stagesin';
+    stages.append(stage, detail, row('stagesbar', 'This step'), row('stagesall', 'Overall'));
+    box.append(stages);
+  }
+  const close = el('button', 'quiet close', one.busy ? 'Close. It carries on.' : 'Not now');
+  close.onclick = closeOffer;
+  box.append(close);
+  drawStages(one);
+  $('offer').classList.add('on');
+}
+// How far turning a source on has got (its "progress": stage N of M, its words, the
+// thing in hand, and how far the stage and the whole are, 0 to 1), written into the
+// sheet's bars. Before its script has said anything, the bars slide.
+function drawStages(one) {
+  if (!$('stages')) return;
+  const now = one.progress;
+  const fill = (id, part) => {
+    const known = typeof part === 'number';
+    $(id).classList.toggle('busy', !known);
+    $(id).firstChild.style.width = known ? Math.round(part * 100) + '%' : '';
+    $(id + 'n').textContent = known ? Math.round(part * 100) + '%' : '';
+  };
+  $('stagesnow').textContent = now ? 'Step ' + now.stage + ' of ' + now.stages + ': ' + now.words : 'Starting';
+  $('stagesin').textContent = now && now.detail ? now.detail : (now ? '' : 'This can take a few minutes.');
+  fill('stagesbar', now ? now.part : null);
+  fill('stagesall', now ? now.overall : null);
+}
+$('offer').addEventListener('click', (event) => { if (event.target === $('offer')) closeOffer(); });
+
 // A source chosen here, or the choice again (""): this phone shows it, and so does the TV.
-function openSource(id) {
+// `greet`: opened by a tap, so a source nobody is signed in to opens on its sign-in.
+function openSource(id, greet) {
   source = id;
+  greeting = greet ? id : '';
   section = null; choice = null; state = null;
   shelf = null; shelfRev = -1; shelfOf = ''; shelfChoice = '';
   for (const [, held] of items) held.el.remove();
@@ -536,7 +662,9 @@ function draw() {
   }
   $('notice').textContent = said || state.notice || (state.ready ? '' : 'The store\'s installer is not running.');
   $('room').textContent = typeof state.free === 'number' ? amount(state.free) + ' free' : '';
-  $('hint').textContent = state.account || !state.signsIn ? '' : 'Sign in to see your games.';
+  $('hint').textContent = gated() ? 'Sign in to see your games.' : '';
+  $('gate').classList.toggle('on', gated());
+  $('gatewords').textContent = gated() ? GATES[source] || 'Sign in to see its games.' : '';
   $('find').classList.toggle('on', !!state.searches);
   if (state.searches && document.activeElement !== $('findq') && !$('findq').value) $('findq').value = state.query || '';
   drawSections();
@@ -563,7 +691,7 @@ function narrow(to) {
 function drawFilters() {
   const bar = $('filters');
   bar.textContent = '';
-  if (section !== 'certified') return;
+  if (section !== 'certified' || gated()) return;
   for (const [id, words] of CHOICES) {
     const go = el('button', 'seg' + (id === choice ? ' on' : ''), words);
     go.onclick = () => narrow(id);
@@ -589,9 +717,10 @@ function titleOf(id) {
 
 // --- The games of the chosen section ---------------------------------------------
 function drawShelf() {
-  $('heading').textContent = titleOf(shelf.section);
+  // Signed out, a source lists only what is on the console already, if anything.
+  $('heading').textContent = gated() ? (shelf.rows.length ? 'On this console' : '') : titleOf(shelf.section);
   drawFilters();
-  const none = state && state.signsIn && !state.account && source !== 'itch' ? ''
+  const none = gated() ? ''
     : shelf.section === 'certified' && NONE_CHOSEN[shelf.filter] || EMPTY[source + ':' + shelf.section] || EMPTY[shelf.section] || 'No games here.';
   $('empty').textContent = shelf.rows.length ? '' : none;
   const list = $('items');
@@ -843,6 +972,7 @@ for (const id of ['detail', 'meaning']) {
 // or GOG's: the address its sign-in ends on, pasted back.
 const SIGN_WAYS = {code: ['bycode', 'openitch'], key: ['bykey', ''], address: ['byaddress', 'opengog']};
 let signing = '';  // the source the sheet is for
+$('gatego').onclick = () => openSign(null);
 async function openSign(then) {
   wanted = then;
   signing = source;

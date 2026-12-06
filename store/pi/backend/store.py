@@ -494,6 +494,12 @@ class Store:
             if section == "certified":
                 rows = [self._row(game, None) for game in self._games if not game.get("untested")
                         and (choice == "all" or game.get("free") is (choice == "free"))]
+                if self._account is None:
+                    # Nobody is signed in, and no game installs without an account, a free
+                    # one either: so none is offered until somebody is, as at GOG. Both
+                    # screens say to sign in instead. What is on the console already, or
+                    # on its way, stays listed: it can still be played and removed.
+                    rows = [row for row in rows if row["state"] not in ("get", "blocked")]
             else:
                 shelf = int(str(section)[1:]) if str(section).startswith("c") else None
                 mine = [g for g in self._owned or []

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Get Games: the console's store, with games from several sources (hub.py): itch.io,
 PortMaster, and GOG and the Internet Archive where config.json turns them on (gog.py
-and archive.py say why they are off).
+and archive.py say why they are off). A console's owner turns either on from a phone,
+in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh).
 
 The menu starts this like any game (see ../game.json), and it has the machine to itself
 while it runs. It starts three things and ends when the player goes back to the menu,
@@ -26,6 +27,8 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_PORTMASTER PortMaster's list of ports, an address          its latest release's ports.json
     STORE_GOG        "1" for the GOG source (config.json's "gog")   off
     STORE_ARCHIVE    "1" for the Internet Archive's (its "archive")  off
+    STORE_SETUP      a program run in place of the script that turns   the script
+                     one of those on, with the script's name (tests)
     CONSOLE_ADDRESS  the address phones are shown, "none" for none  this machine's
     CONSOLE_TV       the console's tv_remote.py, for the page's TV menu  ~/console/tv_remote.py
     GODOT            the Godot binary                              ~/godot/godot
@@ -34,6 +37,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -50,7 +54,7 @@ import gog  # noqa: E402
 import portmaster  # noqa: E402
 import web  # noqa: E402
 from butlerd import Butlerd, ButlerGone, daemon_command  # noqa: E402
-from hub import Hub, load_index  # noqa: E402
+from hub import Hub, Offer, Stages, load_index  # noqa: E402
 from store import KEEP_FREE, Store, lan_address, read_config  # noqa: E402
 
 VERSION = "0.1"
@@ -88,6 +92,10 @@ def hand_on(game: dict, log) -> None:
     except OSError as error:
         log(f"could not hand {game['title']} on to the console: {error}")
 USER_AGENT = f"open-game-console-store/{VERSION}"
+# The longest turning a source on may take: apt's lists, two or three packages and one
+# download, on a slow network.
+SETUP_LONGEST = 900
+SETUP_SAID, SETUP_SAID_FAILED = 6, 30  # the lines of its output the log keeps
 
 
 def published_index() -> str:
@@ -98,6 +106,80 @@ def published_index() -> str:
     except OSError:
         return ""
     return next((line.strip() for line in lines if line.strip() and not line.startswith("#")), "")
+
+
+def run_setup(script: Path, home: Path, log, tell=None) -> str:
+    """Runs the script that turns a source on (setup-gog.sh, setup-archive.sh), as a
+    console's owner would by hand: it fetches the programs the source runs games with,
+    and writes the choice in config.json. Returns "" if it worked, else words for the
+    phone that asked. Its lines are read as they come, and `tell` is called with how
+    far it has got (hub.Stages.shown()) each time that changes: fetching took a new
+    console nearly six minutes, with nothing on the phone to say it was still going.
+    STORE_SETUP names a program to run in the script's place, with the script's name:
+    for tests, and for trying the page on a computer."""
+    stand_in = os.environ.get("STORE_SETUP")
+    command = [stand_in, script.name] if stand_in else ["sh", str(script)]
+    try:
+        process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   stdin=subprocess.DEVNULL, start_new_session=True,
+                                   env=dict(os.environ, STORE_HOME=str(home), GET_GAMES="1"))
+    except OSError as error:
+        log(f"{script.name}: {error}")
+        return "The console could not start fetching its programs. See its log."
+    stages, last, said = Stages(), None, []
+
+    def take(raw: bytes) -> None:
+        nonlocal last
+        line = raw.decode(errors="replace").strip()
+        if not line:
+            return
+        if not stages.read(line):
+            said.append(line)
+        now = stages.shown()
+        if now != last and tell is not None:
+            tell(now)
+        last = now
+
+    deadline = time.monotonic() + SETUP_LONGEST
+    late, pending = False, b""
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            late = True
+            break
+        if not select.select([process.stdout], [], [], min(left, 1.0))[0]:
+            if process.poll() is not None:  # it has ended, and something it started holds its output open
+                break
+            continue
+        chunk = os.read(process.stdout.fileno(), 65536)
+        if not chunk:
+            break
+        *lines, pending = (pending + chunk).split(b"\n")
+        for raw in lines:
+            take(raw)
+    take(pending)
+    if late:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except OSError:
+            pass
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+    process.stdout.close()
+    # apt says a line for every package: the log keeps the end, where the script's own
+    # lines are, and more of it when the script failed.
+    for line in said[-(SETUP_SAID if process.returncode == 0 and not late else SETUP_SAID_FAILED):]:
+        log(f"{script.name}: {line}")
+    if late:
+        log(f"{script.name}: still going after {SETUP_LONGEST} s, and stopped")
+        return "Fetching its programs took too long. Check the console's network, and try again."
+    if process.returncode != 0:
+        log(f"{script.name}: ended with {process.returncode}")
+        return "The console could not fetch the programs it needs. Check that it is on the internet, and try again."
+    return ""
 
 
 def main() -> int:
@@ -152,15 +234,28 @@ def main() -> int:
                                   list_url=os.environ.get("STORE_PORTMASTER") or portmaster.LIST_URL,
                                   console=console, address=address)
     sources = [store, ports]
-    if config.get("gog") is True or os.environ.get("STORE_GOG") == "1":
-        sources.append(gog.Gog(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,
-                               card=card, console=console, address=address,
-                               client_id=str(config.get("gog_client_id") or gog.CLIENT_ID),
-                               client_secret=str(config.get("gog_client_secret") or gog.CLIENT_SECRET)))
-    if config.get("archive") is True or os.environ.get("STORE_ARCHIVE") == "1":
-        sources.append(archive.Archive(home=home, games_dir=games_dir, log=log, hardware=store.hardware,
-                                       keep_free=keep_free, card=card, console=console, address=address))
-    hub = Hub(sources, console=console, address=address, free_space=store._free, log=log,
+
+    def make_gog() -> gog.Gog:
+        return gog.Gog(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,
+                       card=card, console=console, address=address,
+                       client_id=str(config.get("gog_client_id") or gog.CLIENT_ID),
+                       client_secret=str(config.get("gog_client_secret") or gog.CLIENT_SECRET))
+
+    def make_archive() -> archive.Archive:
+        return archive.Archive(home=home, games_dir=games_dir, log=log, hardware=store.hardware,
+                               keep_free=keep_free, card=card, console=console, address=address)
+
+    # GOG and the Internet Archive are off until the console's owner turns them on:
+    # from a phone (hub.Offer), or with the script each has, which does the same.
+    offers = []
+    for kind, key, env, script, make in ((gog.Gog, "gog", "STORE_GOG", "setup-gog.sh", make_gog),
+                                         (archive.Archive, "archive", "STORE_ARCHIVE", "setup-archive.sh", make_archive)):
+        if config.get(key) is True or os.environ.get(env) == "1":
+            sources.append(make())
+        else:
+            offers.append(Offer(kind.id, kind.title, kind.about, kind.terms, make=make,
+                                setup=lambda tell, script=script: run_setup(HERE.parent / script, home, log, tell)))
+    hub = Hub(sources, console=console, address=address, free_space=store._free, log=log, offers=offers,
               hardware=catalogue.hardware_words(store.hardware["board"], store.hardware["memory"])
               if store.hardware else "")
 

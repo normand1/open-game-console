@@ -8,10 +8,10 @@ It opens on a choice of where to get games from:
 - **PortMaster**: the games PortMaster has ported to small ARM Linux computers, ready
   to run, downloaded from PortMaster's releases ("PortMaster", below).
 - **GOG**: the player's own games from GOG.com that run here, downloaded under their
-  account. Off until a console's owner turns it on ("GOG", below).
+  account. Off until a console's owner turns it on, from a phone ("GOG", below).
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
-  searched from a phone and played in DOSBox. Off until a console's owner turns it on
-  ("Internet Archive", below).
+  searched from a phone and played in DOSBox. Off until a console's owner turns it on,
+  from a phone ("Internet Archive", below).
 
 A player picks a source and then a game on their phone (or the TV's keys), it
 downloads, and it joins the menu. No game from any source is on the console's image:
@@ -35,6 +35,13 @@ Unknown or Not tested ("Badges", below). Any of the player's own games with a Li
 build can be installed too, marked Not tested ("Installing a game nobody has tested",
 below). It refuses an install that would leave the card with less than 1 GB free. It
 has no search yet (see "Not done").
+
+Until somebody has signed in, itch.io shows no game to get: every game there installs
+through an account, the free ones too, so a list to pick from only led to a sign-in.
+The phone opens the source on its sign-in, and says why over a **Sign in** button
+after "Not now"; the TV says to sign in on a phone. GOG is the same. A game that is on
+the console already stays listed for a console nobody is signed in to, to play or
+remove.
 
 ## What has and has not been checked
 
@@ -84,7 +91,8 @@ If an install fails, `~/store/logs/store.log` on the Pi has the reason.
 2. Choose **itch.io**, **PortMaster**, **GOG** or **Internet Archive**. The TV follows
    the phone (and the phone starts where the TV is). At a source that searches, type a
    game's name in the box at the top.
-3. Tap **Install** on a game, and, at itch.io, sign in when asked.
+3. At itch.io or GOG, sign in first: the page asks as the source opens, and neither
+   shows a game to get until somebody has. Then tap **Install** on a game.
 4. Tap **Play** on it once it is installed: Get Games closes and the game starts, with
    no menu between. Or tap **Back to the menu**: the game is there.
 
@@ -148,6 +156,73 @@ source's `search` section, which the TV follows as it follows any section.
 Every call to the web server names its source (`source` in its address or body); one
 that names none is itch.io's, as before there were others. One job writes to the card
 at a time, whichever source it is for: the sources share one lock.
+
+### A source that is off
+
+GOG and the Internet Archive are off on a console until its owner says otherwise, each
+for a reason its own section gives. A card made from the image has no way in but its
+phones, so that is where either is turned on:
+
+- Both are in the choice of sources, after the others, marked **Off**. The TV says a
+  phone turns it on, and OK does nothing there.
+- Tapped on a phone, an off source opens a sheet with what turning it on means (the
+  source's `terms`, in `gog.py` and `archive.py`) over one button, **Turn GOG on**.
+- The button asks `POST /api/turn-on`, which is guarded as installing is: a phone the
+  TV's code has not trusted is told how to be.
+- The store then runs the source's own script, `setup-gog.sh` or `setup-archive.sh`,
+  as a console's owner would by hand. It fetches the programs the source runs games
+  with from Debian (through `sudo -n`: the console's user needs no password on a
+  card) and writes the choice in `~/store/config.json`. The sheet can be closed
+  meanwhile.
+- While that goes on, the sheet says how far it is: the step ("Step 2 of 5:
+  Downloading ScummVM, innoextract"), the thing in hand ("scummvm-data (75.5 MB), file
+  104 of 105, 1min 5s left"), a bar for the step and a bar for the whole. The TV's
+  row says the same in a line, with a rule under it for the whole, and the source's
+  line in the phone's list has the step and the whole's percentage.
+- When the script ends well the source joins the others, in the same place in the
+  list, and the phone opens it. Get Games is not closed for it. When it does not (no
+  internet, say), the source stays off and the sheet says so, over the same button.
+
+`hub.py`'s `Offer` is a source that is off, and `Hub.turn_on` what the button does;
+`main.py` makes an `Offer` of each source `config.json` has not turned on. Nothing on
+a phone turns a source off again: the script's `--off` does, and so does a factory
+reset.
+
+How far it has got comes from the script's own lines, which `main.py` reads as they
+are printed and `hub.py`'s `Stages` makes sense of. An off source in `/api/state`'s
+`sources` carries it as `progress` while `busy`: `{"stage", "stages", "words",
+"detail", "part", "overall"}`, the last two from 0 to 1, and `part` null for a stage
+that does not say. A script run by Get Games (`GET_GAMES` is set) prints:
+
+| Line | Meaning |
+|---|---|
+| `@progress N M WORDS` | stage N of M begins |
+| `@shares 5 70 12 11 2` | what part of the whole wait each stage is likely to be, for the bar that shows the whole. Without it each stage counts the same |
+| `dlstatus:COUNT:PERCENT:WORDS` | apt's own, as it downloads (`-o APT::Status-Fd=1`) |
+| `pmstatus:PACKAGE:PERCENT:WORDS` | apt's own, as it installs |
+
+apt's `Get:` lines name each package as it is fetched, with its size. Downloading is a
+stage of its own (`apt-get install --download-only`, then the install from what was
+fetched), since it is most of the wait. None of these lines goes in the log. Run by
+hand, a script prints `[2 of 5] Downloading ...` and leaves apt's lines as they are.
+
+Checked on the Mac, with a stand-in for the scripts: the page in Chromium and WebKit
+(a first try that fails and says so, a second that works and opens the source, the
+sheet closed while it works, the step and both bars moving, a tap landing while they
+do), and the TV screen's rows. And in a `debian:trixie` container for ARM64, as a `pi`
+user with no terminal: the store's own backend turned the Internet Archive on in 20 s
+and GOG in 47 s through the real scripts and Debian's real packages, on a fast line,
+each source then found its programs, and the steps came through as apt said them (39
+different states of progress for the Archive, 88 for GOG).
+
+On a console, from a phone: its owner turned both on from an iPhone on 5 Dec 2026, on
+a Pi 5 started from a test image, over Wi-Fi. The Internet Archive was on in 10 s, and
+a game from it installed and played. GOG took 5 minutes 46 s: about five of them
+downloading 40 packages (120 MB), 22 s installing them, 26 s on innoextract and the
+checks. A GOG account then signed in, and a DOS game from it installed and played.
+That was before the sheet said how far it was: for nearly six minutes it said only
+"Fetching its programs", which is why it now says more. Not checked: the steps and
+bars on a Pi.
 
 ## PortMaster
 
@@ -221,7 +296,10 @@ API, its terms, Humble Bundle's) are in the backlog as TASK-54.
 **It is off unless a console's owner turns it on.** GOG has no sign-in for other
 launchers, so this one signs in as GOG Galaxy does, with Galaxy's own client ID, as
 Heroic, Lutris and Minigalaxy do. GOG's User Agreement (11.1(e)) forbids programs that
-do that without its leave, and a breach can cost the account it signed in. So:
+do that without its leave, and a breach can cost the account it signed in. So it is
+listed as off, and a phone shows those words before the button that turns it on
+("A source that is off", above). The button runs this script, which can be run by
+hand too:
 
 ```sh
 sh ~/games/get-games/setup-gog.sh        # on the console, as pi: asks for sudo
@@ -230,7 +308,8 @@ sh ~/games/get-games/setup-gog.sh --off
 
 It installs ScummVM, DOSBox and innoextract from Debian, puts innoextract 1.13.0 in
 `~/store/runtimes` (checked against the sha256 written in the script), and sets
-`"gog": true` in `~/store/config.json`. Get Games reads that as it opens.
+`"gog": true` in `~/store/config.json`. Get Games reads that as it opens; turned on
+from a phone, the source is taken up without that.
 `"gog_client_id"` and `"gog_client_secret"` there take the place of Galaxy's, should
 GOG give the console a client of its own.
 
@@ -355,7 +434,8 @@ folder.
 **Nothing of GOG is on the image**: `os-image/check.sh` fails an image with
 `~/store/gog` (a sign-in, games), a `gog-` menu entry, or `"gog": true` in
 `~/store/config.json`. ScummVM and DOSBox are not on it either: `setup-gog.sh`
-installs them.
+installs them. The script is on it, and `check.sh` looks for it: a phone has nothing
+else to turn the source on with.
 
 ## Internet Archive
 
@@ -367,7 +447,9 @@ DOSBox. `backend/archive.py` is the source. It needs no account.
 **It is off unless a console's owner turns it on**: most of these games are still
 under their makers' copyright, and the Archive's
 [terms](https://archive.org/about/terms.php) grant access "for scholarship and research
-purposes only".
+purposes only". So it is listed as off, and a phone shows those words before the
+button that turns it on ("A source that is off", above). The button runs this script,
+which can be run by hand too:
 
 ```sh
 sh ~/games/get-games/setup-archive.sh        # on the console: DOSBox from apt if missing, "archive": true
@@ -747,13 +829,14 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
                             |           --starts-->  screen/         (Godot: the TV)
                             +-- hub.py: the sources, itch.io (store.py), PortMaster (portmaster.py)
                             |           GOG (gog.py) and the Internet Archive (archive.py),
-                            |           where config.json turns them on
+                            |           where config.json turns them on, or a phone has
                             +-- web server on port 8080
                                   /            the phones' page
                                   /api/state   a source's state: who is signed in, the sections,
                                                the one chosen (?source= for the choice of sources)
                                   /api/shelf   one section's games, as both screens draw them
                                   /api/source  the source opened on a phone or the TV
+                                  /api/turn-on a source that is off, turned on from a phone
                                   /api/owned   itch.io: the account's own games
                                                (POST /api/owned/again asks itch.io again)
                                   /api/section the section, and free or paid, chosen on a phone
@@ -891,7 +974,8 @@ On the Pi:
 ~/store/covers/        the cards' pictures
 ~/store/shipped/       for each install, the files it came with (see "Updates")
 ~/store/config.json    optional: "oauth_client_id", "index_url", "gog" (setup-gog.sh),
-                       "archive" (setup-archive.sh)
+                       "archive" (setup-archive.sh): a phone that turns one of those
+                       sources on has its script run
 ~/store/logs/          store.log, and the last run of each game
 ```
 
@@ -975,7 +1059,7 @@ To take it off: remove the games in Get Games first, then
 ## Work on it
 
 ```sh
-python3 -m unittest discover -s dev -v     # 141 tests, about a minute and a half, nothing reaches itch.io, PortMaster, GOG or the Archive
+python3 -m unittest discover -s dev -v     # 152 tests, about two minutes, nothing reaches itch.io, PortMaster, GOG or the Archive
 python3 dev/demo.py                        # the store on this machine: http://localhost:18090
 python3 dev/shots.py /tmp/shots            # walks the page in WebKit and Chrome, with pictures
 ```
@@ -989,7 +1073,10 @@ stand-in for the control folder is not written into this Mac's. Sign in to the d
 `demo` with `--code`. The stand-in's itch.io has an older file of each game too: install
 with `--older --keep FOLDER`, run again on that folder without `--older`, and both
 games offer an update. `--keep-free BYTES` asks for more room than the disk has, to see
-a refusal.
+a refusal. The demo lists GOG and the Internet Archive as off, as a new console does,
+and turning one on would run its script on this machine: name a program in
+`STORE_SETUP` to run in the script's place (it is given the script's name, and ends 0
+for "it worked").
 
 On the Pi:
 
