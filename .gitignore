@@ -25,3 +25,8 @@ backlog/
 # Settings and notes that belong to one machine.
 .claude/settings.local.json
 CLAUDE.local.md
+
+# Other branches checked out beside this one, and what Bambu Studio's command line
+# leaves in the folder it was run from.
+.claude/worktrees/
+/result.json
