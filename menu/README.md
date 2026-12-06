@@ -280,6 +280,17 @@ the top left changes it. A layout's controls sit where it puts them, as shares o
 space below the top strip, and press keys on the console's virtual keyboard or the
 phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
 
+- **A family of games**: a name in a layout's `games` that ends `-*` is every game
+  whose folder name starts so. The ROMs a computer sends are named by the console
+  (`rom-snes-...`), so each system's pad is one layout: `pi/gamepads/rom-*.json`, five
+  for the eight systems
+  ([From a computer](../store/README.md#retroarch) has the list). A layout made for
+  one game by name is offered before its family's.
+- **`"first": true`** in a layout: a phone that has chosen nothing for the game opens
+  on it and is not asked. For the pad a game was made for, as a ROM's is. The Super
+  Nintendo's worked its games' menus on a Pi 5's TV from the page in Chromium; the
+  other four have pressed their buttons in Chrome and WebKit on a Mac and played
+  nothing.
 - **Adding one** is one file in a pull request, no code: the agent skill
   [`.claude/skills/add-custom-gamepad/SKILL.md`](../.claude/skills/add-custom-gamepad/SKILL.md)
   has the steps, from finding the game's id to the pull request.
@@ -937,7 +948,7 @@ for tests. With the dim logo the menu's loop ticks ten times a second while it r
 
 The system menu is a list: Back to games, Controllers (the guide again), Bluetooth
 controllers, Wi-Fi, Screen, Theme,
-Sound, Camera (only while a camera is plugged in), Make a game, About, Update ([Updates](#updates)), Factory reset, Licences, Trust this phone,
+Sound, Camera (only while a camera is plugged in), Make a game, Send from a computer ([below](#send-from-a-computer)), About, Update ([Updates](#updates)), Factory reset, Licences, Trust this phone,
 Restart and Shut down (run from a phone on 2026-11-24: the TV lost the picture, the
 Pi stopped answering `ping`, and with the power pulled and put back the menu came up
 as usual). Past nine rows it scrolls, with a tab on its frame saying how
@@ -1046,12 +1057,17 @@ which deletes:
   sources on: they are off again, as on a new card;
 - the games installed from Get Games or a USB stick (`~/games/itch-*`, `gog-*`,
   `archive-*`, `portmaster-*`, `usb-*`);
+- the games sent from a computer (`~/games/rom-*`, `sent-*`, and `~/store/sent`), their
+  saves and RetroArch's settings (`~/store/roms`, `~/.config/retroarch`), and, with
+  `~/.config/console`, the computers trusted to send. The receiver is stopped while
+  the reset runs, so nothing arrives half-way through it;
 - Godot's saves (`~/.local/share/godot/app_userdata`), ScummVM's saves and settings,
   and the folders the store's index names as each game's saves;
 - all of `~/.config/console`.
 
 The games the console came with, Godot, butler, the runtimes, and the programs
-`setup-gog.sh` and `setup-archive.sh` installed stay. The menu then starts as on a new
+`setup-gog.sh`, `setup-archive.sh` and `setup-portal.sh` installed (RetroArch among
+them, with its gamepad profiles) stay. The menu then starts as on a new
 console: the opening, then the controller guide. `python3 pi/reset.py --dry-run` lists
 it all and deletes nothing, and `python3 pi/dev/test_reset.py` runs a whole reset
 against a made-up home (5 tests). The phone's remote tells the menu when a button is
@@ -1162,6 +1178,49 @@ Xbox 360 pad taken as player 2 after it had started, and Home back to the menu.
 A new row is a line in `MENU_ROWS` in `pi/launcher/launcher.gd` and its action in
 `_choose_row()`. `CONSOLE_MENU_TEST_ROWS=8` adds eight rows that do nothing, to see
 the list scroll.
+
+### Send from a computer
+
+A console takes games from a computer on its network: ROMs, GOG's installers, games
+made for the console ([store/README.md](../store/README.md#from-a-computer) has what it
+does with each, and [desktop/README.md](../desktop/README.md) the programs for a
+desktop). `session.py` keeps the receiver running beside the menu
+(`~/games/get-games/portal/receiver.py`, port 4263), and the menu shows what the
+receiver asks it to. It reads `$XDG_RUNTIME_DIR/console-portal.json` twice a second
+(`pi/launcher/computers.gd`) and sends nothing back.
+
+| A computer's code | The screen | A game being put in |
+|---|---|---|
+| ![the code](docs/computer-code.png) | ![the screen](docs/computer-screen.png) | ![progress](docs/computer-progress.png) |
+
+- **Send from a computer**, in the system menu, shows where to go: a QR code and the
+  address in words (the console's address and the receiver's port), three steps, and a
+  note that a game on the TV is never interrupted. Phones on the remote are told the
+  address too. It is the Make a game screen with other words (`_draw_computer()`).
+- **A code**: when a computer asks to be trusted, its code shows over whatever the
+  menu is showing, with the name the computer gave and the seconds left. Back puts it
+  away, and it goes by itself when the computer types it, gives up, or two minutes
+  pass. While it shows, the menu does not rest. It waits for the opening run to end,
+  and the receiver gives no code while a game is on the TV.
+- **A game arriving**: the menu reads its games again and says so across the top
+  ("Racer is in, sent from Tess's laptop.").
+- **A long wait**: while the console fetches programs for a game (RetroArch, the
+  first time), the top line says what it is doing and how far the whole is
+  ("Racer: Downloading RetroArch and its cores (55%)"). It takes the place of the
+  receiver's own last line and gives way to any other notice.
+
+What the file holds is text from another computer, so `computers.gd` keeps only
+printable ASCII, cut to length, and a broken file is ignored
+(`pi/dev/test_computers.gd`, 36 checks).
+
+The pictures are of the menu on a Mac, beside the receiver on the same Mac
+(`store/dev/try_portal.py`), with a made-up address. On a Pi 5's TV on 5 Dec 2026
+(screenshots, with nobody in the room): the receiver started by `session.py`, a code
+over the games list, the top line through the two minutes a real RetroArch took to
+arrive, and each game joining the list as it was sent
+([store/README.md](../store/README.md#what-was-checked-and-where)). Not seen: a
+code over a screen saver or the Wi-Fi screen, and what the top line costs while it
+changes twice a second.
 
 ### Screen savers
 
@@ -1517,7 +1576,9 @@ rebuilding the boot image twice): the hall's median went from 53 frames a second
 261 MB to 245 MB, 164 MB at the lowest. So the day's upgrade (systemd's
 `apt-daily-upgrade`, about 6 in the morning) skips its turn when a game is running
 then: `session.py` leaves `/run/user/UID/console-game-running` while one runs, and a
-drop-in checks for it. The upgrade also runs at the lowest priority for the processor
+drop-in checks for it. A session clears that mark as it starts, since one stopped with
+a game running left it behind (seen on a Pi 5 on 5 Dec 2026, where it also kept every
+computer from being given a code). The upgrade also runs at the lowest priority for the processor
 and the card (not measured). A game started while an upgrade runs is not stopped.
 
 ## Change how it looks
@@ -1647,7 +1708,9 @@ pi/session.py           menu -> game -> menu loop, and the way back out of a gam
                         game's whole process group asked to stop, and made to after 3 s
                         (a game deaf to TERM, as Ren'Py under Box64, kept the screen);
                         dev/test_session_stop.py tests it. A game that ends may name
-                        the next to start, with no menu between (dev/test_play_next.py)
+                        the next to start, with no menu between (dev/test_play_next.py).
+                        It also keeps the receiver for games sent from a computer running
+                        (keep_receiver), and stops it for a factory reset
 pi/pad_host.py          the gamepad for phones, served while a game with no page of its own runs
 pi/pad/index.html       that gamepad's page
 pi/vpad.py              virtual controllers and keyboards, through /dev/uinput
@@ -1683,6 +1746,8 @@ pi/wifi-country.sh      sets the Wi-Fi country, as root (setup-pi.sh installs it
 pi/ssh.sh               turns the SSH server on or off, as root (setup-pi.sh installs it)
 pi/about.py             the About screen's values; pi/launcher/about.gd runs it
 pi/reset.py             the factory reset; dev/test_reset.py tests it
+pi/launcher/computers.gd  what the receiver for games sent from a computer asks the menu to
+                        show: a code, a game that arrived, progress; dev/test_computers.gd tests it
 pi/usb.py               games from a USB stick; launcher/usb.gd is its screen
 pi/bluetooth.py         wireless controllers; launcher/bluetooth.gd is its screen
 pi/camera.py            the cameras and a camera's picture; launcher/camera.gd is its screen,

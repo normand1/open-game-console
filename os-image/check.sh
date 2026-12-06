@@ -208,6 +208,21 @@ if listed "$H/games"; then
 fi
 ok "no GOG sign-in, and no game from GOG or the Internet Archive"
 
+# Games sent from a computer (store/pi/portal): none on the image, no computer trusted,
+# and no RetroArch, which setup-portal.sh fetches the first time a ROM arrives.
+if listed "$H/store"; then
+	! has_entry sent || fail "no ~/store/sent (games sent from a computer)"
+	! has_entry roms || fail "no ~/store/roms (RetroArch's saves and settings)"
+fi
+if listed "$H/games"; then
+	games="$(names | tr ' ' '\n' | grep '^rom-\|^sent-' | tr '\n' ' ' || true)"
+	[ -z "$games" ] || fail "no game sent from a computer" "found: $games"
+fi
+absent "$H/.config/console/computers.json" ||
+	fail "no computer trusted to send games (~/.config/console/computers.json)"
+absent /usr/bin/retroarch || fail "no RetroArch (setup-portal.sh fetches it when a ROM first arrives)"
+ok "no game sent from a computer, no computer trusted, and no RetroArch"
+
 must_list /etc/ssh
 keys="$(names | tr ' ' '\n' | grep '^ssh_host_' | tr '\n' ' ' || true)"
 [ -z "$keys" ] || fail "no SSH host keys (each card makes its own)" "found: $keys"
@@ -265,6 +280,14 @@ must_list "$H/games"
 others="$(awk 'NF >= 9 && $1 ~ /^d/ && $9 != "." && $9 != ".." && $9 != "get-games" { printf "%s ", $9 }' "$OUT")"
 [ -z "$others" ] || fail "only Get Games in ~/games" "also: $others"
 ok "Get Games at ~/games/get-games, and no other game"
+
+# What takes games from a computer on the network: session.py starts it from here, and
+# it tells the network it is there through Avahi, with Python's D-Bus module.
+listed "$H/games/get-games/portal/receiver.py" "$H/games/get-games/portal/page/index.html" \
+	"$H/games/get-games/portal/send.py" "$H/games/get-games/setup-portal.sh" \
+	/usr/lib/python3/dist-packages/dbus/__init__.py /usr/sbin/avahi-daemon ||
+	fail "the receiver for games sent from a computer, and what it announces itself with" "$(missing)"
+ok "the receiver for games sent from a computer, python3-dbus and Avahi"
 
 listed "$H/store/butler/current/butler" "$H/store/runtimes/x11" \
 	"$H/store/runtimes/box64-0.4.4/box64" "$H/store/runtimes/box64-0.4.4/runtime.json" ||

@@ -25,7 +25,8 @@
   A game may have custom gamepads too, made for it (gamepads/, one JSON file each:
   custom_gamepads.py has their form). The console sends them as the phone joins
   ("layouts"); the phone asks once which to use, the standard gamepad among them, keeps
-  the choice for that game, and Gamepads at the top left changes it. A custom gamepad's
+  the choice for that game, and Gamepads at the top left changes it. A layout marked
+  "first" is opened on with no question (a ROM's own pad). A custom gamepad's
   controls sit where its layout puts them, as shares of the space below the top strip,
   and send what the gamepad's do ("d", "u") or hold keys ("kd", "ku").
 
@@ -557,7 +558,11 @@ function take(m) {
       gameKeys = m.keys && typeof m.keys === 'object' ? m.keys : {};
       if (layouts.length) {
         const kept = remembered();
+        // A layout marked "first" is the pad its games were made for: a phone that
+        // has chosen nothing opens on it, and is not asked.
+        const first = layouts.find((l) => l.first === true);
         if (kept && choiceList().some((c) => c.id === kept)) useGamepad(kept);
+        else if (first) useGamepad('layout:' + first.id);
         else { useGamepad(mouseMode ? 'touchpad' : 'standard'); openChooser(); }
       } else if (custom) {
         custom = null;

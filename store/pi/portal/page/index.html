@@ -1,0 +1,833 @@
+<!doctype html>
+<!--
+  The page a computer sends games to the console from (../receiver.py serves it, on a
+  port of its own, whenever the console is on). A browser on the home network opens
+  it, and so do the two small programs in desktop/ that put it in a window of its own
+  on a Mac and on Omarchy.
+
+  A computer is trusted once somebody has typed, here, the code the TV shows for it.
+  After that: files and folders dropped anywhere on the page are sent in pieces, a
+  piece that fails is sent again from where the console says the file stands, and the
+  console sorts what arrived into games: ROMs, GOG's installers, and games made for the
+  console. The page shows what GET /api/state says and sends back each press. Nothing
+  about what a file is, or how a game is put in, is written here.
+
+  What is arriving is drawn from the console's own count as well as this page's, so a
+  file the Mac program sends for a drop on its Dock icon shows here like any other.
+
+  The window's programs may set two things before the page's script runs:
+  window.consoleComputerName, this computer's name as its owner knows it, and
+  window.consoleShell, the program's name.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#222326">
+<meta name="console-portal">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Send games</title>
+<style>
+@font-face { font-family: "Jersey 25"; src: url("/jersey25.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Jersey 10"; src: url("/jersey10.ttf") format("truetype"); font-display: swap; }
+/* The printed case's colours, as the menu on the TV and its phone pages use them. */
+:root {
+  --shell: #222326; --bezel: #f2796b; --bezel-down: #c85e52; --field: #0e5e62; --field-dark: #0a4b50;
+  --field-light: #18807f; --bone: #f5efe2; --bone-down: #a9d9d3; --mist: #a9d9d3; --shade: rgba(0, 0, 0, 0.4);
+  --head: 76px;
+}
+* { box-sizing: border-box; }
+html { background: var(--field); }
+body {
+  margin: 0; min-height: 100vh; color: var(--bone); background: var(--field);
+  font: 400 24px/1.2 "Jersey 10", ui-monospace, Menlo, monospace;
+}
+h1, h2, h3, p, ul { margin: 0; padding: 0; font-weight: 400; }
+ul { list-style: none; }
+.big { font-family: "Jersey 25", "Jersey 10", ui-monospace, monospace; }
+.mist { color: var(--mist); }
+[hidden] { display: none !important; }
+
+/* The band, as on the TV: the shell's charcoal over a coral line. */
+header {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 16px; height: var(--head);
+  background: var(--shell); border-bottom: 5px solid var(--bezel); padding: 0 24px;
+}
+header img { width: 48px; height: 48px; image-rendering: pixelated; flex: 0 0 auto; }
+header h1 { font-size: 46px; line-height: 0.9; white-space: nowrap; }
+#where { margin-left: auto; text-align: right; line-height: 1.05; min-width: 0; }
+#where b { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#where span { color: var(--mist); font-size: 20px; }
+
+/* A key is a bone cap with charcoal on it, as on the phones' pages. */
+button, .button {
+  font: inherit; font-size: 24px; line-height: 1; color: var(--shell); background: var(--bone); border: 0; border-radius: 0;
+  margin: 0; padding: 10px 18px 12px; cursor: pointer; display: inline-block; text-align: center;
+  box-shadow: 0 5px 0 var(--shade); user-select: none; -webkit-user-select: none;
+}
+button:hover, .button:hover { background: #fffaf0; }
+button:active, .button:active { background: var(--bone-down); box-shadow: none; transform: translateY(5px); }
+button.main { background: var(--bezel); }
+button.main:hover { background: #ff8a7b; }
+button.main:active { background: var(--bezel-down); }
+button.quiet { background: transparent; color: var(--mist); box-shadow: none; padding: 2px 0; text-decoration: underline; font-size: 21px; }
+button.quiet:hover { color: var(--bone); background: transparent; }
+button.quiet:active { transform: none; }
+button.small { font-size: 21px; padding: 6px 12px 8px; box-shadow: 0 4px 0 var(--shade); }
+button.small:active { transform: translateY(4px); }
+button[disabled] { opacity: 0.45; pointer-events: none; }
+:focus-visible { outline: 3px solid var(--bezel); outline-offset: 3px; }
+input[type="text"] {
+  font: inherit; color: var(--shell); background: var(--bone); border: 0; border-radius: 0; padding: 9px 12px 11px;
+  box-shadow: inset 0 4px 0 rgba(0, 0, 0, 0.18); min-width: 0;
+}
+
+.say { background: var(--field-dark); border-left: 5px solid var(--bezel); padding: 10px 14px; }
+.say:empty { display: none; }
+#lost { position: sticky; top: calc(var(--head) + 5px); z-index: 2; background: var(--bezel); color: var(--shell); padding: 8px 24px; }
+
+/* ---------------------------------------------------------------- the TV's code */
+#pair { max-width: 760px; margin: 0 auto; padding: 44px 24px 60px; }
+#pair h2 { font-size: 58px; line-height: 0.95; margin-bottom: 14px; }
+#pair > p { color: var(--mist); margin-bottom: 26px; max-width: 34em; }
+.step { display: grid; grid-template-columns: 56px 1fr; gap: 0 16px; background: var(--field-dark); padding: 20px 22px 24px; margin-bottom: 14px; }
+.step .n { font-size: 56px; line-height: 0.85; color: var(--bezel); }
+.step h3 { font-size: 30px; line-height: 1; margin-bottom: 6px; }
+.step p { color: var(--mist); margin-bottom: 14px; }
+.step.off { opacity: 0.45; }
+.step .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.step input[type="text"] { flex: 1 1 220px; }
+#code {
+  font-family: "Jersey 25", "Jersey 10", ui-monospace, monospace; font-size: 64px; line-height: 1; letter-spacing: 0.22em;
+  width: 7.2em; flex: 0 0 auto; text-align: center; padding: 4px 0 8px 0.22em;
+}
+#left { color: var(--mist); }
+#pairsay { margin: 0 0 14px; }
+#takes { margin-top: 30px; color: var(--mist); }
+#takes h3 { color: var(--bone); font-size: 30px; margin-bottom: 8px; }
+#takes li { padding: 3px 0 3px 22px; position: relative; }
+#takes li::before { content: ""; position: absolute; left: 2px; top: 0.5em; width: 9px; height: 9px; background: var(--bezel); }
+#takes b { color: var(--bone); font-weight: 400; }
+
+/* ------------------------------------------------------------------ sending */
+#desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 28px; padding: 24px; max-width: 1500px; margin: 0 auto; }
+@media (max-width: 940px) { #desk { grid-template-columns: minmax(0, 1fr); } }
+#drop {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 8px;
+  min-height: 300px; padding: 30px 24px 34px; background: var(--field-dark);
+  /* A dashed edge in squares, as a pixel would draw it. */
+  border: 5px dashed var(--field-light);
+}
+#drop h2 { font-size: 64px; line-height: 0.95; }
+#drop p { color: var(--mist); max-width: 30em; }
+#drop .row { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+#drop .care { font-size: 20px; margin-top: 16px; }
+body.over #drop { border-color: var(--bezel); background: var(--field-light); }
+body.over #drop p { color: var(--bone); }
+#drop .let { display: none; }
+body.over #drop .let { display: block; }
+body.over #drop .ask { display: none; }
+#held { margin-top: 16px; }
+
+h2.part { font-size: 34px; line-height: 1; margin: 30px 0 12px; display: flex; align-items: baseline; gap: 16px; }
+h2.part button { margin-left: auto; }
+aside h2.part { margin-top: 0; }
+#none, #nogames { color: var(--mist); }
+
+.thing { background: var(--field-dark); padding: 14px 16px 16px; margin-bottom: 10px; border-left: 5px solid var(--field-light); }
+.thing.working, .thing.sending { border-left-color: var(--bone); }
+.thing.failed { border-left-color: var(--bezel); }
+.thing.done { padding: 10px 16px 11px; }
+.thing.done .title { font-size: 24px; }
+.thing.done .doing { color: var(--mist); margin-top: 0; }
+.thing .top { display: flex; align-items: baseline; gap: 12px; }
+.thing .title { font-size: 28px; line-height: 1.05; overflow-wrap: anywhere; flex: 1 1 auto; min-width: 0; }
+.thing .tag { color: var(--mist); font-size: 20px; white-space: nowrap; }
+.thing .doing { margin-top: 4px; }
+.thing .doing:empty { display: none; }
+.thing .detail { color: var(--mist); font-size: 21px; min-height: 1.2em; overflow-wrap: anywhere; }
+.thing .detail:empty { display: none; }
+.thing .wrong { color: var(--bone); margin-top: 4px; overflow-wrap: anywhere; }
+.thing .keys { display: flex; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.thing .keys:empty { display: none; }
+/* A bar: how far a thing is. Two under one thing are the step in hand, then the whole. */
+.bar { height: 14px; background: var(--shell); margin-top: 10px; position: relative; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--bone); transition: width 0.25s linear; }
+.bar.whole { height: 8px; margin-top: 5px; }
+.bar.whole i { background: var(--bezel); }
+/* A step that cannot say how far it is: squares that march, to show it is alive. */
+.bar.march i {
+  width: calc(100% + 28px); margin-left: -28px; transition: none;
+  background: repeating-linear-gradient(90deg, var(--bone) 0 14px, transparent 14px 28px);
+  animation: march 0.7s steps(4) infinite;
+}
+@keyframes march { to { transform: translateX(28px); } }
+.barwords { display: flex; justify-content: space-between; color: var(--mist); font-size: 19px; margin-top: 3px; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } .bar.march i { animation: none; } }
+
+/* ------------------------------------------------------- what is on the console */
+.game { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; padding: 8px 0; border-bottom: 3px solid var(--field-dark); }
+.game .pic { width: 56px; height: 56px; background: var(--field-dark); display: flex; align-items: center; justify-content: center; overflow: hidden; font-size: 34px; color: var(--field-light); }
+.game .pic img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.game .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game .about { color: var(--mist); font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game .sure { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; padding: 8px 0 4px; }
+.game .sure span { flex: 1 1 auto; }
+#foot { margin-top: 26px; color: var(--mist); font-size: 20px; line-height: 1.25; }
+#foot button { font-size: 20px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="/icon.png" alt="">
+  <h1 class="big">Send games</h1>
+  <div id="where"><b id="console"></b><span id="room"></span></div>
+</header>
+<div id="lost" hidden>Cannot reach the console. Is it on? Trying again.</div>
+
+<!-- A computer the console does not know yet: the TV's code makes it trusted. -->
+<section id="pair" hidden>
+  <h2 class="big">Send games from this computer to your console</h2>
+  <p>The console shows a code on the TV the first time, so that only a computer in the room can send to it.</p>
+  <div id="pairsay" class="say"></div>
+  <div class="step" id="step1">
+    <div class="n big">1</div>
+    <div>
+      <h3 class="big">Name this computer</h3>
+      <p>The TV says this name beside the code, and the console's menu says which computer a game came from.</p>
+      <form class="row" id="nameform">
+        <input type="text" id="name" maxlength="40" autocomplete="off" spellcheck="false" aria-label="This computer's name">
+        <button class="main" id="ask">Show a code on the TV</button>
+      </form>
+    </div>
+  </div>
+  <div class="step off" id="step2">
+    <div class="n big">2</div>
+    <div>
+      <h3 class="big">Type the code the TV shows</h3>
+      <p id="left">Six numbers, on the console's menu.</p>
+      <form class="row" id="codeform">
+        <input type="text" id="code" inputmode="numeric" maxlength="7" autocomplete="off" aria-label="The code on the TV" disabled>
+        <button class="main" id="trust" disabled>Trust this computer</button>
+        <button class="quiet" id="notnow" type="button" hidden>Not now</button>
+      </form>
+    </div>
+  </div>
+  <div id="takes">
+    <h3 class="big">What you can send</h3>
+    <ul id="takeslist"></ul>
+  </div>
+</section>
+
+<!-- A trusted computer. -->
+<div id="desk" hidden>
+  <main>
+    <div id="drop">
+      <h2 class="big ask">Drop games here</h2>
+      <h2 class="big let">Let go to send</h2>
+      <p class="ask" id="dropwords">ROMs, GOG installers, and games made for the console. Files, folders or zips, anywhere on this window.</p>
+      <div class="row">
+        <button class="main" id="pickfiles">Choose files</button>
+        <button id="pickfolder">Choose a folder</button>
+      </div>
+      <p class="care">A game's own program can do anything on the console. Send only games you trust.</p>
+      <input type="file" id="files" multiple hidden>
+      <input type="file" id="folder" webkitdirectory hidden>
+    </div>
+    <div id="held" class="say" hidden>A game is on the TV. What you send waits here, and goes into the menu when that game ends.</div>
+    <h2 class="part big"><span>Sending</span><button class="quiet" id="clear" hidden>Clear what is finished</button></h2>
+    <p id="none">Nothing yet. What you drop shows here: how much has arrived, what the console is doing with it, and how far it is.</p>
+    <div id="things"></div>
+  </main>
+  <aside>
+    <h2 class="part big"><span>On the console</span></h2>
+    <p id="nogames">No games yet.</p>
+    <div id="games"></div>
+    <p id="foot"><span id="me"></span> <button class="quiet" id="forget">Forget this computer</button></p>
+  </aside>
+</div>
+
+<script>
+'use strict';
+const KEY = 'console-computer';
+const PIECE = 8 * 1024 * 1024;        // a file goes in pieces of this size
+const JUNK = /(^|\/)(\.DS_Store|\._[^/]*|Thumbs\.db|desktop\.ini)$|(^|\/)__MACOSX\//i;
+const $ = id => document.getElementById(id);
+
+let token = '';
+try { token = localStorage.getItem(KEY) || ''; } catch (e) {}
+let state = null;          // what the console last said
+let lost = 0;              // asks in a row that got no answer
+let pairing = null;        // {id, until}: a code is on the TV
+let sends = [];            // what this page is sending, or about to: see send()
+let nextSend = 1;
+let pumping = false;
+const seen = new Map();    // batch id -> {have, at}: whether a batch somebody else sends is still arriving
+const sure = new Set();    // games asked to be removed, until answered
+
+function el(tag, cls, text) {
+  const made = document.createElement(tag);
+  if (cls) made.className = cls;
+  if (text !== undefined) made.textContent = text;
+  return made;
+}
+const wait = ms => new Promise(done => setTimeout(done, ms));
+
+function amount(bytes) {
+  if (bytes >= 1e9) return (bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1) + ' GB';
+  if (bytes >= 1e6) return (bytes / 1e6).toFixed(bytes >= 1e7 ? 0 : 1) + ' MB';
+  if (bytes >= 1e3) return Math.round(bytes / 1e3) + ' KB';
+  return bytes + ' bytes';
+}
+function span(seconds) {
+  if (!isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 50) return 'under a minute left';
+  if (seconds < 3600) return Math.round(seconds / 60) + ' min left';
+  return Math.floor(seconds / 3600) + ' h ' + Math.round(seconds % 3600 / 60) + ' min left';
+}
+
+async function call(method, path, body) {
+  const headers = {};
+  if (token) headers['X-Console-Computer'] = token;
+  const ask = {method, headers, cache: 'no-store'};
+  if (method === 'POST') { headers['Content-Type'] = 'application/json'; ask.body = JSON.stringify(body || {}); }
+  const answer = await fetch(path, ask);
+  let said = {};
+  try { said = await answer.json(); } catch (e) {}
+  if (answer.status === 403 && said.unpaired) forgotten();
+  return {ok: answer.ok, status: answer.status, said};
+}
+
+function forgotten() {
+  token = '';
+  try { localStorage.removeItem(KEY); } catch (e) {}
+  for (const one of sends) { one.stop = true; if (one.xhr) one.xhr.abort(); }
+  sends = [];
+}
+
+// ------------------------------------------------------------------ the console
+
+let timer = 0;
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const answer = await call('GET', '/api/state');
+    if (answer.ok) {
+      lost = 0;
+      state = answer.said;
+      if (token && !state.paired) forgotten();
+    } else lost++;
+  } catch (e) { lost++; }
+  draw();
+  const busy = pairing || sends.length || (state && state.paired && (state.batches.length || state.jobs.some(j => j.state === 'waiting' || j.state === 'working')));
+  timer = setTimeout(refresh, lost ? 2000 : busy ? 600 : 2500);
+}
+
+function draw() {
+  $('lost').hidden = lost < 2;
+  if (!state) return;
+  $('console').textContent = state.console.name;
+  $('room').textContent = state.console.free == null ? '' : amount(state.console.free) + ' free';
+  document.title = 'Send games to ' + state.console.name;
+  const paired = !!(token && state.paired);
+  $('pair').hidden = paired;
+  $('desk').hidden = !paired;
+  if (paired) { drawThings(); drawGames(); } else drawPair();
+}
+
+// Keeps a list of rows in step with a list of things, by key, without making a row
+// again that is already there: a press on its button is then never lost to a redraw.
+function sync(list, items, key, make, update) {
+  const keep = new Set();
+  let before = null;
+  for (const item of items) {
+    const k = key(item);
+    keep.add(k);
+    let row = null;
+    for (const child of list.children) if (child.dataset.key === k) { row = child; break; }
+    if (!row) { row = make(item); row.dataset.key = k; }
+    update(row, item);
+    const want = before ? before.nextSibling : list.firstChild;
+    if (row !== want) list.insertBefore(row, want);
+    before = row;
+  }
+  for (const child of [...list.children]) if (!keep.has(child.dataset.key)) child.remove();
+}
+
+// ----------------------------------------------------------------- the TV's code
+
+function guessName() {
+  if (window.consoleComputerName) return String(window.consoleComputerName).slice(0, 40);
+  try { const kept = localStorage.getItem(KEY + '-name'); if (kept) return kept; } catch (e) {}
+  const made = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+  if (/mac/i.test(made)) return 'A Mac';
+  if (/win/i.test(made)) return 'A Windows PC';
+  if (/linux|x11/i.test(made)) return 'A Linux computer';
+  return 'A computer';
+}
+
+function drawPair() {
+  if (!$('name').value && document.activeElement !== $('name')) $('name').value = guessName();
+  const list = $('takeslist');
+  if (!list.children.length && state.takes) {
+    const roms = el('li');
+    roms.append(el('b', '', 'ROMs'), ' for ' + state.takes.systems.map(s => s.name).join(', ') + '. As they are, or in a zip.');
+    list.append(roms);
+    if (state.takes.gog) {
+      const gog = el('li');
+      gog.append(el('b', '', 'GOG installers'), ' you have downloaded from your account: the .exe with its .bin files, or the .sh. DOS and ScummVM games, and Linux builds. Nobody signs in on the console.');
+      list.append(gog);
+    }
+    const own = el('li');
+    own.append(el('b', '', 'Games made for the console'), ': a folder or a zip with a game.json in it.');
+    list.append(own);
+  }
+  const on = !!pairing;
+  $('step1').classList.toggle('off', on);
+  $('step2').classList.toggle('off', !on);
+  $('code').disabled = $('trust').disabled = !on;
+  $('notnow').hidden = !on;
+  if (on) {
+    const left = Math.max(0, Math.round((pairing.until - Date.now()) / 1000));
+    $('left').textContent = left ? `It is on the console's menu for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} more.` : 'That code has left the TV.';
+    if (!left) { pairing = null; $('ask').textContent = 'Show a new code on the TV'; }
+  } else $('left').textContent = 'Six numbers, on the console\'s menu.';
+}
+
+$('nameform').addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = $('name').value.trim() || guessName();
+  try { localStorage.setItem(KEY + '-name', name); } catch (e) {}
+  $('ask').disabled = true;
+  try {
+    const answer = await call('POST', '/api/pair/start', {name});
+    if (answer.ok) {
+      pairing = {id: answer.said.pairing, until: Date.now() + answer.said.seconds * 1000};
+      $('pairsay').textContent = '';
+      $('code').value = '';
+      draw();
+      $('code').focus();
+    } else $('pairsay').textContent = answer.said.error || 'The console would not show a code.';
+  } catch (e) { $('pairsay').textContent = 'Cannot reach the console.'; }
+  $('ask').disabled = false;
+  refresh();
+});
+
+$('code').addEventListener('input', () => {
+  const digits = $('code').value.replace(/\D/g, '').slice(0, 6);
+  $('code').value = digits;
+  if (digits.length === 6) $('codeform').requestSubmit();
+});
+
+// The code leaves the TV when it is no longer wanted: asked not to, or the page closed.
+function stopPairing() {
+  if (!pairing) return;
+  const body = JSON.stringify({pairing: pairing.id});
+  pairing = null;
+  // Both ways of sending from a page that is going: a browser may drop either, and the
+  // console does not mind being told twice. A code neither reaches is gone in two minutes.
+  try { fetch('/api/pair/stop', {method: 'POST', headers: {'Content-Type': 'application/json'}, body, keepalive: true}).catch(() => {}); }
+  catch (e) {}
+  try { navigator.sendBeacon('/api/pair/stop', new Blob([body], {type: 'application/json'})); }
+  catch (e) {}
+}
+$('notnow').addEventListener('click', () => { stopPairing(); $('pairsay').textContent = ''; draw(); });
+window.addEventListener('pagehide', stopPairing);
+
+let trusting = false;
+$('codeform').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!pairing || trusting) return;
+  const code = $('code').value.replace(/\D/g, '');
+  if (code.length !== 6) { $('pairsay').textContent = 'The code is six numbers.'; return; }
+  trusting = true;
+  try {
+    const answer = await call('POST', '/api/pair/finish', {pairing: pairing.id, code});
+    if (answer.ok) {
+      token = answer.said.token;
+      try { localStorage.setItem(KEY, token); } catch (e) {}
+      pairing = null;
+      $('pairsay').textContent = '';
+    } else {
+      $('pairsay').textContent = answer.said.error || 'The console did not take that code.';
+      $('code').value = '';
+      // Out of tries, or the code is gone: there is none to type against now.
+      if (/Too many|no longer/.test($('pairsay').textContent)) pairing = null;
+      else $('code').focus();
+    }
+  } catch (e) { $('pairsay').textContent = 'Cannot reach the console.'; }
+  trusting = false;
+  refresh();
+});
+
+// --------------------------------------------------------------------- sending
+
+// What was dropped, as [{name, file}]: a folder is walked, and each file keeps its
+// path from the folder's own name down, which is how the console knows a game's folder.
+async function walk(entry, out) {
+  if (entry.isFile) {
+    const file = await new Promise((done, fail) => entry.file(done, fail));
+    out.push({name: entry.fullPath.replace(/^\/+/, ''), file});
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    for (;;) {
+      const some = await new Promise((done, fail) => reader.readEntries(done, fail));
+      if (!some.length) break;
+      for (const one of some) await walk(one, out);
+    }
+  }
+}
+
+let depth = 0;
+window.addEventListener('dragenter', event => {
+  if (!event.dataTransfer || ![...event.dataTransfer.types].includes('Files')) return;
+  event.preventDefault();
+  depth++;
+  document.body.classList.add('over');
+});
+window.addEventListener('dragover', event => { event.preventDefault(); if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'; });
+window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) document.body.classList.remove('over'); });
+window.addEventListener('drop', async event => {
+  event.preventDefault();
+  depth = 0;
+  document.body.classList.remove('over');
+  if (!event.dataTransfer || !(token && state && state.paired)) return;
+  // The entries are only there while the drop is being handled: take them all first.
+  const entries = [...event.dataTransfer.items].filter(item => item.kind === 'file')
+    .map(item => item.webkitGetAsEntry ? item.webkitGetAsEntry() : null);
+  const plain = [...event.dataTransfer.files];
+  const out = [];
+  try {
+    if (entries.some(entry => entry)) { for (const entry of entries) if (entry) await walk(entry, out); }
+    else for (const file of plain) out.push({name: file.name, file});
+  } catch (e) {
+    for (const file of plain) out.push({name: file.name, file});
+  }
+  send(out);
+});
+$('pickfiles').addEventListener('click', () => $('files').click());
+$('pickfolder').addEventListener('click', () => $('folder').click());
+for (const id of ['files', 'folder']) $(id).addEventListener('change', event => {
+  send([...event.target.files].map(file => ({name: file.webkitRelativePath || file.name, file})));
+  event.target.value = '';
+});
+
+// Sends files to the console: one batch for each drop, one batch at a time.
+function send(files) {
+  files = files.filter(one => !JUNK.test(one.name));
+  if (!files.length) return;
+  const first = files[0].name.split('/')[0];
+  const folders = new Set(files.map(one => one.name.includes('/') ? one.name.split('/')[0] : ''));
+  sends.push({
+    local: nextSend++, id: '', state: 'waiting', error: '', stop: false, xhr: null,
+    title: files.length === 1 ? files[0].name : folders.size === 1 && !folders.has('') ? first : `${files.length} files`,
+    files: files.map((one, n) => ({n, name: one.name, size: one.file.size, file: one.file, have: 0, live: 0})),
+    total: files.reduce((sum, one) => sum + one.file.size, 0), marks: [],
+  });
+  draw();
+  pump();
+}
+
+async function pump() {
+  if (pumping) return;
+  pumping = true;
+  for (;;) {
+    const one = sends.find(s => s.state === 'waiting');
+    if (!one) break;
+    one.state = 'sending';
+    try {
+      await carry(one);
+      sends = sends.filter(s => s !== one);
+    } catch (wrong) {
+      if (one.stop) sends = sends.filter(s => s !== one);
+      else { one.state = 'failed'; one.error = wrong.message || 'It could not be sent.'; }
+    }
+    one.xhr = null;
+    refresh();
+  }
+  pumping = false;
+}
+
+function piece(one, path, blob, file) {
+  return new Promise((done, fail) => {
+    const x = new XMLHttpRequest();
+    x.open('PUT', path);
+    x.setRequestHeader('X-Console-Computer', token);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = event => { file.live = event.loaded; drawThings(); };
+    x.onload = () => { let said = {}; try { said = JSON.parse(x.responseText); } catch (e) {} done({status: x.status, said}); };
+    x.onerror = x.ontimeout = x.onabort = () => fail(new Error('The console cannot be reached.'));
+    one.xhr = x;
+    x.send(blob);
+  });
+}
+
+// Where each file of a batch stands on the console, taken up as this page's own count.
+function adopt(one, files) {
+  for (const told of files || []) if (one.files[told.n]) one.files[told.n].have = told.have;
+}
+
+async function carry(one) {
+  // A batch of these same files that stopped part-way is gone on with, not begun again.
+  const mine = one.files.map(f => f.name + '|' + f.size).sort().join('\n');
+  if (!one.id) {
+    const open = ((state && state.batches) || []).find(batch =>
+      !sends.some(s => s.id === batch.batch) && batch.files.map(f => f.name + '|' + f.size).sort().join('\n') === mine);
+    if (open) {
+      one.id = open.batch;
+      for (const told of open.files) { const file = one.files.find(f => f.name === told.name); if (file) { file.n = told.n; file.have = told.have; } }
+      one.files.sort((a, b) => a.n - b.n);
+    }
+  }
+  if (one.id) {
+    const where = await call('GET', '/api/batches/' + one.id);
+    if (where.ok) adopt(one, where.said.files); else one.id = '';
+  }
+  if (!one.id) {
+    one.files.forEach((file, n) => { file.n = n; file.have = 0; });
+    const made = await call('POST', '/api/batches', {files: one.files.map(f => ({name: f.name, size: f.size}))});
+    if (!made.ok) throw new Error(made.said.error || 'The console would not take them.');
+    one.id = made.said.batch;
+  }
+  let tries = 0;
+  for (const file of one.files) {
+    while (file.have < file.size) {
+      if (one.stop) throw new Error('Stopped.');
+      let answer;
+      try {
+        answer = await piece(one, `/api/batches/${one.id}/${file.n}?offset=${file.have}`, file.file.slice(file.have, file.have + PIECE), file);
+      } catch (wrong) {
+        file.live = 0;
+        if (one.stop) throw wrong;
+        // The link dropped: wait, ask the console where the file stands, and go on.
+        if (++tries > 10) throw new Error('The console cannot be reached. What arrived is kept: try again to go on from there.');
+        one.error = 'Lost touch with the console. Trying again.';
+        drawThings();
+        await wait(Math.min(1000 * tries, 8000));
+        try { const where = await call('GET', '/api/batches/' + one.id); if (where.ok) adopt(one, where.said.files); } catch (e) {}
+        continue;
+      }
+      file.live = 0;
+      one.error = '';
+      if (answer.status === 200 || answer.status === 409) { file.have = answer.said.have; if (answer.status === 200) tries = 0; }
+      else if (answer.status === 403) throw new Error('The console no longer trusts this computer.');
+      else throw new Error(answer.said.error || `The console refused ${file.name}.`);
+      drawThings();
+    }
+  }
+  const done = await call('POST', `/api/batches/${one.id}/done`);
+  if (!done.ok) throw new Error(done.said.error || 'The console could not sort what arrived.');
+}
+
+async function stopSend(one) {
+  one.stop = true;
+  if (one.xhr) one.xhr.abort();
+  if (one.state !== 'sending') sends = sends.filter(s => s !== one);
+  if (one.id) { try { await call('POST', `/api/batches/${one.id}/cancel`); } catch (e) {} }
+  refresh();
+}
+
+window.addEventListener('beforeunload', event => {
+  if (sends.some(one => one.state === 'sending' || one.state === 'waiting')) { event.preventDefault(); event.returnValue = ''; }
+});
+
+// ------------------------------------------------- what is arriving and going in
+
+function bar(cls) { const made = el('div', 'bar ' + (cls || '')); made.append(el('i')); return made; }
+const width = part => Math.round(Math.min(Math.max(part || 0, 0), 1) * 1000) / 10 + '%';
+
+function makeThing() {
+  const row = el('div', 'thing');
+  const top = el('div', 'top');
+  top.append(el('div', 'title'), el('div', 'tag'));
+  const words = el('div', 'barwords');
+  words.append(el('span'), el('span'));
+  row.append(top, el('div', 'doing'), el('div', 'detail'), el('div', 'wrong'), bar(), bar('whole'), words, el('div', 'keys'));
+  return row;
+}
+
+// One row's words, bars and keys. `keys` is [[words, what to do, class]], made again
+// only when the set of them changes.
+function fill(row, about) {
+  row.className = 'thing ' + about.cls;
+  const [top, step, detail, wrong, part, whole, words, keys] = row.children;
+  top.children[0].textContent = about.title;
+  top.children[1].textContent = about.tag || '';
+  step.textContent = about.step || '';
+  detail.textContent = about.detail || '';
+  wrong.textContent = about.wrong || '';
+  wrong.hidden = !about.wrong;
+  part.classList.toggle('march', !!about.march);
+  part.hidden = !about.march && about.part == null;
+  part.firstChild.style.width = about.march ? '' : width(about.part);
+  whole.hidden = about.whole == null;
+  whole.firstChild.style.width = width(about.whole);
+  words.hidden = !(about.left || about.right);
+  words.children[0].textContent = about.left || '';
+  words.children[1].textContent = about.right || '';
+  const names = (about.keys || []).map(key => key[0]).join('|');
+  if (keys.dataset.names !== names) {
+    keys.dataset.names = names;
+    keys.replaceChildren(...(about.keys || []).map(([text, press, cls]) => {
+      const key = el('button', 'small ' + (cls || ''), text);
+      key.addEventListener('click', () => { key.disabled = true; press(); });
+      return key;
+    }));
+  }
+}
+
+function speedOf(one, sent) {
+  const now = Date.now();
+  one.marks.push([now, sent]);
+  while (one.marks.length > 2 && now - one.marks[0][0] > 6000) one.marks.shift();
+  const [then, was] = one.marks[0];
+  return now - then > 800 ? (sent - was) / ((now - then) / 1000) : 0;
+}
+
+function drawThings() {
+  if (!(state && state.paired)) return;
+  const rows = [];
+  for (const one of sends) {
+    const sent = one.files.reduce((sum, f) => sum + Math.min(f.have + f.live, f.size), 0);
+    const at = one.files.findIndex(f => f.have < f.size);
+    const now = one.files[at < 0 ? one.files.length - 1 : at];
+    const about = {key: 'u' + one.local, title: one.title, tag: amount(one.total), cls: one.state === 'failed' ? 'failed' : 'sending'};
+    if (one.state === 'waiting') {
+      about.step = 'Waiting for the one before it to be sent';
+      about.keys = [['Stop', () => stopSend(one)]];
+    } else if (one.state === 'failed') {
+      about.wrong = one.error;
+      about.whole = one.total ? sent / one.total : 0;
+      about.keys = [['Try again', () => { one.state = 'waiting'; one.error = ''; one.stop = false; draw(); pump(); }, 'main'],
+                    ['Clear', () => stopSend(one)]];
+    } else {
+      const speed = speedOf(one, sent);
+      about.step = one.error || (one.files.length > 1 ? `Sending ${now.name.split('/').pop()}` : 'Sending it to the console');
+      about.detail = one.files.length > 1 ? `File ${Math.min(at < 0 ? one.files.length : at + 1, one.files.length)} of ${one.files.length}` : '';
+      // Two measures when there is more than one file: the file in hand, then the whole.
+      about.part = one.files.length > 1 ? (now.size ? Math.min(now.have + now.live, now.size) / now.size : 1) : one.total ? sent / one.total : 1;
+      about.whole = one.files.length > 1 ? (one.total ? sent / one.total : 1) : null;
+      about.left = `${amount(sent)} of ${amount(one.total)}`;
+      about.right = speed > 0 ? `${amount(speed)} a second, ${span((one.total - sent) / speed)}` : '';
+      about.keys = [['Stop', () => stopSend(one)]];
+    }
+    rows.push(about);
+  }
+  // What is arriving that this page is not sending: the Mac program's, for a drop on
+  // its Dock icon, or a batch that stopped part-way before this page was opened.
+  const now = Date.now();
+  for (const batch of state.batches) {
+    if (sends.some(one => one.id === batch.batch)) continue;
+    const have = batch.files.reduce((sum, f) => sum + f.have, 0), total = batch.files.reduce((sum, f) => sum + f.size, 0);
+    const was = seen.get(batch.batch);
+    if (!was || was.have !== have) seen.set(batch.batch, {have, at: was ? now : 0});
+    const moving = now - seen.get(batch.batch).at < 8000;
+    rows.push({key: 'b' + batch.batch, title: batch.files.length === 1 ? batch.files[0].name : `${batch.files.length} files`,
+               tag: amount(total), cls: moving ? 'sending' : '',
+               step: moving ? 'Arriving from this computer' : 'Stopped part-way. Send the same files again and it goes on from here.',
+               part: total ? have / total : 0, left: `${amount(have)} of ${amount(total)}`,
+               keys: moving ? [] : [['Clear', async () => { try { await call('POST', `/api/batches/${batch.batch}/cancel`); } catch (e) {} refresh(); }]]});
+  }
+  const live = state.jobs.filter(job => job.state === 'working' || job.state === 'waiting');
+  const over = state.jobs.filter(job => job.state === 'done' || job.state === 'failed').reverse();
+  for (const job of live.concat(over)) {
+    const about = {key: 'j' + job.id, title: job.title || job.name, tag: job.from && job.from !== state.computer.name ? job.from : '', cls: job.state};
+    if (job.state === 'working') {
+      about.step = job.step;
+      about.detail = job.detail;
+      about.part = job.progress;
+      about.whole = job.overall;
+      about.march = job.progress == null && job.overall == null;
+      if (job.overall != null) about.right = Math.round(job.overall * 100) + '% of the whole';
+    } else if (job.state === 'waiting') {
+      about.step = job.step || 'Waiting its turn';
+    } else if (job.state === 'done') {
+      about.step = job.kind === 'remove' ? 'Removed from the console.' : 'In the console\'s menu.';
+    } else {
+      about.wrong = job.error;
+      about.keys = (job.again ? [['Try again', () => press('/api/jobs/again', {job: job.id}), 'main']] : [])
+        .concat([['Clear', () => press('/api/jobs/dismiss', {job: job.id})]]);
+    }
+    rows.push(about);
+  }
+  sync($('things'), rows, about => about.key, makeThing, fill);
+  $('none').hidden = rows.length > 0;
+  $('clear').hidden = !over.length;
+  $('held').hidden = !state.holding;
+}
+
+async function press(path, body) {
+  try {
+    const answer = await call('POST', path, body);
+    if (!answer.ok && answer.said.error) { $('held').hidden = false; $('held').textContent = answer.said.error; }
+  } catch (e) {}
+  refresh();
+}
+$('clear').addEventListener('click', () => press('/api/jobs/dismiss', {}));
+
+// ------------------------------------------------------- what is on the console
+
+function makeGame(game) {
+  const row = el('div', 'game');
+  const pic = el('div', 'pic big');
+  const words = el('div');
+  words.append(el('div', 'title'), el('div', 'about'));
+  row.append(pic, words, el('div', 'key'), el('div', 'sure'));
+  return row;
+}
+
+function fillGame(row, game) {
+  const [pic, words, key, ask] = row.children;
+  const shows = game.cover ? 'cover' : 'letter';
+  if (pic.dataset.shows !== shows) {
+    pic.dataset.shows = shows;
+    if (game.cover) { const img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = '/covers/' + encodeURIComponent(game.entry); pic.replaceChildren(img); }
+    else pic.replaceChildren((game.title.match(/[A-Za-z0-9]/) || ['?'])[0].toUpperCase());
+  }
+  words.children[0].textContent = game.title;
+  words.children[0].title = game.title;
+  words.children[1].textContent = [game.from, game.sent && game.by ? 'from ' + game.by : '', game.size ? amount(game.size) : ''].filter(Boolean).join(' · ');
+  const asking = sure.has(game.entry);
+  const mode = !game.sent ? 'none' : asking ? 'asking' : 'key';
+  if (row.dataset.mode !== mode) {
+    row.dataset.mode = mode;
+    key.replaceChildren();
+    ask.replaceChildren();
+    ask.hidden = mode !== 'asking';
+    if (mode === 'key') {
+      const remove = el('button', 'quiet', 'Remove');
+      remove.addEventListener('click', () => { sure.add(game.entry); drawGames(); });
+      key.append(remove);
+    } else if (mode === 'asking') {
+      const yes = el('button', 'small main', 'Remove it'), no = el('button', 'small', 'Keep it');
+      yes.addEventListener('click', () => { sure.delete(game.entry); press('/api/remove', {entry: game.entry}); });
+      no.addEventListener('click', () => { sure.delete(game.entry); drawGames(); });
+      ask.append(el('span', '', 'Remove it from the console, with its saved games?'), yes, no);
+    }
+  }
+}
+
+function drawGames() {
+  if (!(state && state.paired)) return;
+  sync($('games'), state.games, game => game.entry, makeGame, fillGame);
+  $('nogames').hidden = state.games.length > 0;
+  $('me').textContent = `This computer is “${state.computer.name}” to the console.`;
+}
+
+let forgetting = 0;
+$('forget').addEventListener('click', async () => {
+  // Asked twice, a moment apart: it cannot be undone without the TV's code.
+  if (Date.now() - forgetting > 4000) { forgetting = Date.now(); $('forget').textContent = 'Press again to forget it'; setTimeout(() => { $('forget').textContent = 'Forget this computer'; }, 4000); return; }
+  try { await call('POST', '/api/unpair'); } catch (e) {}
+  forgotten();
+  refresh();
+});
+
+// Its window's program asks for a look when it has sent something itself.
+window.consolePortal = {refresh, paired: () => !!(token && state && state.paired), token: () => token};
+setInterval(() => { if (pairing) drawPair(); }, 500);
+refresh();
+</script>
+</body>
+</html>

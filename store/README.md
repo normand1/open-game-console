@@ -18,6 +18,10 @@ downloads, and it joins the menu. No game from any source is on the console's im
 each comes down when a player asks for it. More sources can be added ("Sources",
 below).
 
+A game its owner already has as a file needs no source: a ROM, one of GOG's installers
+or a game made for the console is sent from a computer on the network, with nobody
+signed in to anything ("From a computer", below).
+
 | On the TV | On the phone | Downloading | Signing in |
 |---|---|---|---|
 | ![the TV](docs/tv.png) | ![the phone](docs/phone.png) | ![downloading](docs/phone-downloading.png) | ![signing in](docs/phone-sign-in.png) |
@@ -646,6 +650,251 @@ which installs the same DOSBox from Debian.
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/archive`, an `archive-` menu entry, or `"archive": true` in `config.json`.
+
+## From a computer
+
+A console takes games sent from a computer on its network: ROMs, GOG's installers, and
+games made for the console. Nobody signs in to a service. The owner of a game brings
+the file, and the console does the rest. It is not one of Get Games' sources, and Get
+Games need not be open: the receiver runs for as long as the console's session does.
+
+| The page, in a browser | Putting a ROM in, the first time |
+|---|---|
+| ![the page](docs/portal-page.png) | ![fetching RetroArch](docs/portal-progress.png) |
+
+The pictures are of the page in Chromium on a Mac, against the receiver running on the
+Mac (`dev/try_portal.py`).
+
+[desktop/README.md](../desktop/README.md) has the programs for a desktop: an app for
+macOS, an installer for Omarchy, and a sender for a terminal. All three use the page or
+the calls below, and a browser alone is enough.
+
+### What it takes
+
+| Sent | Becomes | Played with |
+|---|---|---|
+| A ROM for the NES, Super Nintendo, Game Boy, Game Boy Color, Game Boy Advance, Genesis, Master System or Game Gear, by its ending (`.nes`, `.sfc`, `.smc`, `.gb`, `.gbc`, `.gba`, `.gen`, `.smd`, `.sms`, `.gg`; a `.md` or `.bin` only if it names itself a Genesis ROM), alone or in a zip | `rom-<system>-<name>` in `~/games`, started in RetroArch with the system's core | gamepads, or phones as gamepads (`"input": ["pad"]`) |
+| One of GOG's installers: the `.exe` with its `.bin` parts, or a Linux `.sh` | `gog-<id>`, exactly what the GOG source makes of the same installer ("GOG", above), through `Gog.install_file` | as that game is from the GOG source |
+| A game made for the console: a folder with a `game.json` at its top, or a zip of one | `sent-<name>` | as its `game.json` says |
+
+A picture with a ROM's name beside it (`Racer.png` with `Racer.sfc`) is its cover. A
+ROM's title is its file's name without the bracketed parts. What the console has no
+use for is named on the page with the reason, and thrown away: a Windows-only GOG
+game, a file that is no installer, a console game the menu could not start.
+
+Nothing here signs in to GOG, so GOG's terms on its API are not in question as they are
+for the GOG source: the installer is a file its owner downloaded from their own
+library. It needs the same programs (innoextract, and ScummVM or DOSBox), which the
+console fetches the first time one arrives, with `setup-portal.sh gog`. That runs
+`setup-gog.sh` and then puts the GOG source back to off or on as it was.
+
+### RetroArch
+
+The first ROM has the console fetch RetroArch and five cores from Debian's archive
+(`setup-portal.sh roms`): `retroarch`, `libretro-nestopia`, `libretro-snes9x`,
+`libretro-gambatte`, `libretro-mgba` and `libretro-genesisplusgx`, without what they
+recommend, about 230 MB installed. Then libretro's gamepad profiles, at one commit and
+checked against its sum, into `~/store/runtimes/retroarch-profiles`. None of it is on
+the image. The packages are installed as root through `sudo`, which `pi` has with no
+password on the image; where it has not, the page says the programs could not be
+fetched and `sh ~/games/get-games/setup-portal.sh roms` at the console does it.
+
+Each ROM's entry starts `run.sh`, which starts RetroArch full screen with the core and
+the console's settings (`portal/roms.py` writes `~/store/roms/retroarch.cfg` each time
+a ROM is put in). Saves and save states are in `~/store/roms`. RetroArch's own menu is
+kept out of reach, since a phone has no way back out of it: Home, held, ends the game
+as it does any other. A game made for Europe's TVs runs at 50 frames a second, as it
+did on its own console.
+
+RetroArch reads a gamepad's buttons by place, so a Super Nintendo game's B is the
+bottom button, where an Xbox pad has A. The console's standard gamepad for phones has
+an Xbox pad's letters and no L and R, so a phone opens on a gamepad with the system's
+own buttons in its place: five layouts for the eight systems, in
+`menu/pi/gamepads/rom-*.json`, each for the family of entries its systems have here
+(`rom-snes-*`) and marked as the one to open on
+([Custom gamepads](../menu/README.md#custom-gamepads)). Gamepads, at the top of the
+phone's page, changes to the standard one.
+
+| Layout | For | Buttons |
+|---|---|---|
+| Super Nintendo | `rom-snes-*` | B, A, Y, X, L, R, Start, Select |
+| B and A | `rom-nes-*`, `rom-gb-*`, `rom-gbc-*` | B, A, Start, Select |
+| Game Boy Advance | `rom-gba-*` | B, A, L, R, Start, Select |
+| Genesis | `rom-genesis-*` | A, B, C, X, Y, Z, Start, Mode |
+| 1 and 2 | `rom-sms-*`, `rom-gg-*` | 1, 2, Start |
+
+### Trust
+
+Any computer on the network can open the page. Only one that has typed the console's
+code can send:
+
+- The page asks the console for a code. The TV shows six digits for two minutes, with
+  the name the computer gave, and the computer's user types them. No code is shown
+  while a game is on the TV.
+- Five wrong tries from an address and it waits a minute. An address may ask for a
+  code once every two seconds.
+- The console gives the computer a token and keeps only what it hashes to (SHA-256),
+  in `~/.config/console/computers.json`, readable by `pi` alone. The page keeps the
+  token in the browser's storage for that address; the terminal's sender in
+  `~/.config/open-game-console/send.json`.
+- A page on another site cannot send from a trusted computer's browser: every call
+  that changes anything must be `application/json`, the token goes in a header
+  (`X-Console-Computer`) that no other site can set, there is no CORS, and a request
+  whose `Host` is not an address, a bare name or a `.local` name is refused.
+- The page has "Forget this computer". A factory reset forgets them all.
+
+It is plain `http` on the home network, like every page the console serves. Someone
+who can read the network's traffic can read a token. A game's own program can do
+anything `pi` can, and `pi` may run anything as root, so a trusted computer is trusted
+with the console.
+
+### How a game arrives
+
+The receiver is `portal/receiver.py`, on port 4263. `session.py` starts it beside the
+menu and starts it again if it ends; it stops for a factory reset. It tells the network
+it is there as `_ogconsole._tcp` through Avahi, if Python's D-Bus module is installed.
+It answers on IPv4 and IPv6 alike, since a console's `.local` name gives a computer
+both.
+
+```
+GET  /                         the page (index.html, in the console's theme)
+GET  /send.py                  the sender for a terminal
+GET  /api/state                the console, what it takes, and for a trusted computer
+                               its games, what is arriving and what is being put in
+POST /api/pair/start           {"name"} -> {"pairing", "seconds"}: the TV shows a code
+POST /api/pair/finish          {"pairing", "code"} -> {"token", "computer"}
+POST /api/pair/stop            {"pairing"}: the code leaves the TV
+POST /api/batches              {"files": [{"name", "size"}]} -> the batch
+PUT  /api/batches/<id>/<n>?offset=N    the next piece of file n
+GET  /api/batches/<id>         how much of each file has arrived
+POST /api/batches/<id>/done    every file is in: sort the batch and put it in
+POST /api/batches/<id>/cancel
+POST /api/remove               {"entry"}: a game a computer sent
+POST /api/jobs/again           {"job"}: try once more
+POST /api/jobs/dismiss         {"job"}, or none for all that are finished
+POST /api/unpair
+```
+
+- What is dropped together is one batch. The console refuses it before a byte is sent
+  if it would leave the card with less than 1 GB free, counting an installer or a zip
+  three times, since it is unpacked beside itself.
+- A file goes in pieces of 8 MB. A piece sent at the wrong place is answered with 409
+  and how much of the file the console has, so a link that drops goes on from there,
+  and so does a page that was closed and is given the same files again. A batch is
+  kept in `~/store/sent/inbox/<batch>` until it is put in or cancelled, and one that
+  nobody finishes is forgotten after a day.
+- When a batch is whole, `portal/kinds.py` sorts its files into things to put in, and
+  each is a job: `portal/portal.py` does one at a time, and none while a game is on
+  the TV. What is sent then waits for the game to end.
+- A job says what it is doing, what is in hand, how far that is and how far the whole
+  is, on the page and on the TV. For the minutes RetroArch takes to arrive,
+  `setup-portal.sh` prints a line for each stage (`@shares`, `@progress`) and passes
+  on apt's own status lines, and `Progress` in `receiver.py` reads them.
+- What a computer sent is listed in `~/store/sent/sent.json`. A computer can remove
+  only those.
+
+The receiver tells the menu what to show in `$XDG_RUNTIME_DIR/console-portal.json`: a
+code and whose it is, a game that has just arrived (the menu reads its games again),
+and what is being put in with its progress, which the menu shows across the top
+([menu/README.md](../menu/README.md#send-from-a-computer)). The menu tells the
+receiver nothing.
+
+A factory reset erases the games sent, their saves, RetroArch's settings and the
+computers trusted, and keeps the programs fetched (`menu/pi/reset.py`).
+
+### Try it without a console
+
+```sh
+python3 store/dev/try_portal.py            # the receiver, at http://localhost:14263
+python3 store/dev/try_portal.py --slow     # fetching RetroArch takes long enough to watch
+python3 store/dev/try_portal.py --playing  # as if a game were on the TV
+```
+
+It keeps everything in a scratch folder, its TV code is always 482913, and RetroArch,
+its cores and the set-up script are stand-ins. It prints what the menu would be told.
+`dev/test_portal.py` has the tests: `cd store && python3 -m unittest dev.test_portal`.
+
+### What was checked, and where
+
+On a Mac, on 2026-12-05:
+
+- The tests pass (33, with stand-ins for RetroArch, innoextract, GOG's pages and the
+  set-up script): pairing and its limits, pieces and going on after a drop, each kind
+  of game, the queue while a game plays, a restart with a batch part-way, room on the
+  card, removal, and the terminal's sender end to end.
+- The page, in Chromium and in WebKit against `try_portal.py`: pairing, a wrong code,
+  files and a folder chosen, the two bars of progress through a slow fetch, a piece
+  dropped on the way and a 30 MB file arriving whole all the same, removal, a narrow
+  window. A code leaves the TV on "Not now" in both, and when the page goes to another
+  address. When the page is closed it left in Chromium and not in Playwright's WebKit,
+  so in Safari a code may stay its two minutes.
+- The menu on the Mac beside it: the code over the games list, the Send from a
+  computer screen, the line of progress, and the game in the list as it arrived.
+
+On a Raspberry Pi 5 with 4 GB, the same day: release 0.3.5 with these files copied
+over it, on Wi-Fi, its TV at 1080p. Four Super Nintendo ROMs of its owner's were sent
+from a Mac. What follows was read from screenshots, logs and scripted presses, with
+nobody at the TV. Its owner then started one of the four from a phone, on the menu's
+remote, and left it with Home held 32 seconds later: the one time a person has had it
+in hand.
+
+- **The receiver** started with the session, was listed by the Mac's
+  `dns-sd -B _ogconsole._tcp`, and was started again two seconds after it was stopped.
+- **The first ROM**, from the terminal's sender: the code showed on the TV over the
+  games list, was typed at the Mac, and the game was in the menu 112 seconds after the
+  code was asked for. The file took under a second. The rest was `setup-portal.sh roms`
+  on that Wi-Fi: a second for the list of programs, 58 downloading 34 packages (one of
+  114 MB), 48 installing them, a second for the gamepad profiles. So the shares of the
+  wait given to each stage (`@shares 4 55 35 6`) were near enough. The TV's top line
+  and the sender said the step, the package in hand and both percentages throughout.
+- **More**: two sent together were in the menu 2.1 seconds later, with no code asked
+  of a computer already trusted. A fourth went through the page in Chromium, as a
+  second computer with a code of its own.
+- **RetroArch**: two of the four were started from the menu, and drew full screen
+  under `cage`, the game's 4:3 picture in the middle of the TV. RetroArch's own
+  counter read 60.0 frames a second for one, on its title screen and in a race, and
+  50 for the other, a European game. Sampled for three minutes the first took a tenth
+  of one core, the driver held 48 to 52 buffers and the sound's stream to the TV stayed
+  open; 17 minutes in it still held 137 MB. Both games need a chip their cartridges
+  carried. A save was written to `~/store/roms/saves`. The other two were not started.
+- **Controls**: a gamepad made by `press.py` (the one a phone is) and the console's
+  page for phones in Chromium both played. A phone
+  opened on the Super Nintendo gamepad with no question, its Start and D-pad worked the
+  games' menus, and it kept its seat between visits. L and R were checked by number
+  only: RetroArch gives that pad's buttons the numbers the console's profile has.
+  Home, held on either, ended the game in under half a second, the menu came back, and
+  the phone's page went back to the remote.
+
+Three faults showed only there, and are mended:
+
+- A session stopped with a game running left its mark behind
+  (`console-game-running`), so the receiver took a game to be on the TV for good and
+  gave no computer a code. `session.py` now clears it as it starts.
+- The receiver answered on IPv4 only, and the console's name gives both kinds of
+  address.
+- "Push B", said one game, and the phone's button in that place was marked A: the
+  layouts above.
+
+Not checked:
+
+- **A Pi 4**, where the frame rates above are unknown.
+- **Any system but the Super Nintendo.** No ROM for the other seven has been sent to a
+  console, their cores have not been started, and their four gamepads have pressed
+  buttons in a browser only, on a Mac. What each presses is from the cores' own lists
+  of buttons.
+- **A person playing**, past the owner's half minute: how the phone's gamepad suited
+  the game and how it sounded are not written down. No controller has been in a hand,
+  and no file dragged from a file manager onto the page. The tests choose files as a
+  file input does, and drop them from a script.
+- **A real controller.** An Xbox 360 pad is known by the console's own profile.
+  Another make is known by libretro's, in which the button for RetroArch's own menu
+  may still open it.
+- **A TV that cuts off its edges**: RetroArch is not told the margin
+  (`CONSOLE_SAFE_AREA`), so a game's picture is cut with the rest.
+- A real GOG installer. The tests use made-up ones, and the route into the GOG
+  source's installer is the tested one.
+- A factory reset of a console with games sent to it, and `setup-portal.sh` where `pi`
+  has no `sudo` without a password: both in the tests only.
 
 ## Signing in to itch.io
 

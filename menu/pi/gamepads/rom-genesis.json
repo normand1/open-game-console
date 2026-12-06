@@ -1,0 +1,18 @@
+{
+  "name": "Genesis",
+  "about": "A, B and C in a row, with X, Y and Z above them for the games that use six.",
+  "games": ["rom-genesis-*"],
+  "by": "Open Game Console",
+  "first": true,
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.58, "size": 0.72, "pad": true},
+    {"type": "button", "label": "X", "x": 0.68, "y": 0.3, "size": 0.2, "button": "lb", "color": "teal"},
+    {"type": "button", "label": "Y", "x": 0.79, "y": 0.24, "size": 0.2, "button": "y", "color": "teal"},
+    {"type": "button", "label": "Z", "x": 0.9, "y": 0.18, "size": 0.2, "button": "rb", "color": "teal"},
+    {"type": "button", "label": "A", "x": 0.67, "y": 0.7, "size": 0.27, "button": "x", "color": "coral"},
+    {"type": "button", "label": "B", "x": 0.79, "y": 0.62, "size": 0.27, "button": "a", "color": "coral"},
+    {"type": "button", "label": "C", "x": 0.91, "y": 0.54, "size": 0.27, "button": "b", "color": "coral"},
+    {"type": "button", "label": "Mode", "x": 0.39, "y": 0.86, "size": 0.16, "w": 2.2, "button": "select"},
+    {"type": "button", "label": "Start", "x": 0.52, "y": 0.86, "size": 0.16, "w": 2.2, "button": "start"}
+  ]
+}

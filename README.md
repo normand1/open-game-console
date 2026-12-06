@@ -25,6 +25,10 @@ what has been tried and what has not.
   and the Internet Archive's MS-DOS games, are listed there as off until a console's
   owner turns them on, from a phone: [store/README.md](store/README.md) has why, and
   what turning one on does. No game is in this repo or on the image.
+- **Takes the games you already have.** A ROM, one of GOG's installers or a game made
+  for the console, dropped on a page the console serves to a computer on the network,
+  joins the menu. Nobody signs in to anything. There is an app for macOS and an
+  installer for Omarchy ([desktop/README.md](desktop/README.md)).
 - **Is set up from the sofa.** Wi-Fi, the screen's size and margin, the sound output,
   the colours, controllers and updates are screens of the menu, worked from a phone. A
   console with no network raises a Wi-Fi network of its own, so that a phone can put it
@@ -202,9 +206,15 @@ A new console has one entry in its menu: Get Games.
   game downloads and joins the menu. itch.io's games come down under the player's own
   account. [store/README.md](store/README.md) has each source and what has been
   checked.
-- **Add a game of your own.** A game is a folder with a `game.json` in it, copied to
-  `~/games` over SSH, or taken from a USB stick's `console-games` folder
-  ([Add a game](menu/README.md#add-a-game)). No real stick has been tried yet.
+- **Send a game from a computer.** Menu, then Send from a computer, shows an address.
+  Open it in a browser on a computer, type the code the TV shows (once for each
+  computer), and drop games on the page: ROMs for eight 8-bit, 16-bit and handheld
+  systems, GOG's installers, or a game made for the console
+  ([desktop/README.md](desktop/README.md)).
+- **Add a game of your own.** A game is a folder with a `game.json` in it, sent from a
+  computer as above, copied to `~/games` over SSH, or taken from a USB stick's
+  `console-games` folder ([Add a game](menu/README.md#add-a-game)). No real stick has
+  been tried yet.
 - **Update.** The console asks as it starts when there is a newer
   [release](https://github.com/normand1/open-game-console/releases), and Menu, then
   Update, looks whenever it is opened ([Updates](menu/README.md#updates)).
@@ -251,6 +261,12 @@ A new console has one entry in its menu: Get Games.
   starts ([Updates](menu/README.md#updates)).
 - **Wi-Fi with no cable**: the console's owner put it on the home network from a phone,
   through the console's own Wi-Fi, on 3 Dec 2026.
+- **Games from a computer** were built on 5 Dec 2026 and tried that day on a Pi 5:
+  four Super Nintendo ROMs were sent from a Mac, and the two started from the menu ran
+  at the speed they were made for, 60 frames a second and 50, worked by scripted
+  presses. Its owner started one from a phone and left it with Home. No other system's
+  ROM has been sent, and nothing of it has run on a Pi 4
+  ([From a computer](store/README.md#what-was-checked-and-where)).
 - **The cases**: of the nine, the Arcade Wedge is the one that has been printed whole.
 
 Each README says what was measured, and lists what has not been checked.
@@ -263,6 +279,7 @@ is built since, and its tables are as they were written.
 |---|---|
 | [menu/](menu/README.md) | The console's software: the menu, the phone remote and gamepad, Wi-Fi, controllers, themes, screen savers, updates, the factory reset, and how to put it on a Pi |
 | [store/](store/README.md) | Get Games: where games come from, and how they are found, installed, updated and removed |
+| [desktop/](desktop/README.md) | Sending games to a console from a computer: an app for macOS, an installer for Omarchy, and a sender for a terminal |
 | [tested-games/](tested-games/README.md) | The list of tested games, one file a game, and how to add a game or a test on your hardware by pull request |
 | [third-party-games/](third-party-games/README.md) | Notes on running other people's Linux, x86 and Windows games on the Pi: what ran, how well, and how to test one |
 | [os-image/](os-image/README.md) | Builds the SD card image, with pi-gen in Docker |

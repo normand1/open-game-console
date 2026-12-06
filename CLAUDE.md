@@ -246,9 +246,29 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     show the step, the thing in hand, and a bar for the step and for the whole: seen
     on the Mac and in a Debian container, not on a Pi.
   - No game from any source is on the OS image: each downloads when a player asks.
+  - From a computer: not a source. `store/pi/portal/receiver.py` runs beside the menu
+    for as long as the session does (`session.py` keeps it up), on port 4263, and
+    takes ROMs (played in RetroArch, fetched the first time one arrives), GOG's
+    installers (through the GOG source's own installer, with nobody signed in) and
+    games made for the console from a computer that has typed a code off the TV.
+    [From a computer](store/README.md#from-a-computer) has the calls, the trust, and
+    what is checked: on a Pi 5 on 5 Dec 2026 four Super Nintendo ROMs were sent from
+    a Mac, and the two started ran at 60 frames a second and at 50 (a European one,
+    its own speed), by scripted presses. The owner started one from a phone and left
+    it with Home, half a minute in. No other system has been tried, and none on
+    a Pi 4. Phones open on a gamepad with the system's own letters
+    (`menu/pi/gamepads/rom-*.json`). `store/dev/try_portal.py` runs it on the Mac.
   Read its [README](store/README.md) before changing how games are found or installed:
   what is checked, the index's fields, the badges, and the tools that run it without
   the TV.
+- `desktop/`: what sends games to a console from a computer. The page is the
+  console's own (`store/pi/portal/page/`), so a browser is enough: `desktop/mac/` is
+  an app round it (one Swift file and a `build.sh`, no Xcode project), and
+  `desktop/omarchy/install.sh` makes it one of Omarchy's web apps. The sender for a
+  terminal is the console's too (`store/pi/portal/send.py`, served at `/send.py`). Its
+  [README](desktop/README.md) has what was tried: the sender and the page against a
+  console, the app only when given its address (macOS keeps an app from looking on
+  the network until its owner allows it), and the Omarchy script on no Linux at all.
 - `tested-games/`: the list of tested games, one TOML file a game with the hardware it
   was tested on, which `tested-games/build.py` builds into `store/index/games.json`.
   Others add games and tests by pull request: its [README](tested-games/README.md) is
@@ -390,6 +410,8 @@ how, and what was measured).
 - A game can have custom gamepads: one JSON file each in `menu/pi/gamepads/`, offered
   to its players beside the standard one. To add one, follow the skill
   `.claude/skills/add-custom-gamepad/SKILL.md` ([Custom gamepads](menu/README.md#custom-gamepads)).
+  A layout can name a family of games (`rom-snes-*`) and be what phones open on
+  (`"first": true`): the ROMs a computer sends have their systems' own pads so.
 - Home is the console's. Held for a second it ends the game, so the game needs no way
   out of its own for phones.
 - Players can remap any of the gamepad's buttons to a key or a mouse button (Remap on

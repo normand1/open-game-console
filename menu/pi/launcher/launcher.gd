@@ -17,6 +17,7 @@ const Savers := preload("res://savers.gd")
 const Library := preload("res://library.gd")
 const Shelf := preload("res://shelf.gd")
 const Cartridges := preload("res://cartridges.gd")
+const Computers := preload("res://computers.gd")
 ## The console's game menu.
 ##
 ## Shows one cartridge per folder in the games directory, in a row (shelf.gd), and lets
@@ -260,6 +261,7 @@ const MENU_ROWS := [
 	{"name": "Sound", "action": "sound"},
 	{"name": "Camera", "action": "camera", "shows": "camera"},
 	{"name": "Make a game", "action": "make"},
+	{"name": "Send from a computer", "action": "computer"},
 	{"name": "About", "action": "about"},
 	{"name": "Update", "action": "update"},
 	{"name": "USB stick", "action": "usb", "shows": "usb"},
@@ -384,7 +386,11 @@ var _licences := PackedStringArray()  # the Licences screen's lines, while it sh
 var _licence_top := 0  # the first line on the screen
 var _sound_settings := {}  # sound.json: {"output", "blips"} (session.py)
 var _sound_open := false  # the Sound screen shows
-var _make_open := false  # the Make a game screen shows
+var _make_open := false  # the Make a game screen shows, or the Send from a computer one
+var _make_page := "make"  # which of the two: "make" or "computer"
+var _computers := Computers.new()  # what the receiver for games sent from a computer says
+var _computer_said := ""  # the line it last put across the top
+var _computer_progress := false  # that line says how far a thing is, and goes when the thing is done
 var _sound_row := 0  # 0 the output, 1 the blips, 2 the test sound
 var _blips := false  # the menu makes its sounds (they are on, and there is a sound driver)
 var _bluetooth: RefCounted  # the Bluetooth screen (bluetooth.gd), while it shows
@@ -998,6 +1004,8 @@ func _tell_phones() -> void:
 	elif _about != null:
 		var words: Array = _about.phone_words()
 		_remote.show(words[0], words[1])
+	elif _make_open and _make_page == "computer":
+		_remote.show("Send from a computer", "On a computer on this network, open %s in a browser." % _computers.address(_remote.address()))
 	elif _make_open:
 		_remote.show("Make a game", "", MAKE_ADDRESS)  # the page's link, under the heading
 	elif _update != null:
@@ -1074,8 +1082,9 @@ func _open_about() -> void:
 	_about = About.new()
 
 
-func _open_make() -> void:
+func _open_make(page := "make") -> void:
 	_warm_letters()
+	_make_page = page
 	_make_open = true
 
 
@@ -1256,6 +1265,11 @@ func _press(what: String) -> void:
 	if not _phone_code.is_empty():  # a phone is typing the TV's code: Back stops it
 		if what in ["back", "menu"]:
 			_end_code()
+		_canvas.queue_redraw()
+		return
+	if not _computers.code.is_empty() and _intro < 0.0:  # a computer's code shows: Back puts it away
+		if what in ["back", "menu"]:
+			_computers.put_away()
 		_canvas.queue_redraw()
 		return
 	if _keep_left >= 0.0:
@@ -1765,6 +1779,9 @@ func _choose_row(row: Dictionary) -> void:
 		"make":
 			_menu_open = false
 			_open_make()
+		"computer":
+			_menu_open = false
+			_open_make("computer")
 		"update":
 			_menu_open = false
 			_warm_letters()
@@ -2163,6 +2180,8 @@ func _process(delta: float) -> void:
 	_take_code()
 	_run_shelf(delta)
 	_watch_network(delta)
+	if _computers.poll(delta):
+		_computers_changed()
 	if _wifi != null and _wifi.poll(delta):
 		_wifi_changed()
 	if _reset_step == 2 and _held_since >= 0.0 and _leaving < 0.0:
@@ -2445,6 +2464,8 @@ func _draw_screen() -> void:
 		_draw_keep(bleed)
 	if not _phone_code.is_empty():
 		_draw_code(bleed)
+	elif not _computers.code.is_empty() and _keep_left < 0.0:
+		_draw_computer_code(bleed)
 
 	if _leaving >= 0.0:  # three hard steps to black, at the end
 		var since := _leaving - (_leave_for() - LEAVE_FOR)
@@ -4113,6 +4134,9 @@ func _draw_make(bleed: Rect2, band: float) -> void:
 	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
 	if band < 1.0:
 		return
+	if _make_page == "computer":
+		_draw_computer()
+		return
 	_text(_big, BIG, "Make a game", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	_draw_code_art(_code_for("make", MAKE_ADDRESS, GUIDE_PICTURE.size.x), GUIDE_PICTURE)
 	_draw_steps([
@@ -4357,3 +4381,81 @@ func _hint(x: float, caps: Array, label: String, baseline := FOOT_BASELINE) -> f
 	for cap: Variant in caps:
 		x = _cap(x, cap, baseline) + 2.0
 	return x + 3.0 + _text(_small, SMALL, label, x + 3.0, baseline, BONE) + 16.0
+
+
+# ------------------------------------------------- games sent from a computer
+
+## The receiver for games sent from a computer said something new (computers.gd): a
+## code to show, a game that came or went, a line to say, or how far the thing being
+## put in now is. That last goes across the top as a notice does, so the phones on the
+## remote are told it too. It takes the place of the receiver's own last line, and gives
+## way to any other notice.
+func _computers_changed() -> void:
+	if _intro < 0.0 and _leaving < 0.0 and _computers.take_games():
+		_reload_games()
+	var said: String = _computers.take_notice()
+	var doing: Dictionary = _computers.doing
+	if not said.is_empty():
+		_notice = said
+		_computer_said = said
+		_computer_progress = false
+	elif not doing.is_empty():
+		var words := "%s: %s" % [doing.title, doing.step]
+		if doing.overall >= 0.0:
+			words += " (%d%%)" % roundi(doing.overall * 100.0)
+		if _notice.is_empty() or _notice == _computer_said:
+			_notice = words
+			_computer_said = words
+			_computer_progress = true
+	elif _computer_progress:
+		if _notice == _computer_said:
+			_notice = ""
+		_computer_progress = false
+	if not _computers.code.is_empty():
+		_idle = 0.0  # a code that somebody is reading: the menu does not rest under it
+		if _resting:
+			_wake()
+	_tell_phones()
+	_canvas.queue_redraw()
+
+
+## A computer asks to send games: the code its owner types there, once, over whatever
+## the menu shows. It leaves when it is typed, after two minutes, or at Back.
+func _draw_computer_code(bleed: Rect2) -> void:
+	_canvas.draw_rect(bleed, _veil())
+	var size := Vector2(440.0, 158.0)
+	var at := ((GRID - size) / 2.0).round()
+	_box(at.x, at.y, size.x, size.y, BEZEL)
+	_box(at.x + 3.0, at.y + 3.0, size.x - 6.0, size.y - 6.0, SHELL)
+	var who := "%s asks to send games here. Its code:" % _computers.code_for
+	if _width(_small, SMALL, who) > size.x - 24.0:
+		who = _ellipsis(_small, SMALL, who, size.x - 24.0)
+	_text(_small, SMALL, who, 320.0, at.y + 24.0, MIST, 0)
+	# In threes, as it is read aloud.
+	var digits: String = _computers.code
+	var half := digits.length() / 2
+	_text(_big, BIG, "%s   %s" % [" ".join(digits.left(half).split("")), " ".join(digits.substr(half).split(""))],
+		320.0, at.y + 70.0, BONE, 0)
+	_text(_small, SMALL, "Type it at that computer. It is here for %d s more." % _computers.code_left,
+		320.0, at.y + 96.0, MIST, 0)
+	_text(_small, SMALL, "Not yours? Leave it: nothing is sent without it.", 320.0, at.y + 116.0, MIST, 0)
+	# In the box, not where the screen below has its own hints.
+	_hint(at.x + 16.0, [_button("back")], "Put it away", at.y + 144.0)
+
+
+## The Send from a computer screen: where a computer's browser finds the console, as a
+## code and in words, and what to do there. The band is _draw_make's.
+func _draw_computer() -> void:
+	_text(_big, BIG, "Send from a computer", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var address: String = _computers.address(_remote.address())
+	if address.is_empty():
+		_draw_steps([], "The console is on no network yet. Join one in Menu, then Wi-Fi, and a computer on the same network can send it games.")
+	else:
+		_draw_code_art(_code_for("computer", "http://" + address, GUIDE_PICTURE.size.x), GUIDE_PICTURE)
+		_draw_steps([
+			"On a computer on this network, open the address below in a browser.",
+			"Type the code this TV then shows: once for each computer.",
+			"Drop games on that page: ROMs, GOG installers, games made for the console.",
+		], "They go into this menu as they arrive. A game on the TV is never interrupted: what is sent then waits for it to end.")
+		_text(_small, SMALL, address, 320.0, GUIDE_STATUS_BASELINE, BONE, 0)
+	_hint(24.0, [_button("back")], "Back")

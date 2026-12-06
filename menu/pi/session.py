@@ -755,8 +755,9 @@ def run_game(game: dict, make_pad=None, make_keyboard=None) -> tuple[int, bool]:
     # tracker reads it).
     env = with_sound(with_pads(dict(os.environ, GODOT=GODOT, CONSOLE_SAFE_AREA=str(read_screen()["margin"]),
                                     CONSOLE_CAMERA=read_camera())))
-    # While this is here, the day's OS upgrade waits (setup-pi.sh, apt-daily-upgrade).
-    running = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-game-running"
+    # While this is here, the day's OS upgrade waits (setup-pi.sh, apt-daily-upgrade),
+    # and so does a game sent from a computer (the receiver puts none in meanwhile).
+    running = running_mark()
     running.touch()
     tv_remote.apply_volume()
     # Its own process group, so a game that starts helpers is stopped as a whole.
@@ -838,7 +839,66 @@ def power(action: str, tv=tv_remote.command) -> None:
     time.sleep(60)  # keep the screen black until the system goes down
 
 
+# The receiver for games sent from a computer (store/README.md, "From a computer").
+# Get Games' folder carries it. It stays up through menus and games alike, on a port
+# of its own, and ends with this session (PORTAL_WITH).
+RECEIVER = Path(GAMES_DIR) / "get-games" / "portal" / "receiver.py"
+receiver_rest = threading.Event()  # set while it must stay down
+receiver_now: list = []            # its process, while it runs
+
+
+def keep_receiver() -> None:
+    """Runs the receiver for as long as the console is on, starting it again if it
+    stops. A console whose Get Games has none (an older one) simply has no receiver."""
+    wait = 2.0
+    while True:
+        if receiver_rest.is_set() or not RECEIVER.is_file():
+            time.sleep(1.0)
+            continue
+        started = time.monotonic()
+        try:
+            process = subprocess.Popen([sys.executable, str(RECEIVER)], stdin=subprocess.DEVNULL,
+                                       env=dict(os.environ, GAMES_DIR=GAMES_DIR, PORTAL_WITH=str(os.getpid())))
+        except OSError as error:
+            log(f"receiver: could not start: {error}")
+            time.sleep(30.0)
+            continue
+        receiver_now[:] = [process]
+        code = process.wait()
+        receiver_now.clear()
+        if receiver_rest.is_set():
+            continue
+        # One that keeps stopping is tried less and less often.
+        wait = 2.0 if time.monotonic() - started > 60 else min(wait * 2, 300.0)
+        log(f"receiver: stopped ({code}); starting it again in {wait:.0f} s")
+        time.sleep(wait)
+
+
+def rest_receiver(rest: bool) -> None:
+    """Stops the receiver and keeps it down, or lets it start again."""
+    if not rest:
+        receiver_rest.clear()
+        return
+    receiver_rest.set()
+    for process in list(receiver_now):
+        process.terminate()
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+
+
+def running_mark() -> Path:
+    """The file that is there while a game runs."""
+    return Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-game-running"
+
+
 def main() -> None:
+    # A session stopped while a game ran (a restart of the service, a crash) left its
+    # mark behind, and nothing can be running as this one starts. Left there, the day's
+    # upgrade waited for a game that had ended, and no computer was given a code: seen
+    # on a Pi 5 on 5 Dec 2026, restarted with Get Games open.
+    running_mark().unlink(missing_ok=True)
     screen = read_screen()
     if screen.get("trying"):  # the power went while a size was being tried
         log(f"going back to {screen.get('was', DEFAULT_MODE)}: {screen['mode']} was never kept")
@@ -854,6 +914,7 @@ def main() -> None:
     threading.Thread(target=watch_screens, kwargs={"wait": heard}, name="screens", daemon=True).start()
     # Whether the TV is showing the console, for the menu to rest while it is not.
     threading.Thread(target=cec_watch.run, args=(log,), name="cec", daemon=True).start()
+    threading.Thread(target=keep_receiver, name="receiver", daemon=True).start()
     intro = True  # only the first menu after power-on gets the logo animation
     LOOKED.unlink(missing_ok=True)  # and this start has not looked for an update yet
     selected = ""
@@ -923,8 +984,10 @@ def main() -> None:
             # Asked twice in the menu. Then the menu starts as on a new console: the
             # opening, then the guide, its mark gone with the rest of ~/.config/console.
             log("factory reset: erasing")
+            rest_receiver(True)  # it holds which computers the console trusts
             done = subprocess.run([sys.executable, str(HERE / "reset.py")],
                                   capture_output=True, text=True, timeout=600)
+            rest_receiver(False)
             for line in done.stdout.splitlines():
                 log(f"factory reset: {line}")
             if done.returncode != 0:

@@ -30,6 +30,12 @@ same on every console.
 
 A game a console can get from two places has two ids: list both.
 
+A name that ends `-*` is a family: every game whose id starts so. Use one only where
+the console names the folders itself and one pad fits them all, as the ROMs a computer
+sends are named (`rom-snes-*`: `menu/pi/gamepads/rom-snes.json` is the example).
+`"first": true` beside it makes the layout what a phone opens on, with no question:
+only for the pad the games were made for.
+
 Done when: you hold each id as an exact string.
 
 ## 2. Learn the game's controls

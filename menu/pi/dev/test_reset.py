@@ -55,6 +55,12 @@ class ResetTest(unittest.TestCase):
             "games/gog-1207658753/game.json": "{}", "games/archive-msdos_Keen_1990/game.json": "{}",
             "games/portmaster-cavestory/game.json": "{}",
             "games/.gog-1207658999.part/game.json": "{}",  # an install the power stopped
+            # Sent from a computer: a ROM, a game made for the console, and one arriving.
+            "games/rom-snes-racer/Racer.sfc": "x", "games/sent-cave-hop/game.json": "{}",
+            "store/sent/sent.json": "{}", "store/sent/inbox/3f9a/files/Half.gba": "x",
+            "store/roms/saves/Racer.srm": "x", "store/roms/retroarch.cfg": "x",
+            ".config/retroarch/retroarch.cfg": "x",
+            "store/runtimes/retroarch-profiles/udev/a-pad.cfg": "x",
             "store/butler.db": "x", "store/butler.db-wal": "x",
             "store/installs/spelunky/file": "x", "store/covers/sonic.png": "x",
             "store/shipped/9f1c.json": "{}",
@@ -70,6 +76,7 @@ class ResetTest(unittest.TestCase):
             ".local/share/godot/app_userdata/Wizard Siege/save.json": "x",
             ".local/share/godot/export_templates/x": "x",
             ".config/console/guide-seen": "", ".config/console/played.json": "{}",
+            ".config/console/computers.json": "{}",
             ".config/Spelunky/stats.txt": "x", ".config/Sonic/save0.ini": "x",
             ".config/other-program/keep": "x",
             "console/session.py": "x", "godot/godot": "x",
@@ -96,6 +103,7 @@ class ResetTest(unittest.TestCase):
 
     GONE = ["store/butler.db", "store/butler.db-wal", "store/installs", "store/shipped", "store/covers",
             "store/logs", "store/gog", "store/archive", "store/portmaster", "store/config.json",
+            "store/sent", "store/roms", "games/rom-snes-racer", "games/sent-cave-hop", ".config/retroarch",
             "games/itch-spelunky", "games/itch-sonic", "games/usb-tetro",
             "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
             "games/.gog-1207658999.part",
@@ -103,7 +111,7 @@ class ResetTest(unittest.TestCase):
             ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",
-            "store/runtimes/innoextract-1.13.0/innoextract",
+            "store/runtimes/innoextract-1.13.0/innoextract", "store/runtimes/retroarch-profiles/udev/a-pad.cfg",
             ".local/share/godot/export_templates/x", ".config/other-program/keep",
             "console/session.py", "godot/godot", "elsewhere/keep"]
 

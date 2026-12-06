@@ -48,3 +48,8 @@ libsdl2-2.0-0
 libsdl2-mixer-2.0-0
 libsdl2-net-2.0-0
 libfluidsynth3
+
+# The receiver for games sent from a computer (store/pi/portal/receiver.py) tells the
+# network a console is here through Avahi, which Raspberry Pi OS Lite runs already,
+# over D-Bus. Without this module it says so in its log and is found by name instead.
+python3-dbus

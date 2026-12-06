@@ -14,6 +14,7 @@ field, and a layout that fails is left out and logged.
       "about": "Steer with the arrows ...",    a line under the name (140 at most; optional)
       "games": ["archive-traffic-department-2192-1994"],
       "by": "who made it",                     optional
+      "first": true,                           optional: phones open on it, unasked
       "controls": [                            1 to 16
         {"type": "dpad", "x": 0.17, "y": 0.5, "size": 0.7,
          "keys": {"up": "up", "down": "down", "left": "left", "right": "right"}},
@@ -29,6 +30,13 @@ x y lb rb start select dup ddown dleft dright), one of the two; "toggle": true k
 down from one tap to the next; "color" is "bone" (the default), "coral", "teal" or
 "dark". A D-pad presses four keys ("keys") or the gamepad's own D-pad ("pad": true);
 a thumb between two arms presses both.
+
+A name in "games" that ends "-*" is a family: "rom-snes-*" is every game whose folder
+name starts "rom-snes-". The ROMs a computer sends are such families, as the console
+names their folders itself (rom-<system>-<name>). A phone asks once which gamepad to
+use for a game, the standard one among them; with "first": true, a phone that has
+chosen nothing for the game opens on the layout and is not asked, and Gamepads still
+changes it. That is for a layout that is the pad its games were made for.
 
     python3 custom_gamepads.py [FILE ...]     check layouts: all of gamepads/ when none is given
 """
@@ -46,8 +54,9 @@ sys.path.insert(0, str(HERE))
 
 import vpad  # noqa: E402
 
-FORMAT_KEYS = {"name", "about", "games", "by", "controls"}
+FORMAT_KEYS = {"name", "about", "games", "by", "first", "controls"}
 GAME_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
+GAME_FAMILY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,97}-\*$")  # the start of its games' names, then a star
 BUTTONS = ("a", "b", "x", "y", "lb", "rb", "start", "select", "dup", "ddown", "dleft", "dright")
 COLORS = ("bone", "coral", "teal", "dark")
 MOST_CONTROLS = 16
@@ -134,15 +143,25 @@ def check(data: object, name: str = "layout") -> dict:
         raise ValueError(f"it has {', '.join(sorted(extra))}, which a layout has not")
     games = data.get("games")
     if not isinstance(games, list) or not 1 <= len(games) <= 50 or \
-            not all(isinstance(g, str) and GAME_ID.match(g) for g in games):
+            not all(isinstance(g, str) and (GAME_ID.match(g) or GAME_FAMILY.match(g)) for g in games):
         raise ValueError('"games" must list the games it is for: their folder names in ~/games, '
-                         "lower-case letters, digits, dots and dashes")
+                         'lower-case letters, digits, dots and dashes, or the start of a family\'s and "-*"')
+    first = data.get("first", False)
+    if not isinstance(first, bool):
+        raise ValueError('"first" must be true or false')
     controls = data.get("controls")
     if not isinstance(controls, list) or not 1 <= len(controls) <= MOST_CONTROLS:
         raise ValueError(f'"controls" must list 1 to {MOST_CONTROLS} controls')
     return {"id": name, "name": _text(data, "name", 24), "about": _text(data, "about", 140, needed=False),
-            "by": _text(data, "by", 60, needed=False), "games": list(games),
+            "by": _text(data, "by", 60, needed=False), "games": list(games), "first": first,
             "controls": [_control(c, n) for n, c in enumerate(controls)]}
+
+
+def names(layout: dict, game_id: str) -> int:
+    """How a layout names a game: 2 by its own name, 1 as one of a family, 0 not at all."""
+    if game_id in layout["games"]:
+        return 2
+    return int(any(name.endswith("*") and game_id.startswith(name[:-1]) for name in layout["games"]))
 
 
 def read(file: Path) -> dict:
@@ -159,8 +178,9 @@ def read(file: Path) -> dict:
 
 
 def for_game(game_id: str, folder: Optional[Path] = None, log: Callable[[str], None] = print) -> list[dict]:
-    """The layouts for one game, by name, from `folder` (gamepads/). One that fails its
-    check is logged and left out."""
+    """The layouts for one game from `folder` (gamepads/): those made for the game
+    itself by name, then those for its family. One that fails its check is logged and
+    left out."""
     folder = folder or FOLDER
     found = []
     try:
@@ -173,9 +193,9 @@ def for_game(game_id: str, folder: Optional[Path] = None, log: Callable[[str], N
         except ValueError as error:
             log(f"gamepad layout {file.name} left out: {error}")
             continue
-        if game_id in layout["games"]:
+        if names(layout, game_id):
             found.append(layout)
-    return sorted(found, key=lambda layout: layout["name"].casefold())
+    return sorted(found, key=lambda layout: (-names(layout, game_id), layout["name"].casefold()))
 
 
 def main() -> int:

@@ -1,0 +1,13 @@
+{
+  "name": "1 and 2",
+  "about": "A Master System pad's buttons, and a Game Gear's: 1 on the left, 2 on the right.",
+  "games": ["rom-sms-*", "rom-gg-*"],
+  "by": "Open Game Console",
+  "first": true,
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.58, "size": 0.72, "pad": true},
+    {"type": "button", "label": "1", "x": 0.72, "y": 0.64, "size": 0.34, "button": "a", "color": "coral"},
+    {"type": "button", "label": "2", "x": 0.89, "y": 0.46, "size": 0.34, "button": "b", "color": "coral"},
+    {"type": "button", "label": "Start", "x": 0.5, "y": 0.86, "size": 0.16, "w": 2.2, "button": "start"}
+  ]
+}

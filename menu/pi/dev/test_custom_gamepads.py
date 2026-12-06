@@ -103,6 +103,41 @@ class LayoutTest(unittest.TestCase):
         self.assertEqual(custom_gamepads.for_game("no-such-game", folder, lines.append), [])
 
 
+    def test_a_family_of_games_is_named_by_how_their_folders_start(self) -> None:
+        # The ROMs a computer sends are named by the console: rom-<system>-<name>.
+        folder = Path(tempfile.mkdtemp())
+        (folder / "family.json").write_text(json.dumps(changed(name="Aa family", games=["rom-snes-*"], first=True)))
+        (folder / "own.json").write_text(json.dumps(changed(name="Zz its own", games=["rom-snes-one-game"])))
+        found = custom_gamepads.for_game("rom-snes-one-game", folder, len)
+        # The one made for the game itself is listed before its family's.
+        self.assertEqual([layout["name"] for layout in found], ["Zz its own", "Aa family"])
+        self.assertEqual([layout["first"] for layout in found], [False, True])
+        self.assertEqual([layout["name"] for layout in custom_gamepads.for_game("rom-snes-another", folder, len)],
+                         ["Aa family"])
+        for other in ("rom-snes", "rom-snesx-game", "rom-nes-one-game", "xrom-snes-one-game"):
+            self.assertEqual(custom_gamepads.for_game(other, folder, len), [], other)
+        for bad in ("*", "rom*", "-*", "rom-*-x", "Rom-*", "rom-**"):
+            with self.assertRaises(ValueError, msg=bad):
+                custom_gamepads.check(changed(games=[bad]))
+        with self.assertRaises(ValueError):
+            custom_gamepads.check(changed(first="yes"))
+
+    def test_each_system_a_computer_sends_roms_for_has_its_own_pad(self) -> None:
+        # store/pi/portal/roms.py names a ROM's folder rom-<system>-<name>; each system's
+        # layout is what a phone opens on, and presses only the gamepad's own buttons,
+        # since RetroArch reads a gamepad.
+        systems = ("nes", "snes", "gb", "gbc", "gba", "genesis", "sms", "gg")
+        for system in systems:
+            found = custom_gamepads.for_game(f"rom-{system}-some-game", log=len)
+            self.assertEqual(len(found), 1, system)
+            self.assertTrue(found[0]["first"], system)
+            for control in found[0]["controls"]:
+                self.assertTrue(control.get("pad") or "button" in control, (system, control))
+            pressed = [control["button"] for control in found[0]["controls"] if "button" in control]
+            self.assertEqual(len(pressed), len(set(pressed)), (system, pressed))
+            self.assertIn("start", pressed, system)
+
+
 class HostTest(unittest.TestCase):
     def setUp(self) -> None:
         self.keyboard = FakeKeyboard()
@@ -171,7 +206,8 @@ class SessionTest(unittest.TestCase):
 class PageTest(unittest.TestCase):
     def test_the_page_offers_the_choice(self) -> None:
         page = (HERE.parent / "pad" / "index.html").read_text()
-        for part in ('id="chooser"', 'id="pick"', 'id="area"', "function buildCustom", "console-pad-choice:"):
+        for part in ('id="chooser"', 'id="pick"', 'id="area"', "function buildCustom", "console-pad-choice:",
+                     "l.first === true"):
             self.assertIn(part, page)
 
 

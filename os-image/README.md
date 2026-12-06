@@ -131,6 +131,7 @@ package recommends:
 | `xwayland`, `libglu1-mesa`, `libopenal1` | Get Games' runtimes: `x11`, and the two libraries Box64 hands to the Pi's own |
 | `libxfixes3`, `libxcursor1`, `libxi6`, `libxinerama1`, `libxcomposite1`, `libxdamage1`, `libxtst6`, `libxkbcommon-x11-0` | X11 libraries a game may open through Xwayland. wizardbox, where games are tested, has them because GTK 3 came with its graphics tools. Spelunky's ARM64 build will not start without `libXfixes` |
 | `libsdl2-2.0-0`, `libsdl2-mixer-2.0-0`, `libsdl2-net-2.0-0`, `libfluidsynth3` | SDL2, which many native Linux games link, PortMaster's ARM64 ports among them: Sonic Robo Blast 2, Crispy Doom, GZDoom, and GameMaker games through its `gmloader` ([third-party-games](../third-party-games/README.md#three-ready-to-run-ports-tried-2026-11-23)). Its mixer and net libraries came with them, and FluidSynth, which Crispy Doom links for its music. With what they depend on, that is 28 packages and 28.5 MB, added 2026-11-23, among them `libpulse0`, `libpipewire-0.3-0t64` (client libraries only, no sound server) and a 6 MB General MIDI soundfont |
+| `python3-dbus` | the receiver for games sent from a computer ([store/README.md](../store/README.md#from-a-computer)) tells the network a console is here through Avahi, over D-Bus. Without it the receiver says so in its log and a computer finds the console by its name or its address. Added 2026-12-05; no image has been built with it yet. A dev image built before it was added had it all the same (1.4.0, on a Pi 5 that day), brought by `unattended-upgrades`, so the line only makes sure of it |
 
 #### Mesa is held at 26.2.7
 
@@ -238,6 +239,10 @@ does), and `check.sh` checks each:
   player's console downloads them when asked, and a game may have its own licence.
   Get Games' stand-in for PortMaster's control folder ships in its code, and holds no
   game.
+- No game sent from a computer (`~/store/sent`, and the `rom-` and `sent-` entries in
+  `~/games`), no computer trusted to send one (`~/.config/console/computers.json`), and
+  no RetroArch: a console fetches that the first time a ROM arrives. The receiver
+  itself is on the image, in `~/games/get-games/portal`, and `check.sh` looks for it.
 - No SSH host keys, and the machine id says `uninitialized`. The first boot makes
   both (`regenerate_ssh_host_keys.service`, and systemd), so no two cards share them.
 - No `total_mem=1024` in `config.txt`: wizardbox's way of acting as a 1 GB board.

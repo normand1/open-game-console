@@ -53,6 +53,20 @@ class StopTest(unittest.TestCase):
         self.assertTrue(session.stop_group(process, grace=1.0))
         self.assertFalse(session.group_alive(process.pid))
 
+    def test_the_mark_of_a_running_game_is_where_the_receiver_and_the_upgrade_look(self) -> None:
+        # setup-pi.sh's upgrade timer and the receiver for games sent from a computer
+        # both wait while this file is there: main() removes one a stopped session left.
+        with tempfile.TemporaryDirectory() as folder:
+            before = os.environ.get("XDG_RUNTIME_DIR")
+            os.environ["XDG_RUNTIME_DIR"] = folder
+            try:
+                self.assertEqual(session.running_mark(), Path(folder) / "console-game-running")
+            finally:
+                if before is None:
+                    del os.environ["XDG_RUNTIME_DIR"]
+                else:
+                    os.environ["XDG_RUNTIME_DIR"] = before
+
     def test_a_game_that_left_nothing(self) -> None:
         process = self.start("exit 3\n")
         process.wait()

@@ -1,0 +1,14 @@
+{
+  "name": "B and A",
+  "about": "A NES pad's buttons, and a Game Boy's: B on the left, A on the right.",
+  "games": ["rom-nes-*", "rom-gb-*", "rom-gbc-*"],
+  "by": "Open Game Console",
+  "first": true,
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.58, "size": 0.72, "pad": true},
+    {"type": "button", "label": "B", "x": 0.72, "y": 0.64, "size": 0.34, "button": "a", "color": "coral"},
+    {"type": "button", "label": "A", "x": 0.89, "y": 0.46, "size": 0.34, "button": "b", "color": "coral"},
+    {"type": "button", "label": "Select", "x": 0.43, "y": 0.86, "size": 0.16, "w": 2.2, "button": "select"},
+    {"type": "button", "label": "Start", "x": 0.57, "y": 0.86, "size": 0.16, "w": 2.2, "button": "start"}
+  ]
+}
