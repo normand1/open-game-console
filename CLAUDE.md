@@ -104,6 +104,18 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   or the Greywood, and the Greywood's frame rate on the TV is not
   measured. Its README has what was measured, and the ways of casting that were
   tried and dropped.
+- Grain Garden: `~/grain-garden`, a repo of its own. A box of falling sand played with
+  the hands: a pinch pours what a hand holds, an open hand is solid in the world (it
+  catches, carries and pushes), and a hand kept on a square along the top takes that
+  square's thing. Its world is a GDExtension in plain C (`native/grain.c`, built for
+  the console, a PC and a Mac by `native/build.sh` with `zig cc`, and kept built in
+  the repo). It is the pattern for work too heavy for GDScript beside the tracker,
+  for a native library in a project never opened in the editor (`world.gd` loads it
+  as the game starts and calls it by its methods' names: a script cannot name its
+  class), for hands followed by their fingers as solid shapes (`hands.gd`), and for
+  the camera's picture as a backdrop in the art's own colours (`garden.gdshader`).
+  No person has played it, and it has run on no Pi 4 and no TV: its README has what
+  was measured (a Pi 5, off-screen) and what is unchecked.
 - Block Blaster: the owner's iPhone game, a first-person blaster on a block island, in a
   repo of its own. On the TV (`--couch --lite`) up to four phones play it in split
   screen. It is the pattern for a 3D game on the Pi, and for 3D split screen (a
