@@ -411,7 +411,9 @@ how, and what was measured).
   to its players beside the standard one. To add one, follow the skill
   `.claude/skills/add-custom-gamepad/SKILL.md` ([Custom gamepads](menu/README.md#custom-gamepads)).
   A layout can name a family of games (`rom-snes-*`) and be what phones open on
-  (`"first": true`): the ROMs a computer sends have their systems' own pads so.
+  (`"first": true`): the ROMs a computer sends have their systems' own pads so. One
+  can put the page's menu buttons at the foot of the phone (`"strip": "bottom"`), with
+  its controls from the top edge: the Super Nintendo's does, for its L and R.
 - Home is the console's. Held for a second it ends the game, so the game needs no way
   out of its own for phones.
 - Players can remap any of the gamepad's buttons to a key or a mouse button (Remap on

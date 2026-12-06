@@ -62,6 +62,9 @@ class LayoutTest(unittest.TestCase):
         fire = layout["controls"][1]
         self.assertEqual((fire["key"], fire["w"], fire["toggle"], fire["color"]), ("ctrl", 1.0, False, "coral"))
         self.assertEqual(layout["controls"][3]["pad"], True)
+        # The phone's strip of menu buttons is at the top unless a layout says the foot.
+        self.assertEqual(layout["strip"], "top")
+        self.assertEqual(custom_gamepads.check(changed(strip="bottom"))["strip"], "bottom")
 
     def test_mistakes_are_refused_saying_what(self) -> None:
         for layout, words in (
@@ -70,6 +73,7 @@ class LayoutTest(unittest.TestCase):
                 (changed(games=["Has Spaces"]), '"games"'),
                 (changed(name="x" * 25), '"name"'),
                 (changed(controls=[]), '"controls"'),
+                (changed(strip="left"), '"strip"'),
                 (changed(controls=[GOOD["controls"][1]] * 17), '"controls"'),
                 (with_control(key="rm -rf"), "not a key the console has"),
                 (with_control(button="a"), "one of the two"),
@@ -136,6 +140,12 @@ class LayoutTest(unittest.TestCase):
             pressed = [control["button"] for control in found[0]["controls"] if "button" in control]
             self.assertEqual(len(pressed), len(set(pressed)), (system, pressed))
             self.assertIn("start", pressed, system)
+        # The Super Nintendo's L and R are at the phone's top edge, with the strip below.
+        snes = custom_gamepads.for_game("rom-snes-some-game", log=len)[0]
+        self.assertEqual(snes["strip"], "bottom")
+        for control in snes["controls"]:
+            if control.get("button") in ("lb", "rb"):
+                self.assertLessEqual(control["y"] - control["size"] / 2, 0.01, control)
 
 
 class HostTest(unittest.TestCase):
@@ -207,7 +217,7 @@ class PageTest(unittest.TestCase):
     def test_the_page_offers_the_choice(self) -> None:
         page = (HERE.parent / "pad" / "index.html").read_text()
         for part in ('id="chooser"', 'id="pick"', 'id="area"', "function buildCustom", "console-pad-choice:",
-                     "l.first === true"):
+                     "l.first === true", "custom.strip === 'bottom'"):
             self.assertIn(part, page)
 
 

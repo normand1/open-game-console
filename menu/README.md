@@ -291,6 +291,13 @@ phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
   Nintendo's worked its games' menus on a Pi 5's TV from the page in Chromium; the
   other four have pressed their buttons in Chrome and WebKit on a Mac and played
   nothing.
+- **`"strip": "bottom"`** in a layout: the page's strip (Gamepads, Remap, TV, Keyboard
+  and Home, with its line of words) is at the foot of the phone, and the layout's
+  controls start at the phone's top edge. For a pad with buttons that belong at that
+  edge: the Super Nintendo's has its L and R there, 9 of a screen's 390 points down
+  from it, since its owner means to print a cover for the phone with a button on top
+  that taps each (asked 6 Dec 2026). Seen in Chrome and WebKit on a Mac, sideways and
+  upright, every control pressing its button; on no phone and no console yet.
 - **Adding one** is one file in a pull request, no code: the agent skill
   [`.claude/skills/add-custom-gamepad/SKILL.md`](../.claude/skills/add-custom-gamepad/SKILL.md)
   has the steps, from finding the game's id to the pull request.

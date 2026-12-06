@@ -59,7 +59,9 @@ dashes. Lay it out for a phone held sideways:
 - short labels in the game's own words ("Boost", not "Ins").
 
 The phone's top strip always carries Gamepads, Keyboard and Home, so the layout holds
-only the game's own actions. Keys are the names in `vpad.KEYS`:
+only the game's own actions. `"strip": "bottom"` in the layout moves that strip to the
+foot of the phone, and the controls then start at its top edge: for a pad with buttons
+that belong there (`menu/pi/gamepads/rom-snes.json` has its L and R so). Keys are the names in `vpad.KEYS`:
 `python3 -c "import sys; sys.path.insert(0, 'menu/pi'); import vpad; print(' '.join(vpad.KEYS))"`.
 Words a game asks for (a name, a number from its menu) go through Keyboard.
 

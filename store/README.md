@@ -713,7 +713,8 @@ own buttons in its place: five layouts for the eight systems, in
 `menu/pi/gamepads/rom-*.json`, each for the family of entries its systems have here
 (`rom-snes-*`) and marked as the one to open on
 ([Custom gamepads](../menu/README.md#custom-gamepads)). Gamepads, at the top of the
-phone's page, changes to the standard one.
+phone's page, changes to the standard one. On the Super Nintendo's it is at the foot,
+with the page's other menu buttons, so that L and R are at the phone's top edge.
 
 | Layout | For | Buttons |
 |---|---|---|

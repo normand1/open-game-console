@@ -4,10 +4,11 @@
   "games": ["rom-snes-*"],
   "by": "Open Game Console",
   "first": true,
+  "strip": "bottom",
   "controls": [
     {"type": "dpad", "x": 0.15, "y": 0.58, "size": 0.72, "pad": true},
-    {"type": "button", "label": "L", "x": 0.15, "y": 0.09, "size": 0.14, "w": 3, "button": "lb", "color": "dark"},
-    {"type": "button", "label": "R", "x": 0.84, "y": 0.09, "size": 0.14, "w": 3, "button": "rb", "color": "dark"},
+    {"type": "button", "label": "L", "x": 0.15, "y": 0.08, "size": 0.16, "w": 3, "button": "lb", "color": "dark"},
+    {"type": "button", "label": "R", "x": 0.84, "y": 0.08, "size": 0.16, "w": 3, "button": "rb", "color": "dark"},
     {"type": "button", "label": "X", "x": 0.84, "y": 0.32, "size": 0.25, "button": "y", "color": "teal"},
     {"type": "button", "label": "Y", "x": 0.74, "y": 0.58, "size": 0.25, "button": "x", "color": "teal"},
     {"type": "button", "label": "A", "x": 0.94, "y": 0.58, "size": 0.25, "button": "b", "color": "coral"},

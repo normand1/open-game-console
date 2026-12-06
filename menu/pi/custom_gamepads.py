@@ -15,6 +15,7 @@ field, and a layout that fails is left out and logged.
       "games": ["archive-traffic-department-2192-1994"],
       "by": "who made it",                     optional
       "first": true,                           optional: phones open on it, unasked
+      "strip": "bottom",                       optional: the phone's menu buttons at the foot
       "controls": [                            1 to 16
         {"type": "dpad", "x": 0.17, "y": 0.5, "size": 0.7,
          "keys": {"up": "up", "down": "down", "left": "left", "right": "right"}},
@@ -23,13 +24,19 @@ field, and a layout that fails is left out and logged.
     }
 
 A control's x and y are where its middle is, from 0 to 1 across and down the space
-below the phone's top strip (held sideways); its size is its height, as a share of that
-space's height. A button is square unless "w" makes it wider ("w": 2 is twice as wide
-as it is tall). It presses "key" (a name in vpad.KEYS) or "button" (the gamepad's: a b
-x y lb rb start select dup ddown dleft dright), one of the two; "toggle": true keeps it
-down from one tap to the next; "color" is "bone" (the default), "coral", "teal" or
-"dark". A D-pad presses four keys ("keys") or the gamepad's own D-pad ("pad": true);
-a thumb between two arms presses both.
+the phone's strip leaves (held sideways); its size is its height, as a share of that
+space's height. The strip is the page's own: Gamepads, Remap, TV, Keyboard and Home,
+and a line of words. It is at the top, with the controls below it, unless the layout
+says "strip": "bottom": the controls then start at the phone's top edge and the strip
+is at the foot. That is for a pad with buttons that belong at the top edge, as a Super
+Nintendo's L and R do.
+
+A button is square unless "w" makes it wider ("w": 2 is twice as wide as it is tall).
+It presses "key" (a name in vpad.KEYS) or "button" (the gamepad's: a b x y lb rb start
+select dup ddown dleft dright), one of the two; "toggle": true keeps it down from one
+tap to the next; "color" is "bone" (the default), "coral", "teal" or "dark". A D-pad
+presses four keys ("keys") or the gamepad's own D-pad ("pad": true); a thumb between
+two arms presses both.
 
 A name in "games" that ends "-*" is a family: "rom-snes-*" is every game whose folder
 name starts "rom-snes-". The ROMs a computer sends are such families, as the console
@@ -54,7 +61,8 @@ sys.path.insert(0, str(HERE))
 
 import vpad  # noqa: E402
 
-FORMAT_KEYS = {"name", "about", "games", "by", "first", "controls"}
+FORMAT_KEYS = {"name", "about", "games", "by", "first", "strip", "controls"}
+STRIPS = ("top", "bottom")
 GAME_ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,99}$")
 GAME_FAMILY = re.compile(r"^[a-z0-9][a-z0-9._-]{0,97}-\*$")  # the start of its games' names, then a star
 BUTTONS = ("a", "b", "x", "y", "lb", "rb", "start", "select", "dup", "ddown", "dleft", "dright")
@@ -149,11 +157,15 @@ def check(data: object, name: str = "layout") -> dict:
     first = data.get("first", False)
     if not isinstance(first, bool):
         raise ValueError('"first" must be true or false')
+    strip = data.get("strip", "top")
+    if strip not in STRIPS:
+        raise ValueError('"strip" must be "top" or "bottom"')
     controls = data.get("controls")
     if not isinstance(controls, list) or not 1 <= len(controls) <= MOST_CONTROLS:
         raise ValueError(f'"controls" must list 1 to {MOST_CONTROLS} controls')
     return {"id": name, "name": _text(data, "name", 24), "about": _text(data, "about", 140, needed=False),
             "by": _text(data, "by", 60, needed=False), "games": list(games), "first": first,
+            "strip": strip,
             "controls": [_control(c, n) for n, c in enumerate(controls)]}
 
 

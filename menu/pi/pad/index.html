@@ -28,7 +28,10 @@
   the choice for that game, and Gamepads at the top left changes it. A layout marked
   "first" is opened on with no question (a ROM's own pad). A custom gamepad's
   controls sit where its layout puts them, as shares of the space below the top strip,
-  and send what the gamepad's do ("d", "u") or hold keys ("kd", "ku").
+  and send what the gamepad's do ("d", "u") or hold keys ("kd", "ku"). A layout that
+  says "strip": "bottom" has the strip at the foot instead, Gamepads and the rest with
+  it, and its controls from the phone's top edge down (the Super Nintendo's, for its L
+  and R).
 
   TV, at the top right (beside the touchpad's keys, or a custom gamepad's), opens a menu
   for the TV itself, as the menu's remote has: the volume (a soundbar's, or the
@@ -201,6 +204,12 @@ body { position: fixed; inset: 0; }
 #area .cpad [data-d=dright] { grid-area: 2 / 3; } #area .cpad [data-d=ddown] { grid-area: 3 / 2; }
 #area .cpad [data-d=dup] svg { transform: rotate(-90deg); } #area .cpad [data-d=dleft] svg { transform: rotate(180deg); }
 #area .cpad [data-d=ddown] svg { transform: rotate(90deg); }
+/* A layout with its strip at the foot ("strip": "bottom"): the controls start at the
+   phone's top edge, and Gamepads, Remap, TV, Keyboard and Home are below them. */
+.low #say { order: 1; padding-top: calc(var(--u) * 52); padding-bottom: calc(var(--ib) + var(--u) * 6); }
+.low #pick, .low .ctop { top: calc(var(--u) * 8); }
+.low #custom { margin-top: var(--it); margin-bottom: 0; }
+.low #area { top: calc(var(--u) * 4); }
 
 /* The choice of gamepads: over the pad, the way the phone is held. */
 #chooser { position: fixed; inset: 0; z-index: 11; display: none; align-items: center; justify-content: center;
@@ -416,7 +425,7 @@ body { position: fixed; inset: 0; }
   <div class="box">
     <div class="head">Choose a gamepad</div>
     <div id="choicelist"></div>
-    <p class="note">Gamepads, at the top left, changes it later.</p>
+    <p class="note">Gamepads, in the corner at the left, changes it later.</p>
   </div>
 </div>
 <div id="typing" role="dialog" aria-label="Type into the game">
@@ -814,6 +823,7 @@ function useGamepad(id) {
   custom = id.startsWith('layout:') ? layouts.find((l) => 'layout:' + l.id === id) || null : null;
   if (custom) buildCustom(custom);
   stage.classList.toggle('custom', !!custom);
+  stage.classList.toggle('low', !!custom && custom.strip === 'bottom');
   mouseMode = !custom && id === 'touchpad';
   stage.classList.toggle('mouse', mouseMode);
   if (custom) $('line').textContent = custom.name + '. ' + HINT;
