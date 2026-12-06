@@ -33,6 +33,9 @@ const STEP_Z1 := 240.0
 const STEP_Z := 150.0
 const FACE_IN := 0.22  # the others turn this far towards the middle, in radians
 const REACH := 4.7  # places either side that are drawn
+## The steps are made for cartridges up to this wide. A row with a wider one in it (a
+## video tape) is spread out by as much as that one is wider.
+const WIDEST := 176.0
 ## With this many games the row is a ring: the last is to the left of the first.
 const RING_FROM := 7
 const STIFF := 170.0  # the spring that brings the row to the chosen game
@@ -161,6 +164,8 @@ var _order: Array[String] = []
 var _colours := {}
 var _scroll := 0.0
 var _speed := 0.0
+var _spread := 1.0  # how much wider than made the row's steps are now, easing to _spread_to
+var _spread_to := 1.0
 var _target := 0  # the chosen game's place; in a ring it counts on past the ends
 var _time := 0.0
 var _settled := 0.0  # seconds the row has been at rest
@@ -400,6 +405,10 @@ func set_order(ids: Array[String], chosen_id: String) -> void:
 			cart.slot = cart.index  # it comes in where it belongs
 		else:
 			cart.slot += _scroll
+	_spread_to = 1.0
+	for cart: Cart in _carts.values():
+		if cart.index >= 0:
+			_spread_to = maxf(_spread_to, cart.parts.size.x / WIDEST)
 	_tint_squares()
 
 
@@ -424,6 +433,7 @@ func chosen() -> String:
 func settle() -> void:
 	_scroll = _target
 	_speed = 0.0
+	_spread = _spread_to
 	_arrive = -1.0
 	_show = 0.0
 	for cart: Cart in _carts.values():
@@ -501,6 +511,7 @@ func step(delta: float) -> void:
 
 	var count := _order.size()
 	var ease := 1.0 - exp(-delta * 10.0)
+	_spread = _spread_to if absf(_spread_to - _spread) < 0.002 else lerpf(_spread, _spread_to, ease)
 	for cart: Cart in _carts.values():
 		var on := cart.index >= 0
 		cart.shown = move_toward(cart.shown, 1.0 if on else 0.0, delta * 5.0)
@@ -521,7 +532,10 @@ func step(delta: float) -> void:
 	_pad.visible = count > 0 and _launch < 0.0
 	if _pad.visible:
 		var breath := 1.04 if int(_time / 0.45) % 2 == 0 else 1.0
-		_pad.scale = Vector3(breath, 1.0, breath)
+		# As wide as what stands on it: a video tape is wider than any cartridge.
+		var front := chosen()
+		var wide := maxf(1.0, _carts[front].parts.size.x / WIDEST) if _carts.has(front) else 1.0
+		_pad.scale = Vector3(breath * wide, 1.0, breath)
 	for i in SQUARES:
 		var at := _square_at[i]
 		const SPAN := 1500.0
@@ -548,7 +562,7 @@ func _place(cart: Cart, k: float) -> void:
 	var size: Vector3 = cart.parts.size
 	var near := _smooth(minf(a, 1.0))
 	var front := clampf(1.0 - a * 2.0, 0.0, 1.0)  # 1 for the chosen one, at rest
-	var x := signf(k) * (STEP_X1 * minf(a, 1.0) + STEP_X * maxf(a - 1.0, 0.0))
+	var x := signf(k) * (STEP_X1 * minf(a, 1.0) + STEP_X * maxf(a - 1.0, 0.0)) * _spread
 	var z := FRONT_Z - STEP_Z1 * near - STEP_Z * maxf(a - 1.0, 0.0)
 	var y := ROW_Y + (size.y - TALLEST) / 2.0  # every design stands on the same line
 	var lift := 0.0

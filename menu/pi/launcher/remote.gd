@@ -3,8 +3,9 @@ extends RefCounted
 ##
 ## The menu serves a small page (remote/index.html) on port 8080, the port every game
 ## on the console uses for its own phone controller. A phone that opens the page gets
-## arrows, OK, Back and Menu, and four keys for the games list: Fav, Apps, Find and Store
-## (the chosen game's page in Get Games, lit while it has one: store_key). Each
+## arrows, OK, Back and Menu, and five keys for the games list: Fav, Apps, Find, Stream
+## (the list's other row, the streaming services) and Store (the chosen game's page in
+## Get Games, lit while it has one: store_key). Each
 ## press arrives here, and launcher.gd treats it as it treats a key. The page carries no
 ## rules: it shows the words it is sent.
 ##
@@ -23,7 +24,7 @@ extends RefCounted
 ## (the first after none for ARRIVED_AFTER seconds) wakes the TV and shows the console.
 
 ## A phone pressed "left", "right", "up", "down", "accept", "back" or "menu", or one of
-## the games list's own: "fav", "apps", "search" or "store".
+## the games list's own: "fav", "apps", "search", "stream" or "store".
 signal pressed(what: String, pad: int)
 ## A phone let go of a button it pressed.
 signal released(what: String)
@@ -45,7 +46,7 @@ const TV_SETTINGS := ["off_with_console", "wake_with_phones"]
 const ARRIVED_AFTER := 120.0
 
 const PORT := 8080
-const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search", "store"]
+const BUTTONS := ["left", "right", "up", "down", "accept", "back", "menu", "fav", "apps", "search", "stream", "store"]
 const LONGEST_ANSWER := 63  # a Wi-Fi password's longest
 ## Network interfaces that are not a home network: loopback, tunnels, containers.
 const SKIP := [

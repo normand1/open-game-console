@@ -5,11 +5,18 @@ extends RefCounted
 ## cartridge each game is shown on (cartridges.gd's designs), by the game's id. A
 ## game with no choice is on the design its id gives it.
 ##
-## Two things narrow the list, and neither is kept: the Apps button (only what came
-## with the console: a game.json with "app": true), and a search by name.
+## The list has two rows, one on the screen at a time: the games, and the streaming
+## services (a game.json with "streaming": true, and the ones the console carries).
+## `streaming` says which. A streaming service is always on a video tape, whatever is
+## kept here for its id.
 ##
-## The order: favourites first, then the rest. In each, the game played last comes
-## first, then the games never played in title order. Get Games is last of the rest.
+## Two things narrow the games, and neither is kept: the Apps button (only what came
+## with the console: a game.json with "app": true), and a search by name. A search
+## finds a streaming service too, from either row.
+##
+## The order: the games, then the streaming services. In each, favourites first, then
+## the rest: the one played last, then those never played in title order. Get Games is
+## last of the games that are no favourite.
 ##
 ## It also tells which games Get Games installed (from_store): those have a page
 ## there, which the list's Store page button opens.
@@ -21,6 +28,8 @@ const LONGEST_QUERY := 24
 
 ## Only the console's own apps are listed.
 var apps_only := false
+## The streaming services are listed, not the games: the list's other row.
+var streaming := false
 ## What is being searched for: games whose title has every word of it are listed.
 var query := ""
 
@@ -61,9 +70,10 @@ func toggle_favourite(id: String) -> bool:
 	return _favourites.has(id)
 
 
-## The cartridge a game is shown on.
-func design_of(id: String) -> String:
-	return _designs.get(id, Cartridges.first_for(id))
+## The cartridge a game is shown on. A streaming service is on a tape, and that is not
+## a thing to choose.
+func design_of(id: String, service := false) -> String:
+	return Cartridges.TAPE if service else _designs.get(id, Cartridges.first_for(id))
 
 
 ## The next design (or with -1 the one before) for a game, kept. Returns it.
@@ -78,6 +88,9 @@ func step_design(id: String, by: int) -> String:
 ## Whether game `a` is listed before game `b`. `played` is when each was last started,
 ## by id; `store` is Get Games' id.
 func before(a: Dictionary, b: Dictionary, played: Dictionary, store: String) -> bool:
+	var a_service: bool = a.get("streaming", false)
+	if a_service != bool(b.get("streaming", false)):
+		return not a_service
 	var a_first := is_favourite(a.id)
 	if a_first != is_favourite(b.id):
 		return a_first
@@ -90,12 +103,21 @@ func before(a: Dictionary, b: Dictionary, played: Dictionary, store: String) -> 
 	return str(a.title).naturalnocasecmp_to(str(b.title)) < 0
 
 
-## Which of `games` are listed now, as their places in it: all of them, or those the
-## Apps button and the search leave.
+## Which of `games` are listed now, as their places in it: the row that is on the
+## screen (the games, or the streaming services), less what the Apps button and the
+## search leave out. A search of the games finds the streaming services too.
 func shown(games: Array[Dictionary]) -> Array[int]:
 	var places: Array[int] = []
+	var searching := not query.strip_edges().is_empty()
 	for i in games.size():
-		if apps_only and not games[i].get("app", false):
+		var service: bool = games[i].get("streaming", false)
+		if streaming:
+			if not service:
+				continue
+		elif apps_only:
+			if not games[i].get("app", false):
+				continue
+		elif service and not searching:
 			continue
 		if not matches(str(games[i].title), query):
 			continue
@@ -103,8 +125,9 @@ func shown(games: Array[Dictionary]) -> Array[int]:
 	return places
 
 
+## Whether the list is anything but every game: Back then lists every game again.
 func narrowed() -> bool:
-	return apps_only or not query.strip_edges().is_empty()
+	return apps_only or streaming or not query.strip_edges().is_empty()
 
 
 ## Whether a game's folder is one Get Games wrote, and so has a page there: from the

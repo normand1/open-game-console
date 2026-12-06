@@ -624,6 +624,8 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 | `keys` | For a game that reads only a keyboard: which key each button presses, on a phone's gamepad or on a controller plugged in (whose left stick steers as its D-pad), such as `{"a": "z", "b": "x", "dup": "up", "start": "esc"}`. Buttons are the gamepad page's (`a b x y lb rb select start dup ddown dleft dright`), keys are `vpad.py`'s names (letters, digits, `up down left right enter space esc tab shift ctrl alt backspace`). Optional. |
 | `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used, as the label of the game's cartridge. A game with no cover has its initial for a label. |
 | `app` | `true` for something that comes with the console and is not a game: the camera test, Get Games. The Apps button lists only these. Optional. |
+| `streaming` | `true` for a streaming service: it is in the list's other row, on a video tape ([Streaming services](#streaming-services)). Optional. |
+| `needs` | A program the entry cannot start without, and how the console fetches it: `{"program": "chromium", "what": "a web browser", "about": "One line for the screen that asks.", "setup": "sh ../setup-browser.sh"}`. While `program` is not on the console (a name looked for along `PATH`, or a whole path), OK opens a screen that says what is needed, and fetches it with `setup`, a command run by `sh` in the entry's folder ([The browser](#the-browser) has what such a command says). Only `program` is required. Optional. |
 
 | `input` | The game is played with |
 |---|---|
@@ -696,6 +698,7 @@ can stay on the Pi alone: Wizard Siege's is 230 MB
 | Play | OK | A | Enter | OK |
 | Mark it a favourite, or not | Fav | Y | F | none |
 | List only the console's apps | Apps | X | Tab | none |
+| Show the streaming services, or the games again | Stream | LB | V | none |
 | Search by name | Find | Select | / | none |
 | Open its page in Get Games, for a game from there | Store | RB | G | none |
 | List every game again | Back | B | Backspace | Back, when the TV passes it on |
@@ -911,7 +914,8 @@ one line of its description, and its line of how it is played.
 - **Cartridges.** Up and down put the chosen game on another kind: Slab, Loaf, Pocket,
   Card or Disc. It turns once and comes round as the new kind, and is on it from then
   on. Until someone chooses, a game is on the kind its id gives it, so a new console
-  shows all five. None copies a real cartridge.
+  shows all five. None copies a real cartridge. A streaming service is on a sixth
+  kind, a video tape, and stays on it.
 - **Starting a game.** The other cartridges clear the way. The chosen one tumbles up,
   drops into the opening of a deck made for its kind, in the theme's colours, and is
   pressed home. It takes a second. The phones are told the game is starting as it
@@ -921,6 +925,10 @@ one line of its description, and its line of how it is played.
 - **Apps.** Tab, X or Apps lists only what came with the console: the entries whose
   `game.json` says `"app": true`, and Get Games. The same button lists every game
   again, and so does Back.
+- **Streaming.** V, LB on a gamepad or Stream on a phone shows the list's other row:
+  the streaming services, a video tape each
+  ([Streaming services](#streaming-services)). The same button shows the games again,
+  and so does Back.
 - **Search.** `/`, Select or Find. A keyboard types the name. A gamepad chooses
   letters from a row along the foot of the screen: A types the letter, X takes one
   off, up and down move through the games found, Start is done. A phone types in a
@@ -962,9 +970,10 @@ one line of its description, and its line of how it is played.
 What a player set is kept in `~/.config/console/shelf.json` (`pi/launcher/library.gd`):
 the favourites, and each game's cartridge, by the game's id. A factory reset takes it
 with the rest of that folder. The Apps button and a search are not kept: a menu opens
-on every game. `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"`
-tests the order, the filters, the search, the file and which games have a page in Get
-Games (48 checks).
+on every game. Nor is which row shows, but the menu after a streaming service opens
+on their row. `godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"`
+tests the order, the filters, the search, the streaming services' row, the file and
+which games have a page in Get Games (63 checks).
 
 A cartridge whose game cannot be played with what is plugged in is shown dark. Covers
 are loaded after the menu has drawn, the chosen game's first, on another thread, so the
@@ -1122,11 +1131,14 @@ which deletes:
   the reset runs, so nothing arrives half-way through it;
 - Godot's saves (`~/.local/share/godot/app_userdata`), ScummVM's saves and settings,
   and the folders the store's index names as each game's saves;
+- the sign-in to each streaming service, with the browser's cookies and cache for it
+  (`~/.local/share/console-streaming`);
 - all of `~/.config/console`.
 
 The games the console came with, Godot, butler, the runtimes, and the programs
-`setup-gog.sh`, `setup-archive.sh` and `setup-portal.sh` installed (RetroArch among
-them, with its gamepad profiles) stay. The menu then starts as on a new
+`setup-gog.sh`, `setup-archive.sh`, `setup-portal.sh` and
+`streaming/setup-browser.sh` installed (RetroArch among them, with its gamepad
+profiles, and the web browser) stay. The menu then starts as on a new
 console: the opening, then the controller guide. `python3 pi/reset.py --dry-run` lists
 it all and deletes nothing, and `python3 pi/dev/test_reset.py` runs a whole reset
 against a made-up home (5 tests). The phone's remote tells the menu when a button is
@@ -1237,6 +1249,131 @@ Xbox 360 pad taken as player 2 after it had started, and Home back to the menu.
 A new row is a line in `MENU_ROWS` in `pi/launcher/launcher.gd` and its action in
 `_choose_row()`. `CONSOLE_MENU_TEST_ROWS=8` adds eight rows that do nothing, to see
 the list scroll.
+
+### Streaming services
+
+![YouTube on its tape in the streaming row, the browser being fetched, and the tape going into its deck](docs/streaming.png)
+
+The games list has a second row, for streaming services. V on a keyboard, LB on a
+gamepad or Stream on a phone shows it, and the same button or Back shows the games
+again. The TV's remote has no key for it. Each service is on a video tape: black,
+wider than any cartridge, with a reel of tape behind a window either side of its
+label. A tape is the one kind a service has, so up and down do nothing there. OK drops
+it into a deck with a row of keys along its front. The services are listed in the
+games' order (favourites, then the one played last, then by title), a search finds one
+by name from either row, and the Apps button lists none. The row of games spreads to
+the widest thing on it, so tapes stand further apart than cartridges do.
+
+The console carries one service, **YouTube**, in `pi/streaming/youtube/`: a
+`game.json`, a `run.sh` and the label of its tape. A release and `deploy.sh` carry the
+folder with the rest of `pi/`, so it needs no entry in `~/games`; a folder of the same
+name there takes its place. Pictures and tests name another folder, or none, in
+`CONSOLE_STREAMING_DIR`.
+
+- **What it opens.** YouTube's own page for TVs, `https://www.youtube.com/tv`, in
+  Chromium: full screen, with no address bar, no tabs and no way to another page
+  (`pi/streaming/browser.sh`).
+- **How it is worked.** With the arrows, OK and Back, which is all that page takes.
+  The entry's `keys` give them to a phone's gamepad and to a controller plugged in
+  (the D-pad, A for OK, B for Back), a keyboard has them already (Enter and Esc), and
+  the TV's remote sends its arrows and OK as a keyboard's. Home held on a gamepad
+  leaves, as from any game with no page of its own for phones.
+- **Signing in.** The page shows a code, and a QR code, to sign in from a phone, and
+  under "More options" a way to watch as a guest. The console asks for no password
+  and keeps none. The browser keeps the sign-in, in a profile for each service
+  (`~/.local/share/console-streaming/youtube`), and a factory reset erases them all.
+- **What the browser says it is.** Chromium says "Linux x86_64" on every Linux.
+  `browser.sh` has it say the board it is on ("Linux aarch64"), which is true, and
+  YouTube then gives it the page for TVs: a browser that says it is on a desktop is
+  sent to YouTube's other site. No TV's name is borrowed.
+- **A browser the console stopped.** Home ends the browser as it ends a game, and
+  Chromium would open the next time on "Restore pages?". `browser.sh` puts the
+  profile's mark of a clean exit right before each start.
+
+#### The browser
+
+No console has a browser until a service wants one: the image carries none, and nor
+does a release. A service's `game.json` says what it needs (`needs`, in
+[Add a game](#add-a-game)), and while that is missing its line under the row says
+"Needs a web browser", and OK opens a screen that says what will be fetched and how
+big it is. OK there runs `pi/streaming/setup-browser.sh`, which installs four packages
+from Raspberry Pi OS's own archive with `sudo -n apt-get`: `chromium`,
+`rpi-chromium-mods` (Raspberry Pi's settings for it) and two fonts, since a console
+has no letters but the menu's own. Asked of apt on a Pi 5 on 6 Dec 2026, that came to
+11 packages and 180 MB to download, with none upgraded and the Mesa the image holds
+([os-image](../os-image/README.md#mesa-is-held-at-2627)) left alone.
+
+The wait is minutes, so the screen says what is being done: the step ("Step 2 of 4",
+"Downloading the browser"), the thing in hand ("chromium (98.2 MB), file 8 of 11, 20s
+left"), a bar for the step and a bar for the whole. Phones are told the same in words.
+Back puts the screen away and the fetch goes on: the list says across its top when
+the service is ready, and no game starts meanwhile, since the menu would leave the
+fetch running with nobody to say how it ended. A phone the console does not trust yet
+types the TV's code before it may start one ("Phones must show they can see the TV",
+above). A fetch that fails says why in words (no network, an install that failed, a
+console whose user may not install programs), OK tries again, and the console's log
+has the last forty lines the command said (`[menu] fetch: ...`). An install the power
+stopped half-way is finished first by the next try (`dpkg --configure -a`).
+
+`sh pi/streaming/setup-browser.sh` does the same by hand, and `--remove` takes the
+browser off again. A command named in `"setup"` says how far it is in lines of its
+own, as Get Games' setup scripts do, when it is run with `CONSOLE_PROGRESS` set:
+
+| Line | |
+|---|---|
+| `@shares 8 62 25 5` | What part of the whole wait each stage is likely to be. Without it each stage counts the same. |
+| `@progress 2 4 Downloading the browser` | Stage 2 of 4 begins, with its words. |
+| `dlstatus:...` and `pmstatus:...` | apt's own, from `-o APT::Status-Fd=1`: how far the stage is, and what is in hand. A `Get:` line names the file being downloaded. |
+| `@failed WORDS` | Why it stopped, in words for the TV. |
+
+It ends with 0, and the program there, to be ready. `pi/launcher/fetch.gd` runs the
+command and reads the lines, and `launcher.gd` draws the screen.
+
+#### Adding a service
+
+Give it a folder in `pi/streaming/` with a `game.json` like YouTube's, a `run.sh` that
+ends in `exec sh ../browser.sh ID URL`, and a label: add its name to `LABELS` in
+`art/make_streaming_art.py` and run that. A label is the sticker of a tape somebody
+recorded at home and wrote on, with the service's name in the menu's own letters. It
+carries nothing of the service's own artwork: a logo is its owner's. A service whose
+page is worked with a pointer puts `mouse` in its `input`, for the phones' touchpad.
+A service whose films are protected needs a part Chromium does not carry (Widevine);
+none has been tried.
+
+#### What has and has not been checked
+
+Seen on a Mac, on 6 Dec 2026, and on no Pi and no TV:
+
+- The row, the tape, its deck and the fetch screen, in Godot from `pi/dev/shots.gd`,
+  with a stand-in for the installer that says what apt says.
+- The phone remote's Stream key in WebKit and in Chrome, sideways, upright and on a
+  small phone, and both ways through the fetch screen: a phone the console trusts
+  fetched, was told each step and started the service, and one it does not was asked
+  for the TV's code.
+- YouTube's page, from the Mac's Chrome saying it was on "Linux aarch64": the page
+  for TVs came, a video played as a guest after an advert, and the arrows, Enter and
+  Esc worked it. `run.sh` itself started that Chrome, hidden, on the sign-in screen,
+  and started it again after it was killed with the profile's mark put right.
+- The tests: `test_library.gd` (above), `godot --headless --path pi/launcher -s
+  "$PWD/pi/dev/test_fetch.gd"` (47 checks: what `needs` may say, the lines a command
+  says, a fetch that works and three that do not), `sh pi/dev/test_streaming.sh` (41
+  checks of the two scripts and each service's entry, with stand-ins for sudo, apt and
+  the browser) and `test_reset.py`.
+
+Not checked:
+
+- Anything on a console. Chromium has not been installed on one by this script, so
+  the real apt's lines, the time it takes, and Chromium full screen under `cage` are
+  unseen. Nor is its sound: it is left to find ALSA's default device, which follows
+  the output chosen in the menu.
+- How well video plays. The page asked the Mac's browser for VP9 video, which no Pi
+  decodes in hardware, so a Pi 4 or a Pi 5 decodes it on its processor: the frame
+  rate, and the picture size it can keep up with, are not measured.
+- The memory a browser takes on a console with 1 or 2 GB.
+- The TV's remote on the page, and a real phone or controller.
+- Whether YouTube minds. Its page for TVs is made for TVs and boxes YouTube has
+  approved, and it is YouTube's to change or to close to a browser at any time. The
+  console borrows no approved device's name to get it.
 
 ### Send from a computer
 
@@ -1798,11 +1935,20 @@ pi/launcher/remote.gd   phones as the menu's remote; remote/index.html is their 
 pi/launcher/wifi.gd     the Wi-Fi screen's state and words (launcher.gd draws them)
 pi/launcher/shelf.gd    the games list's row of cartridges, in 3D: where each stands, how
                         the row moves, and a game's start
-pi/launcher/cartridges.gd  the five designs a game can be shown on, the deck each drops
-                        into, and a favourite's star; sculpt.gd builds their shapes
+pi/launcher/cartridges.gd  the five designs a game can be shown on, the video tape a
+                        streaming service is on, the deck each drops into, and a
+                        favourite's star; sculpt.gd builds their shapes
 pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the list's
-                        order, the Apps button, the search, and which games Get Games
-                        installed; dev/test_library.gd tests it
+                        order, the Apps button, the search, the streaming services' row,
+                        and which games Get Games installed; dev/test_library.gd tests it
+pi/launcher/fetch.gd    the screen that fetches a program an entry needs before it can
+                        start (a streaming service's browser): its state and words
+                        (launcher.gd draws them); dev/test_fetch.gd tests it
+pi/streaming/           the streaming services the console carries, a folder each
+                        (youtube/), browser.sh, which starts the browser on a service's
+                        page, and setup-browser.sh, which fetches the browser;
+                        dev/test_streaming.sh tests the scripts
+art/make_streaming_art.py  draws each service's label, the cover.png in its folder
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme
                         screen's state and words; dev/test_theme.gd tests it
 pi/launcher/savers.gd   the seven screen savers the resting menu can show; dev/test_savers.gd
@@ -1836,7 +1982,8 @@ art/make_sounds.py      makes the intro's sounds, into pi/launcher/sounds/
 pi/launcher/intro_sound.gd  plays them in time with the intro
 pi/dev/press.py         press keys or gamepad buttons on the Pi over SSH (--unknown-pad: one no layout knows)
 pi/launcher/padsetup.gd setting up the buttons of a pad no layout knows
-pi/dev/order.py         the menu's order of games, and the presses to reach one
+pi/dev/order.py         the menu's order of games and of streaming services, and the
+                        presses to reach one
 pi/dev/cut-check.py     after each boot, what the last power cut left (TASK-18)
 pi/dev/test_pad_host.py tests the gamepad's server, its page's marker and the way out of a game
 pi/dev/padprobe/        a stand-in game that shows and logs what every controller sends
@@ -1863,9 +2010,9 @@ running, its remote is at `http://localhost:8080`, where the arrow keys, Enter,
 Backspace and Esc press its buttons.
 
 `pi/dev/shots.gd` presses the games list's own keys too (`key:fav`, `key:apps`,
-`key:search`, then `type:` for a name, and `key:store`) and a gamepad's buttons
-(`pad:y`, `pad:select`, `pad:dright`, `pad:a`, `pad:rb`), which is how the row of
-letters a gamepad searches with was seen. `--next=FILE` keeps the choice the menu
+`key:search`, then `type:` for a name, `key:store`, and `key:stream`) and a gamepad's
+buttons (`pad:y`, `pad:select`, `pad:dright`, `pad:a`, `pad:rb`, `pad:lb`), which is
+how the row of letters a gamepad searches with was seen. `--next=FILE` keeps the choice the menu
 hands the session as it closes. It waits for a frame before each picture, and a window covered by another draws
 none: keep the menu's window in view. `CONSOLE_SHELF_TRACE=1` has the menu print the
 frames it drew a second, every five seconds while the games list shows, and

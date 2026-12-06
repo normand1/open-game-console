@@ -1,0 +1,15 @@
+{
+  "title": "YouTube",
+  "description": "YouTube's page for TVs. Sign in from a phone with its code, or watch as a guest.",
+  "info": "Arrows, OK and Back. Hold Home to leave",
+  "input": ["pad", "keyboard"],
+  "keys": {"dup": "up", "ddown": "down", "dleft": "left", "dright": "right", "a": "enter", "b": "esc"},
+  "streaming": true,
+  "needs": {
+    "program": "chromium",
+    "what": "a web browser",
+    "about": "Chromium, from Raspberry Pi OS's own archive: about 180 MB to download.",
+    "setup": "sh ../setup-browser.sh"
+  },
+  "command": "sh run.sh"
+}

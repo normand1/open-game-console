@@ -23,12 +23,15 @@ What goes:
     saves and settings (the GOG source's games run in it), and the folders the
     store's index names for each game ("saves", and the folders its "seed" files go
     in). A DOSBox game keeps its saves in its own folder, which has gone above.
+    what the streaming services keep (~/.local/share/console-streaming, a folder
+    each: streaming/browser.sh): the sign-in to each, its cookies and its cache
     everything in ~/.config/console: the guide's mark, the time zone's, the screen's
     size, the theme, the games played, the phones and the computers trusted
 
 What stays: the games that came with the console, the console itself, Godot, butler
-and its runtimes, and the programs setup-gog.sh, setup-archive.sh and setup-portal.sh
-installed (ScummVM, DOSBox, innoextract, RetroArch).
+and its runtimes, and the programs setup-gog.sh, setup-archive.sh, setup-portal.sh and
+streaming/setup-browser.sh installed (ScummVM, DOSBox, innoextract, RetroArch, the
+web browser).
 
 CONSOLE_HOME stands in for the home folder and NMCLI for nmcli, for tests
 (dev/test_reset.py). Each line of output is one thing, "wifi NAME" or "path PATH".
@@ -98,6 +101,7 @@ def paths() -> list[Path]:
         found += sorted(GAMES.glob("." + prefix + "*.part"))  # an install that was stopped
     found.append(HOME / ".local/share/godot/app_userdata")
     found += [HOME / ".local/share/scummvm", HOME / ".config/scummvm", HOME / ".config/retroarch"]
+    found.append(HOME / ".local/share/console-streaming")  # the streaming services' sign-ins
     found += save_folders()
     found.append(HOME / ".config/console")
     unique = []

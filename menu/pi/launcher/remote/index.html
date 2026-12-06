@@ -106,9 +106,11 @@ body { position: fixed; inset: 0; }
 #ok { grid-column: 1 / 3; background: var(--bezel); font: 400 calc(var(--u) * 64)/1 "Jersey 25", "Jersey 10", ui-monospace, monospace; }
 #ok.down { background: var(--bezel-down); }
 /* The games list's own keys, between the arrows and OK: favourite, apps only, search,
-   and the chosen game's page in Get Games, dim while it has none. */
-#tools { display: grid; grid-template: repeat(4, calc(var(--u) * 48)) / calc(var(--u) * 78); gap: calc(var(--u) * 10); }
-#tools .key { font-size: calc(var(--u) * 24); }
+   the streaming services, and the chosen game's page in Get Games, dim while it has
+   none. Five in the height the arrows have. */
+#tools { display: grid; grid-template: repeat(5, calc(var(--u) * 38)) / calc(var(--u) * 78); gap: calc(var(--u) * 8); }
+#tools .key { font-size: calc(var(--u) * 22); box-shadow: 0 calc(var(--u) * 4) 0 var(--shade); }
+#tools .key.down { box-shadow: none; transform: translateY(calc(var(--u) * 4)); }
 #tools .key.off { opacity: 0.3; }
 
 /* Over everything while there is no menu to press: finding it, or a game starting. */
@@ -198,6 +200,7 @@ body { position: fixed; inset: 0; }
       <button class="key" id="fav" data-b="fav" aria-label="Favourite">Fav</button>
       <button class="key" id="apps" data-b="apps" aria-label="Apps only">Apps</button>
       <button class="key" id="find" data-b="search" aria-label="Search">Find</button>
+      <button class="key" id="stream" data-b="stream" aria-label="Streaming services">Stream</button>
       <button class="key off" id="store" data-b="store" aria-label="This game's page in Get Games">Store</button>
     </div>
     <div id="keys">

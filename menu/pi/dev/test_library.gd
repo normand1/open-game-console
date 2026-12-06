@@ -1,6 +1,7 @@
 extends SceneTree
 ## Tests library.gd: favourites, the cartridge each game is shown on, shelf.json, the
-## list's order, the Apps button, the search, and which games came from Get Games.
+## list's order, the Apps button, the search, the row of streaming services, and which
+## games came from Get Games.
 ## Needs no screen:
 ##
 ##   godot --headless --path pi/launcher -s "$PWD/pi/dev/test_library.gd"
@@ -27,6 +28,7 @@ func _initialize() -> void:
 	_order()
 	_filters()
 	_search()
+	_streaming()
 	_from_store()
 	_broken_files()
 
@@ -144,6 +146,61 @@ func _search() -> void:
 
 ## Which games have a page in Get Games, for the Store page button: the ones whose
 ## game.json carries the note a source of Get Games writes, in that source's folder.
+## The games above, and two streaming services after them, as the menu's list has them.
+func _with_services() -> Array[Dictionary]:
+	var games := _games()
+	games.append({"id": "youtube", "title": "YouTube", "app": false, "streaming": true})
+	games.append({"id": "tube-two", "title": "Another Tube", "app": false, "streaming": true})
+	return games
+
+
+func _streaming() -> void:
+	var library := Library.new()
+	var games := _with_services()
+	_check("the games' row has no streaming service", library.shown(games) == [0, 1, 2, 3, 4] and not library.narrowed(),
+		str(library.shown(games)))
+	library.streaming = true
+	_check("the other row has only them", library.shown(games) == [5, 6] and library.narrowed(), str(library.shown(games)))
+	library.query = "you"
+	_check("a search there finds among them", library.shown(games) == [5], str(library.shown(games)))
+	library.query = "sonic"
+	_check("and no game", library.shown(games).is_empty(), str(library.shown(games)))
+	library.streaming = false
+	library.query = "tube"
+	_check("a search of the games finds a streaming service too", library.shown(games) == [5, 6], str(library.shown(games)))
+	library.query = "a"
+	_check("beside the games it finds", library.shown(games) == [0, 1, 2, 3, 4, 6].filter(
+		func(place: int) -> bool: return Library.matches(str(games[place].title), "a")), str(library.shown(games)))
+	library.apps_only = true
+	library.query = ""
+	_check("the Apps button lists none", library.shown(games) == [1, 2], str(library.shown(games)))
+	_check("which row shows is not kept", not Library.new().streaming)
+
+	_check("a streaming service is on a tape", library.design_of("youtube", true) == Cartridges.TAPE)
+	_check("whatever its id would have given it, or was kept for it",
+		library.step_design("youtube", 1) != Cartridges.TAPE and library.design_of("youtube", true) == Cartridges.TAPE)
+	_check("no game is given a tape", not Cartridges.TAPE in Cartridges.DESIGNS and Cartridges.NAMES.has(Cartridges.TAPE))
+	_check("the tape is a design of its own, wider than any cartridge", Cartridges.DESIGNS.all(
+		func(id: String) -> bool: return Cartridges.new().design(Cartridges.TAPE).size.x > Cartridges.new().design(id).size.x))
+
+	library = Library.new()
+	var sort := func(played: Dictionary) -> Array:
+		var sorted := _with_services()
+		sorted.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return library.before(a, b, played, STORE))
+		return sorted.map(func(game: Dictionary) -> String: return game.id)
+	_check("the streaming services are after every game, by title",
+		sort.call({}) == ["abuse", "motion-tracking", "sonic-2", "wizard-siege", STORE, "tube-two", "youtube"], str(sort.call({})))
+	_check("one played last is first of them, and still after the games",
+		sort.call({"youtube": 30.0, "abuse": 10.0}) == ["abuse", "motion-tracking", "sonic-2", "wizard-siege", STORE, "youtube", "tube-two"],
+		str(sort.call({"youtube": 30.0, "abuse": 10.0})))
+	library.toggle_favourite("tube-two")
+	_check("a favourite among them is first of them, and still after the games",
+		sort.call({"youtube": 30.0}) == ["abuse", "motion-tracking", "sonic-2", "wizard-siege", STORE, "tube-two", "youtube"],
+		str(sort.call({"youtube": 30.0})))
+	library.toggle_favourite("tube-two")
+	DirAccess.remove_absolute(Library.file())
+
+
 func _from_store() -> void:
 	_check("itch.io's, whose note names no source", Library.from_store("itch-cave-game", {"id": "cave-game", "cave": "c1"}))
 	for source: String in ["portmaster", "gog", "archive"]:

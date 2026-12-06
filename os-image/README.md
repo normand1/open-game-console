@@ -248,6 +248,12 @@ does), and `check.sh` checks each:
 - No `total_mem=1024` in `config.txt`: wizardbox's way of acting as a 1 GB board.
 - Nothing set in the boot partition's `user-data` and `network-config`.
 
+Nor is there a web browser, which Raspberry Pi OS Lite does not carry. The menu's
+streaming services are on the image with the menu (`~/console/streaming`), and the
+first one a player starts asks to fetch Chromium
+([Streaming services](../menu/README.md#streaming-services)). `check.sh` does not
+look for either, and no image has been built since they were added.
+
 wizardbox also has `video=HDMI-A-1:1920x1080@60` in `cmdline.txt`, added by hand before
 `setup-pi.sh` first ran and not in this repo. The image does not have it, so on a 4K TV
 the boot logo is drawn at 4K, until the menu sets 1080p. Not seen on a TV.

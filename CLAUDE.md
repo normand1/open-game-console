@@ -9,7 +9,11 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 - `menu/`: the console's own software. [menu/README.md](menu/README.md) covers adding a
   game (a folder in `~/games` with a `game.json`), the menu's controls, the games
   list's row of cartridges in 3D (favourites, a search, the console's own apps, and a
-  button that opens Get Games on the page of a game it installed), the
+  button that opens Get Games on the page of a game it installed), its second row
+  for streaming services (YouTube, on a video tape, played on its page for TVs in a
+  browser the menu fetches the first time: `menu/pi/streaming/`, and
+  [Streaming services](menu/README.md#streaming-services) for what is unchecked,
+  which is everything on a Pi), the
   controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers

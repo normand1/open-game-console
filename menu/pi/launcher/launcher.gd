@@ -18,6 +18,7 @@ const Library := preload("res://library.gd")
 const Shelf := preload("res://shelf.gd")
 const Cartridges := preload("res://cartridges.gd")
 const Computers := preload("res://computers.gd")
+const Fetch := preload("res://fetch.gd")
 ## The console's game menu.
 ##
 ## Shows one cartridge per folder in the games directory, in a row (shelf.gd), and lets
@@ -236,13 +237,13 @@ const DOWN := 2
 # What the player is holding, which decides the names the hints give the buttons.
 enum { KEYS, PAD, PHONE, REMOTE }
 # REMOTE is the TV's own remote, over HDMI-CEC (../tv_remote.py): its OK, Back, and
-# Play for Menu. It has nothing for a favourite, the apps, a search or a game's page
-# in Get Games: the phone's keys are named for those.
+# Play for Menu. It has nothing for a favourite, the apps, a search, a game's page in
+# Get Games or the streaming services: the phone's keys are named for those.
 const BUTTON_NAMES := {
-	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "store": "G", "clear": "Bksp"},
-	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "store": "RB", "clear": "B"},
-	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "clear": "Back"},
-	REMOTE: {"accept": "OK", "back": "Back", "menu": "Play", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "clear": "Back"},
+	KEYS: {"accept": "Enter", "back": "Esc", "menu": "Esc", "fav": "F", "apps": "Tab", "search": "/", "store": "G", "stream": "V", "clear": "Bksp"},
+	PAD: {"accept": "A", "back": "B", "menu": "Start", "fav": "Y", "apps": "X", "search": "Select", "store": "RB", "stream": "LB", "clear": "B"},
+	PHONE: {"accept": "OK", "back": "Back", "menu": "Menu", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "stream": "Stream", "clear": "Back"},
+	REMOTE: {"accept": "OK", "back": "Back", "menu": "Play", "fav": "Fav", "apps": "Apps", "search": "Find", "store": "Store", "stream": "Stream", "clear": "Back"},
 }
 # The presses the TV's remote shares with a keyboard: they leave the hints worded for
 # the remote, where its own keys put them.
@@ -322,8 +323,10 @@ const INPUTS := ["phones", "pad", "mouse", "keyboard", "hands"]
 ## Get Games' folder: it is listed last, after every game.
 const STORE_ID := "get-games"
 ## Where the menu writes its order of games as it opens, one id a line, for scripts
-## that start a game from it (dev/order.py), in the session's runtime folder.
+## that start a game from it (dev/order.py), in the session's runtime folder. The
+## streaming services are a row of their own, and so a file of their own.
 const ORDER_FILE := "console-menu-order"
+const STREAMING_ORDER_FILE := "console-menu-order-streaming"
 
 var _version := ""  # the console software's, from ../VERSION
 var _games: Array[Dictionary] = []
@@ -378,6 +381,9 @@ var _update_looks := 0  # looks begun
 var _update_wait := 0.0  # seconds until the next
 var _usb: RefCounted  # the USB screen (usb.gd), while it is showing
 var _camera: RefCounted  # the Camera screen (camera.gd), while it is showing
+var _fetch: RefCounted  # what an entry needs fetched before it starts (fetch.gd), while that is asked or done
+var _fetch_open := false  # its screen shows. A fetch goes on with the screen put away
+var _row_chosen := {}  # the game last chosen in each row of the list: false the games, true the streaming services
 var _usb_look: RefCounted  # a look at a stick just plugged in, before its screen shows
 var _usb_disks := PackedStringArray()  # the USB disks there were at the last look
 var _usb_any := false  # a stick with games is in, or games from sticks are installed
@@ -554,6 +560,8 @@ func _ready() -> void:
 	for i in _games.size():
 		if _games[i].id == select:
 			_selected = i
+			# Back from a streaming service, the menu opens on its row.
+			_library.streaming = _games[i].streaming
 
 	# The row of cartridges, in 3D under everything drawn here. It shows only while the
 	# games list does (_process), and nothing is drawn in 3D the rest of the time.
@@ -702,54 +710,23 @@ static func _wrong_input(value: Variant) -> String:
 	return ""
 
 
-## One game per folder that holds a game.json. A broken game.json still gets a tile, so
-## whoever added the game can see what is wrong with it.
+## One game per folder that holds a game.json, and after them the streaming services
+## the console carries, a folder each (streaming_dir). A folder of the same name in the
+## games folder takes a carried one's place.
 func _load_games() -> void:
 	_games_dir = OS.get_environment("GAMES_DIR")
 	if _games_dir.is_empty():
 		_games_dir = OS.get_environment("HOME").path_join("games")
 
+	var seen := {}
 	for folder in DirAccess.get_directories_at(_games_dir):
-		var dir := _games_dir.path_join(folder)
-		var file := dir.path_join("game.json")
-		if not FileAccess.file_exists(file):
-			continue
-		var game := {
-			"id": folder, "dir": dir, "title": folder, "description": "", "info": "",
-			"command": "", "problem": "", "cover": null,
-			# One of the console's own apps (the Apps button lists only these).
-			"app": folder == STORE_ID,
-			# How it is played, as its game.json says. null when it does not say.
-			"input": null,
-			"keys": null,  # the phone gamepad's buttons as keys, for a keyboard game
-			# Get Games installed it, and has a page for it there (library.gd's from_store).
-			"store": false,
-		}
-		var cover := "cover.png"
-		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
-		if data is Dictionary:
-			game.title = str(data.get("title", folder))
-			game.description = str(data.get("description", ""))
-			game.info = str(data.get("info", ""))
-			game.command = str(data.get("command", ""))
-			game.app = game.app or data.get("app") == true
-			if data.get("keys") is Dictionary:
-				game.keys = data["keys"]
-			game.store = Library.from_store(folder, data.get("store"))
-			cover = str(data.get("cover", cover))
-			if game.command.is_empty():
-				game.problem = "%s has no \"command\", so there is nothing to start." % file
-			elif data.has("input"):
-				var wrong := _wrong_input(data["input"])
-				if wrong.is_empty():
-					game.input = data["input"]
-				else:
-					game.problem = "%s: %s" % [file, wrong]
-		else:
-			game.problem = "%s is not valid JSON." % file
-		if FileAccess.file_exists(dir.path_join(cover)):
-			game.cover_path = dir.path_join(cover)
-		_games.append(game)
+		if _load_game(folder, _games_dir.path_join(folder), false):
+			seen[folder] = true
+	var carried := streaming_dir()
+	if DirAccess.dir_exists_absolute(carried):
+		for folder in DirAccess.get_directories_at(carried):
+			if not seen.has(folder):
+				_load_game(folder, carried.path_join(folder), true)
 
 	# session.py notes each start in played.json.
 	_played = _read_played()
@@ -762,8 +739,72 @@ func _load_games() -> void:
 			game.cover = _blank_cover(game)
 
 
-## Favourites first, then the game played last, then the games never played in title
-## order, then Get Games (library.gd's rule). The chosen game stays chosen.
+## Where the console's own streaming services are: ../streaming, a folder each, as a
+## game's is. CONSOLE_STREAMING_DIR names another folder, or none (""), for tests and
+## pictures.
+static func streaming_dir() -> String:
+	if OS.has_environment("CONSOLE_STREAMING_DIR"):
+		return OS.get_environment("CONSOLE_STREAMING_DIR")
+	return ProjectSettings.globalize_path("res://").path_join("../streaming").simplify_path()
+
+
+## The game in one folder, added to the list. False if the folder holds no game.json. A
+## broken game.json still gets a tile, so whoever added the game can see what is wrong
+## with it. `service`: it is one of the console's own streaming services.
+func _load_game(folder: String, dir: String, service: bool) -> bool:
+	var file := dir.path_join("game.json")
+	if not FileAccess.file_exists(file):
+		return false
+	var game := {
+		"id": folder, "dir": dir, "title": folder, "description": "", "info": "",
+		"command": "", "problem": "", "cover": null,
+		# One of the console's own apps (the Apps button lists only these).
+		"app": folder == STORE_ID,
+		# A streaming service: in the list's other row, on a video tape.
+		"streaming": service,
+		# How it is played, as its game.json says. null when it does not say.
+		"input": null,
+		"keys": null,  # the phone gamepad's buttons as keys, for a keyboard game
+		# Get Games installed it, and has a page for it there (library.gd's from_store).
+		"store": false,
+		# A program it cannot start without, and how that is fetched (fetch.gd), or {}.
+		"needs": {},
+		"wanted": false,  # that program is not on the console yet
+	}
+	var cover := "cover.png"
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
+	if data is Dictionary:
+		game.title = str(data.get("title", folder))
+		game.description = str(data.get("description", ""))
+		game.info = str(data.get("info", ""))
+		game.command = str(data.get("command", ""))
+		game.app = game.app or data.get("app") == true
+		game.streaming = service or data.get("streaming") == true
+		if data.get("keys") is Dictionary:
+			game.keys = data["keys"]
+		game.store = Library.from_store(folder, data.get("store"))
+		game.needs = Fetch.read(data.get("needs"))
+		game.wanted = Fetch.wanted(game)
+		cover = str(data.get("cover", cover))
+		if game.command.is_empty():
+			game.problem = "%s has no \"command\", so there is nothing to start." % file
+		elif data.has("input"):
+			var wrong := _wrong_input(data["input"])
+			if wrong.is_empty():
+				game.input = data["input"]
+			else:
+				game.problem = "%s: %s" % [file, wrong]
+	else:
+		game.problem = "%s is not valid JSON." % file
+	if FileAccess.file_exists(dir.path_join(cover)):
+		game.cover_path = dir.path_join(cover)
+	_games.append(game)
+	return true
+
+
+## The games, then the streaming services. In each, favourites first, then the one
+## played last, then those never played in title order; Get Games is last of the games
+## that are no favourite (library.gd's rule). The chosen game stays chosen.
 func _sort_games() -> void:
 	var chosen: String = _games[_selected].id if _selected < _games.size() else ""
 	_games.sort_custom(
@@ -781,20 +822,24 @@ static func _read_played() -> Dictionary:
 	return data if data is Dictionary else {}
 
 
+## The two rows as the menu has them, a file each, for scripts that count presses
+## (dev/order.py): the games, and the streaming services.
 func _write_order() -> void:
 	var folder := OS.get_environment("XDG_RUNTIME_DIR")
 	if folder.is_empty():
 		return
-	var lines := PackedStringArray()
-	for game in _games:
-		lines.append(game.id)
-	var path := folder.path_join(ORDER_FILE)
-	var file := FileAccess.open(path + ".part", FileAccess.WRITE)
-	if file == null:
-		return
-	file.store_string("\n".join(lines) + "\n")
-	file.close()
-	DirAccess.rename_absolute(path + ".part", path)
+	for row: Array in [[ORDER_FILE, false], [STREAMING_ORDER_FILE, true]]:
+		var lines := PackedStringArray()
+		for game in _games:
+			if game.streaming == row[1]:
+				lines.append(game.id)
+		var path := folder.path_join(row[0])
+		var file := FileAccess.open(path + ".part", FileAccess.WRITE)
+		if file == null:
+			return
+		file.store_string("\n".join(lines) + ("\n" if not lines.is_empty() else ""))
+		file.close()
+		DirAccess.rename_absolute(path + ".part", path)
 
 
 ## The shelf as the menu opens: a cartridge for every game, the games listed now in
@@ -814,7 +859,7 @@ func _stock_shelf() -> void:
 func _fill(shelf: Node3D) -> void:
 	var stock := []
 	for game in _games:
-		stock.append({"id": game.id, "design": _library.design_of(game.id),
+		stock.append({"id": game.id, "design": _library.design_of(game.id, game.streaming),
 			"favourite": _library.is_favourite(game.id), "dim": not _needs(game).is_empty()})
 	shelf.set_games(stock)
 	for game in _games:
@@ -1026,6 +1071,9 @@ func _tell_phones() -> void:
 	elif _camera != null:
 		var words: Array = _camera.phone_words()
 		_remote.show(words[0], words[1])
+	elif _fetch_open:
+		var words: Array = _fetch.phone_words()
+		_remote.show(words[0], words[1])
 	elif _theme != null:
 		var words: Array = _theme.phone_words()
 		_remote.show(words[0], words[1])
@@ -1038,7 +1086,7 @@ func _tell_phones() -> void:
 			"Screen saver: %s. OK shows it." % SAVER_NAMES[_screen.saver]][_screen_row])
 	elif _menu_open:
 		_remote.show("Menu", _row_words(_menu_rows[_menu_row]))
-	elif _games.is_empty():
+	elif _games.is_empty() or (_shown.is_empty() and not _library.narrowed() and not _searching):
 		_remote.show("No games yet", "")
 	elif _searching:
 		_remote.show("Search: " + _library.query, _found_words())
@@ -1051,8 +1099,11 @@ func _tell_phones() -> void:
 		_remote.show(_games[_selected].title, _needs(_games[_selected]) + ". OK starts it anyway.")
 	elif not _notice.is_empty():  # what the TV says across its top, the phones say too
 		_remote.show(_games[_selected].title, _notice)
+	elif _games[_selected].wanted:
+		_remote.show(_games[_selected].title, "It needs %s first. OK says more." % _what_wanted(_games[_selected]))
 	elif _library.narrowed():
-		_remote.show(_games[_selected].title, _found_words() + " Back lists every game.")
+		_remote.show(_games[_selected].title, _found_words() + (" Back shows the games."
+			if _library.streaming and _library.query.strip_edges().is_empty() else " Back lists every game."))
 	else:  # what a phone's own keys have set, as it cannot be read off them
 		var id: String = _games[_selected].id
 		_remote.show(_games[_selected].title, "%sCartridge: %s. OK plays it." % [
@@ -1211,6 +1262,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "" if event.echo else "search"
 			KEY_G:
 				press = "" if event.echo else "store"
+			KEY_V:
+				press = "" if event.echo else "stream"
 			# The TV's remote: tv_remote.py gives its Back and Play these keys, and its
 			# OK Enter.
 			KEY_BACK:
@@ -1260,6 +1313,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				press = "search"
 			JOY_BUTTON_RIGHT_SHOULDER:
 				press = "store"
+			JOY_BUTTON_LEFT_SHOULDER:
+				press = "stream"
 	if not press.is_empty():
 		_press(press)
 
@@ -1372,6 +1427,12 @@ func _press(what: String) -> void:
 			_ask_code(_press_pad, {"name": "USB stick", "action": "usb"})
 		elif _usb.press(what):
 			_usb = null
+	elif _fetch_open:
+		# Fetching a program changes the console: a phone shows the TV's code first.
+		if _fetch.changes(what) and _press_pad >= 0 and not _remote.trusted(_press_pad):
+			_ask_code(_press_pad, {"name": "Fetching %s" % _fetch.what(), "action": "fetch"})
+		else:
+			_fetch_press(what)
 	elif _reset_step > 0:
 		_reset_press(what)
 	elif _screen_open:
@@ -1401,28 +1462,34 @@ func _press(what: String) -> void:
 			"fav":
 				_toggle_favourite()
 			"apps":
-				_library.apps_only = not _library.apps_only
+				var only: bool = not _library.apps_only
+				if _library.streaming:
+					_show_row(false)  # the apps are among the games
+				_library.apps_only = only
 				_notice = ""
 				_restock()
 			"search":
 				_open_search()
 			"store":
 				_open_store_page()
+			"stream":
+				_show_row(not _library.streaming)
 			"back":
 				_list_all()
 			"accept":
 				if not _shown.is_empty() and _games[_selected].problem.is_empty():
 					var game := _games[_selected]
-					_leave({
-						"action": "game", "id": game.id, "title": game.title,
-						"dir": game.dir, "command": game.command,
-						# session.py serves phones a gamepad unless the game has its
-						# own page for them, which only this says.
-						"input": game.input,
-						# For a game that reads only a keyboard: which key each of the
-						# phone gamepad's buttons presses.
-						"keys": game.keys,
-					})
+					game.wanted = Fetch.wanted(game)
+					var fetching: bool = _fetch != null and _fetch.busy()
+					if fetching and _fetch.game.id != game.id and not game.wanted:
+						# Nothing starts beside a fetch: the menu would leave it to
+						# run with nobody to say how it ended.
+						_notice = "%s starts once %s is fetched for %s." % [game.title, _fetch.what(), _fetch.game.title]
+						_tell_phones()
+					elif game.wanted or fetching:
+						_open_fetch(game)
+					else:
+						_play(game)
 			"menu":
 				_open_menu()
 	_tell_phones()
@@ -1665,7 +1732,8 @@ func _saver_sleep() -> int:
 func _restful() -> bool:
 	return _intro < 0.0 and _guide == null and _wifi == null and _about == null and not _make_open and _update == null \
 		and _usb == null and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
-		and not _screen_open and _theme == null and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0
+		and not _screen_open and _theme == null and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0 \
+		and not _fetch_open
 
 
 ## The TV showing something else, or off (tv_remote.py and cec_watch.py leave
@@ -1804,6 +1872,9 @@ func _choose_row(row: Dictionary) -> void:
 		"fetch-update":  # a phone's OK on the Update screen, now that it has typed the code
 			if _update != null:
 				_update.press("accept")
+		"fetch":  # and on the screen that fetches what a streaming service needs
+			if _fetch_open:
+				_fetch_press("accept")
 		"camera":
 			_menu_open = false
 			if _camera == null:
@@ -1906,12 +1977,82 @@ func _step(by: int) -> void:
 
 
 ## The chosen game goes onto the next kind of cartridge (or the one before), and is
-## kept on it (library.gd).
+## kept on it (library.gd). A streaming service stays on its tape.
 func _change_design(by: int) -> void:
-	if _shown.is_empty():
+	if _shown.is_empty() or _games[_selected].streaming:
 		return
 	var id: String = _games[_selected].id
 	_shelf.set_design(id, _library.step_design(id, by))
+
+
+## Puts the list's other row on the screen: the streaming services, or the games.
+## Either way the row is whole (no search, every game), and opens on what was chosen
+## in it the last time it showed.
+func _show_row(streaming: bool) -> void:
+	if not _shown.is_empty():
+		_row_chosen[_library.streaming] = _games[_selected].id
+	_library.streaming = streaming
+	_library.apps_only = false
+	_library.query = ""
+	_notice = ""
+	var back: String = _row_chosen.get(streaming, "")
+	_shown = _library.shown(_games)
+	for place in _shown:
+		if _games[place].id == back:
+			_selected = place
+	_restock()
+
+
+## Starts a game: the menu leaves, and session.py runs it.
+func _play(game: Dictionary) -> void:
+	_leave({
+		"action": "game", "id": game.id, "title": game.title,
+		"dir": game.dir, "command": game.command,
+		# session.py serves phones a gamepad unless the game has its own page for
+		# them, which only this says.
+		"input": game.input,
+		# For a game that reads only a keyboard: which key each of the phone
+		# gamepad's buttons presses.
+		"keys": game.keys,
+	})
+
+
+## The chosen entry needs a program the console has not got: the screen that says so
+## and fetches it (fetch.gd). One fetch at a time: while one runs, its screen is what
+## opens, whichever entry asked.
+func _open_fetch(game: Dictionary) -> void:
+	if _fetch == null or not _fetch.busy():
+		_fetch = Fetch.new(game)
+	_fetch_open = true
+	_warm_letters()
+
+
+func _fetch_press(what: String) -> void:
+	match _fetch.press(what):
+		"close":
+			_fetch_open = false
+			if not _fetch.busy():
+				_fetch = null
+		"play":
+			var game: Dictionary = _fetch.game
+			_fetch_open = false
+			_fetch = null
+			game.wanted = false
+			_play(game)
+
+
+## A fetch moved on, or ended. One that ends with its screen put away says so across
+## the top of the list.
+func _fetch_moved() -> void:
+	if not _fetch.busy():
+		for game in _games:  # by what is on the console now: the list may have been read again since
+			game.wanted = Fetch.wanted(game)
+		if not _fetch_open:
+			var words: Array = _fetch.words()
+			_notice = "%s. %s" % [words[0], words[1]] if _fetch.state == Fetch.FAILED else "%s." % words[0]
+			_fetch = null
+	_tell_phones()
+	_canvas.queue_redraw()
 
 
 ## Marks the chosen game as a favourite, or takes the mark off. It moves to its new
@@ -1966,25 +2107,36 @@ func _open_store_page() -> void:
 func _list_all() -> void:
 	if not _library.narrowed():
 		return
-	_library.query = ""
+	if _library.streaming and _library.query.strip_edges().is_empty():
+		_show_row(false)
+		return
+	_library.query = ""  # a search of the streaming services leaves their row whole first
 	_library.apps_only = false
 	_restock()
 
 
-## How many games a search or the Apps button leaves, in words.
+## How many games a search, the Apps button or the streaming row leaves, in words.
 func _found_words() -> String:
-	var what := "app" if _library.apps_only else "game"
+	var what := "streaming service" if _library.streaming else ("app" if _library.apps_only else "game")
 	return "%d %s%s." % [_shown.size(), what, "" if _shown.size() == 1 else "s"]
 
 
 ## What the list says when nothing is left on it: a heading and a line.
 func _none_words() -> Array:
 	var back := "%s lists every game." % ("Backspace" if _using == KEYS else _button("clear"))
+	if _library.streaming and _library.query.strip_edges().is_empty():
+		back = "%s shows the games." % ("Backspace" if _using == KEYS else _button("clear"))
 	if _searching:
 		back = "Take a letter off, or go on typing."
 	if not _library.query.strip_edges().is_empty():
-		return ["No %s has that name" % ("app" if _library.apps_only else "game"), back]
-	return ["No apps on this console", back]
+		return ["No %s has that name" % ("streaming service" if _library.streaming
+			else ("app" if _library.apps_only else "game")), back]
+	if _library.streaming:
+		return ["No streaming services on this console", back]
+	if _library.apps_only:
+		return ["No apps on this console", back]
+	# The row of games, with nothing in it: only streaming services are here.
+	return ["No games yet", "Give each game its own folder in %s, with a game.json file inside." % _games_dir]
 
 
 # ------------------------------------------------------------------------ searching
@@ -2145,7 +2297,7 @@ func _list_showing() -> bool:
 	return not _resting and _pad_setup == null and _licences.is_empty() and not _sound_open \
 		and _bluetooth == null and _guide == null and _wifi == null and _about == null and not _make_open \
 		and not _screen_open and _reset_step == 0 and _update == null and _usb == null \
-		and _camera == null and _theme == null \
+		and _camera == null and _theme == null and not _fetch_open \
 		and (_intro < 0.0 or _intro - _logo_at >= GROW_AT + GROW_FOR)
 
 
@@ -2283,6 +2435,8 @@ func _process(delta: float) -> void:
 		_usb_any = not _usb.sticks.is_empty() or not _usb.installed.is_empty()
 		_tell_phones()
 		_canvas.queue_redraw()
+	if _fetch != null and _leaving < 0.0 and _fetch.poll(delta):
+		_fetch_moved()
 	if _update != null and _leaving < 0.0 and _update.poll(delta):
 		if _update.state == Update.DONE:
 			_leave({"action": "update", "version": _update.latest})
@@ -2500,6 +2654,8 @@ func _draw_screen() -> void:
 		_draw_camera(bleed)
 	elif _theme != null:
 		_draw_theme(bleed)
+	elif _fetch_open:
+		_draw_fetch(bleed)
 	# The games list: its words, over the shelf. A game that is starting has the screen
 	# to its cartridge.
 	if band >= 1.0 and _list_showing() and not _shelf.launching():
@@ -2591,7 +2747,9 @@ func _draw_list() -> void:
 		_draw_search()
 	else:
 		_draw_tools()
-	if _shown.is_empty():
+	if _shown.is_empty() and not _library.narrowed() and not _searching:
+		_draw_no_games()  # streaming services, and not one game
+	elif _shown.is_empty():
 		var words := _none_words()
 		_text(_big, BIG, words[0], 320.0, TITLE_BASELINE, BONE, 0)
 		_text(_small, SMALL, words[1], 320.0, TEXT_BASELINE, MIST, 0)
@@ -2620,8 +2778,16 @@ func _draw_details() -> void:
 		words = _ellipsis(_small, SMALL, words, TEXT_WIDTH)
 	_text(_small, SMALL, words, 320.0, TEXT_BASELINE, BONE, 0)
 	var need := _needs(game)
-	_draw_info(game.input if game.input is Array else [],
-		game.info if need.is_empty() else need, MIST if need.is_empty() else BEZEL)
+	var line: String = game.info if need.is_empty() else need
+	if need.is_empty() and game.wanted:  # a program to fetch before it first starts
+		line = "Needs %s: %s fetches it" % [_what_wanted(game), _button("accept")]
+	_draw_info(game.input if game.input is Array else [], line, MIST if need.is_empty() else BEZEL)
+
+
+## What an entry needs fetched, as its game.json calls it ("a web browser").
+static func _what_wanted(game: Dictionary) -> String:
+	var what: String = game.needs.get("what", "")
+	return what if not what.is_empty() else "a program"
 
 
 ## The favourite's star, nine squares across, its top left corner at x, y.
@@ -2632,8 +2798,8 @@ func _draw_star(x: float, y: float, colour: Color) -> void:
 
 
 ## The list's own buttons, one under another: favourite, the console's apps only,
-## search, and, for a game Get Games installed, its page there. Each says what it is
-## set to.
+## search, the streaming services, and, for a game Get Games installed, its page there.
+## Each says what it is set to.
 func _draw_tools() -> void:
 	var y := TOOLS_BASELINE + (TOOLS_LINE + 5.0 if not _notice.is_empty() else 0.0)
 	var x := 24.0
@@ -2657,6 +2823,14 @@ func _draw_tools() -> void:
 		if _width(_small, SMALL, typed) > 150.0:
 			typed = _ellipsis(_small, SMALL, typed, 150.0)
 		_set_word(x, y, typed)
+	y += TOOLS_LINE
+	x = _cap(24.0, _button("stream"), y) + 5.0
+	if _library.streaming:
+		_set_word(x, y, "Streaming")
+	elif _button("stream") == "Stream":  # a phone's own key says "Stream": the two read as one
+		_text(_small, SMALL, "services", x, y, BONE)
+	else:
+		_text(_small, SMALL, "Streaming", x, y, BONE)
 	if _has_store_page():
 		y += TOOLS_LINE
 		x = _cap(24.0, _button("store"), y) + 5.0
@@ -2818,7 +2992,7 @@ func _draw_footer() -> void:
 		return
 	var some := not _shown.is_empty()
 	if some and _games[_selected].problem.is_empty() and not _searching:
-		x = _hint(x, [accept], "Play")
+		x = _hint(x, [accept], "Play" if not _games[_selected].streaming else "Watch")
 	if _shown.size() > 1:
 		x = _hint(x, [LEFT, RIGHT], "Choose")
 	if some:
@@ -2826,10 +3000,13 @@ func _draw_footer() -> void:
 			616.0, FOOT_BASELINE, MIST, 1)
 	if _searching:
 		return
-	if some:
+	if some and not _games[_selected].streaming:  # a streaming service stays on its tape
 		x = _hint(x, [UP, DOWN], "Cartridge: %s" % Cartridges.NAMES[_library.design_of(_games[_selected].id)])
 	if _library.narrowed():
-		x = _hint(x, [_button("clear")], "All games")
+		var all := "All games"
+		if _library.streaming:
+			all = "Games" if _library.query.strip_edges().is_empty() else "All services"
+		x = _hint(x, [_button("clear")], all)
 	_hint(x, [_button("menu")], "Menu")
 
 
@@ -3911,7 +4088,7 @@ func _draw_camera(bleed: Rect2) -> void:
 func _nothing_open() -> bool:
 	return _guide == null and _wifi == null and _about == null and not _make_open and _update == null and not _screen_open \
 		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
-		and not _searching and _intro < 0.0 and _leaving < 0.0
+		and not _searching and _intro < 0.0 and _leaving < 0.0 and not _fetch_open
 
 
 ## The USB disks plugged in now (sda, sdb...), from the kernel's list.
@@ -3936,6 +4113,67 @@ func _reload_games() -> void:
 		if _games[i].id == chosen:
 			_selected = i
 	_stock_shelf()
+
+
+# ------------------------------------------------------------------- the fetch screen
+
+const FETCH_BAR := Rect2(206.0, 0.0, 260.0, 10.0)  # a bar's left and size; its top is set as it is drawn
+
+## What an entry needs before it can start, and the fetching of it (fetch.gd): the
+## words are the screen's own. While it fetches there are two bars, the stage in hand
+## and the whole, each with its words: a wait of minutes says what is being done and
+## how far it is.
+func _draw_fetch(bleed: Rect2) -> void:
+	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	var words: Array = _fetch.words()
+	var head: String = words[0]
+	if _width(_big, BIG, head) > 600.0:
+		head = _ellipsis(_big, BIG, head, 600.0)
+	_text(_big, BIG, head, 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	var middle := GUIDE_BAND_TOP + GUIDE_BAND_HEIGHT / 2.0
+	var failed: bool = _fetch.state == Fetch.FAILED
+	var lines := _wrap(words[1], 480.0, 4)
+	if _fetch.state != Fetch.WORKING or _fetch.stage == 0:
+		var y := roundf(middle - lines.size() * TEXT_LINE / 2.0)
+		for line in lines:
+			_text(_small, SMALL, line, 320.0, y + 14.0, BEZEL if failed else BONE, 0)
+			y += TEXT_LINE
+	else:
+		# The thing in hand, then the two bars.
+		var y := roundf(middle - 52.0)
+		_text(_small, SMALL, _fetch.step_words(), 320.0, y + 14.0, MIST, 0)
+		y += TEXT_LINE
+		var detail: String = words[1]
+		if _width(_small, SMALL, detail) > 560.0:
+			detail = _ellipsis(_small, SMALL, detail, 560.0)
+		_text(_small, SMALL, detail, 320.0, y + 14.0, BONE, 0)
+		y += TEXT_LINE + 10.0
+		for bar: Array in [["This step", _fetch.part], ["In all", _fetch.overall]]:
+			var done: float = bar[1]
+			_text(_small, SMALL, bar[0], FETCH_BAR.position.x - 10.0, y + 10.0, MIST, 1)
+			_box(FETCH_BAR.position.x, y, FETCH_BAR.size.x, FETCH_BAR.size.y, FIELD_DARK)
+			if done >= 0.0:
+				_box(FETCH_BAR.position.x, y, roundf(FETCH_BAR.size.x * clampf(done, 0.0, 1.0)), FETCH_BAR.size.y, BEZEL)
+				_text(_small, SMALL, "%d%%" % roundi(done * 100.0), FETCH_BAR.end.x + 10.0, y + 10.0, BONE)
+			y += FETCH_BAR.size.y + 14.0
+
+	if not _phone_code.is_empty():  # a phone is typing the TV's code: that box has its own hint here
+		return
+	var x := 24.0
+	match _fetch.state:
+		Fetch.ASK:
+			if _fetch.can_fetch():
+				x = _hint(x, [_button("accept")], "Fetch it")
+			_hint(x, [_button("back")], "Not now")
+		Fetch.WORKING:
+			_hint(x, [_button("back")], "Back to the games. It goes on")
+		Fetch.READY:
+			x = _hint(x, [_button("accept")], "Watch" if _fetch.game.streaming else "Play")
+			_hint(x, [_button("back")], "Back")
+		Fetch.FAILED:
+			if _fetch.can_fetch():
+				x = _hint(x, [_button("accept")], "Try again")
+			_hint(x, [_button("back")], "Back")
 
 
 # ------------------------------------------------------------------ the Update screen
@@ -4080,7 +4318,7 @@ func _draw_reset(bleed: Rect2) -> void:
 	_draw_band(bleed, 1.0, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
 	_text(_big, BIG, "Erase this console?", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	var lines := [
-		"This deletes the saved Wi-Fi networks, the itch.io sign-in,",
+		"This deletes the saved Wi-Fi networks, every sign-in,",
 		"the games installed from Get Games or a USB stick, every save,",
 		"and this console's settings. The games it came with stay.",
 		"It then starts again as a new console, with the controller guide.",

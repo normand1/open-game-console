@@ -75,6 +75,9 @@ class ResetTest(unittest.TestCase):
             ".local/share/scummvm/saves/monkey.s01": "x", ".config/scummvm/scummvm.ini": "x",
             ".local/share/godot/app_userdata/Wizard Siege/save.json": "x",
             ".local/share/godot/export_templates/x": "x",
+            # A streaming service's sign-in, in the browser's own profile for it.
+            ".local/share/console-streaming/youtube/Default/Cookies": "x",
+            ".local/share/console-streaming/youtube/Default/Preferences": "{}",
             ".config/console/guide-seen": "", ".config/console/played.json": "{}",
             ".config/console/computers.json": "{}",
             ".config/Spelunky/stats.txt": "x", ".config/Sonic/save0.ini": "x",
@@ -108,6 +111,7 @@ class ResetTest(unittest.TestCase):
             "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
             "games/.gog-1207658999.part",
             ".local/share/godot/app_userdata", ".local/share/scummvm", ".config/scummvm",
+            ".local/share/console-streaming",
             ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",

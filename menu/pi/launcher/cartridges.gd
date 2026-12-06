@@ -2,10 +2,12 @@ extends RefCounted
 ## The cartridges a game can be shown on in the games list, and the deck each kind
 ## plugs into when its game starts.
 ##
-## Five designs, none a copy of a real one: four cartridges and a disc. Each is a body
-## (plastic, in its own colours whatever the theme) and a label, the face that carries
-## the game's cover. A design is drawn once, with the front towards +z and its middle at
-## the origin, in the menu's grid squares. shelf.gd places and turns them.
+## Five designs a game can be put on, none a copy of a real one: four cartridges and a
+## disc. A sixth, a video tape, is what a streaming service is always on (TAPE): no game
+## is given it, and Up and Down do not reach it. Each is a body (plastic, in its own
+## colours whatever the theme) and a label, the face that carries the game's cover. A
+## design is drawn once, with the front towards +z and its middle at the origin, in the
+## menu's grid squares. shelf.gd places and turns them.
 ##
 ## A new design is an id in DESIGNS, its name, and a function here that returns what
 ## _slab() returns.
@@ -14,7 +16,10 @@ const Sculpt := preload("res://sculpt.gd")
 
 ## The designs, in the order Up and Down step through them.
 const DESIGNS := ["slab", "loaf", "pocket", "card", "disc"]
-const NAMES := {"slab": "Slab", "loaf": "Loaf", "pocket": "Pocket", "card": "Card", "disc": "Disc"}
+## What a streaming service is shown on: not one of DESIGNS, so no game is.
+const TAPE := "tape"
+const NAMES := {"slab": "Slab", "loaf": "Loaf", "pocket": "Pocket", "card": "Card", "disc": "Disc",
+	"tape": "Tape"}
 
 const GOLD := Color("d8a93a")
 const SLOT_DARK := Color("0c0c0f")
@@ -51,6 +56,8 @@ func design(id: String) -> Dictionary:
 				_made[id] = _card()
 			"disc":
 				_made[id] = _disc()
+			"tape":
+				_made[id] = _tape()
 			_:
 				_made[id] = _slab()
 	return _made[id]
@@ -213,6 +220,76 @@ static func _disc() -> Dictionary:
 	}
 
 
+## A video tape, lying on its long edge: black, wider than any cartridge, a flap along
+## its top, and a window either side of the label with a reel of tape behind each.
+static func _tape() -> Dictionary:
+	const WIDE := 204.0
+	const TALL := 126.0
+	const HALF := 13.0  # its depth, from the middle
+	const LABEL := 94.0
+	const LABEL_Y := -5.0
+	const WINDOW := Vector2(38.0, 54.0)
+	const WINDOW_X := 75.0
+	const REEL := 9.5  # a reel's hub
+	var black := Color("2b2c33")
+	var shade := Color("44464f")
+	var deep := Color("17181c")
+	var clear := Color("59616b")  # the windows' plastic
+	var tape := Color("1d1a1b")
+	var reel := Color("e9e6dc")
+	var w := WIDE / 2.0
+	var h := TALL / 2.0
+	var s := Sculpt.new()
+	s.slab(PackedVector2Array([
+		Vector2(-w + 4, -h), Vector2(w - 4, -h), Vector2(w, -h + 4), Vector2(w, h - 3),
+		Vector2(w - 3, h), Vector2(-w + 3, h), Vector2(-w, h - 3), Vector2(-w, -h + 4),
+	]), -HALF, HALF, black, 2.0)
+	_frame(s, Rect2(-LABEL / 2.0, LABEL_Y - LABEL / 2.0, LABEL, LABEL), HALF, 2.5, 1.4, shade)
+	# The flap the machine lifts to reach the tape: a strip along the top, with a row of
+	# short ribs and a notch at each end.
+	s.box(Vector3(0, h - 8.0, HALF + 0.5), Vector3(WIDE - 12.0, 9.0, 1.0), shade)
+	for i in 9:
+		s.box(Vector3(-32.0 + i * 8.0, h - 8.0, HALF + 1.3), Vector3(3.0, 5.0, 0.8), black)
+	for side: float in [-1.0, 1.0]:
+		s.box(Vector3(side * (w - 14.0), h - 8.0, HALF + 1.3), Vector3(7.0, 5.0, 0.8), deep)
+		# A window, and the reel behind it: the tape wound on it, dark, round a white hub
+		# with a hole for the machine's spindle and three slots. The left reel is the
+		# fuller: the tape is a little way in.
+		var x := side * WINDOW_X
+		var wound := 18.0 if side < 0.0 else 12.5
+		s.box(Vector3(x, LABEL_Y, HALF + 0.3), Vector3(WINDOW.x + 5.0, WINDOW.y + 5.0, 0.6), shade)
+		s.box(Vector3(x, LABEL_Y, HALF + 0.7), Vector3(WINDOW.x, WINDOW.y, 0.4), clear)
+		s.at = Transform3D(Basis.IDENTITY, Vector3(x, LABEL_Y, HALF + 1.0))
+		s.ring(REEL, wound, 0.0, 20, tape)
+		s.ring(3.5, REEL, 0.1, 20, reel)
+		s.ring(0.0, 3.5, 0.1, 20, deep)
+		for slot in 3:
+			var angle := TAU * slot / 3.0 + (0.5 if side > 0.0 else 0.0)
+			s.box(Vector3(cos(angle) * 6.6, sin(angle) * 6.6, 0.3), Vector3(2.2, 2.2, 0.3), deep)
+		s.at = Transform3D.IDENTITY
+	# Under the label, a grip of ridges.
+	for i in 3:
+		s.box(Vector3(0, -h + 3.0 + i * 2.6, HALF + 0.4), Vector3(60.0 - i * 8.0, 1.2, 0.8), shade)
+	# The back: a sunk panel, the two holes the machine's spindles go in, five screws and
+	# a sticker for writing what is on it.
+	s.box(Vector3(0, -4, -HALF - 0.3), Vector3(WIDE - 16.0, TALL - 30.0, 0.8), shade)
+	for side: float in [-1.0, 1.0]:
+		s.at = Transform3D(Basis(Vector3.UP, PI), Vector3(side * 46.0, -6.0, -HALF - 0.8))
+		s.ring(0.0, 9.0, 0.0, 14, deep)
+		s.ring(9.0, 12.5, 0.0, 14, black)
+		s.at = Transform3D.IDENTITY
+		for y: float in [-h + 9.0, h - 22.0]:
+			s.box(Vector3(side * (w - 12.0), y, -HALF - 0.9), Vector3(6, 6, 0.6), deep)
+	s.box(Vector3(0, -h + 9.0, -HALF - 0.9), Vector3(6, 6, 0.6), deep)
+	s.box(Vector3(0, h - 26.0, -HALF - 0.9), Vector3(96, 20, 0.6), Color("e9e2cd"))
+	s.box(Vector3(0, h - 20.0, -HALF - 1.2), Vector3(96, 4, 0.4), Color("c8493f"))
+	return {
+		"body": s.mesh(), "label": _label(Vector2(0, LABEL_Y), LABEL, HALF + 0.5),
+		"size": Vector3(WIDE, TALL, HALF * 2.0), "slot": Vector2(WIDE + 10.0, HALF * 2.0 + 10.0), "sink": 50.0,
+		"collar": shade,
+	}
+
+
 # -------------------------------------------------------------------- their parts
 
 ## The face that carries the cover: a square of `side`, its middle at `middle`, at z.
@@ -305,6 +382,13 @@ func deck(id: String, colours: Dictionary) -> Dictionary:
 				s.box(Vector3(150, 0.8, -40.0 + i * 12.0), Vector3(44, 1.6, 5), SLOT_DARK)
 		"card":  # a ramp the card slides down
 			s.box(Vector3(0, 1.2, slot.y / 2.0 + lip + 9.0), Vector3(slot.x, 2.4, 18), collar.darkened(0.15))
+		"tape":  # a row of keys to press down, in front of it, and a counter to one side
+			for i in 5:
+				s.box(Vector3(-56.0 + i * 28.0, 2.5, 60.0), Vector3(22, 5, 20),
+					colours.bezel if i == 2 else collar.lightened(0.25))
+			s.box(Vector3(158, 1.0, -12), Vector3(46, 2, 20), SLOT_DARK)
+			for i in 3:
+				s.box(Vector3(146.0 + i * 12.0, 2.2, -12), Vector3(9, 0.6, 13), colours.bone)
 		"disc":  # a round window to see the disc turn
 			s.at = Transform3D(Basis(Vector3.RIGHT, -PI / 2.0), Vector3(0, 0.4, -62))
 			s.ring(0.0, 30.0, 0.0, 20, SLOT_DARK)
