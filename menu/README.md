@@ -1486,6 +1486,14 @@ in 36 s:
   question, so one at 0.3.3 or older asks about 0.3.4 on its old screen, with no code:
   it is answered with a keyboard or a pad, or from a phone whose browser is given the
   console's address and port 8080, which types the TV's code.
+- 0.3.5 followed on 5 Dec 2026, with what a new console's first owner met on the way
+  to their Wi-Fi and in Get Games: the four counted steps and the page that says the
+  console is connected ([Wi-Fi](#wi-fi)), sources turned on from a phone with how far
+  that has got, and itch.io's sign-in before its games
+  ([store/README.md](../store/README.md#a-source-that-is-off)). The action published
+  it in under a minute. A copy of 0.3.4 in a scratch home on the Mac found it at the
+  consoles' address, fetched it and put it in place, and what it then held was this
+  repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a console.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
