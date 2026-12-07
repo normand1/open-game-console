@@ -1857,6 +1857,14 @@ in 36 s:
   52 seconds. A copy of 0.3.7 in a scratch home on the Mac found it at the consoles'
   address, fetched it and put it in place, and what it then held was this repo's
   `menu/pi`, `store/pi` and `store/index`, file for file. Not yet taken by a console.
+- 0.3.9 followed on 7 Dec 2026, with Steam Link in the streaming row, fetched from
+  Valve the first time it is chosen ([Steam Link](#steam-link)), and Motion Tracking's
+  games read from lists of them, with their versions, the console's own list among
+  them ([store/README.md](../store/README.md#motion-tracking)). The action published
+  it in 50 seconds. A copy of 0.3.8 in a scratch home on the Mac found it at the
+  consoles' address, fetched it and put it in place, and what it then held was this
+  repo's `menu/pi`, `store/pi` and `store/index`, file for file. Not yet taken by a
+  console.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
