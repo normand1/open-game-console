@@ -1771,6 +1771,12 @@ in 36 s:
   found it at the consoles' address, fetched it and put it in place, and what it then
   held was this repo's `menu/pi` and `store/pi`, file for file. Not yet taken by a
   console, and nothing of the streaming row has run on one.
+- 0.3.8 followed that night, with Get Games' Motion Tracking source: the games played
+  with the camera, and the hand tracker fetched for the first of them
+  ([store/README.md](../store/README.md#motion-tracking)). The action published it in
+  52 seconds. A copy of 0.3.7 in a scratch home on the Mac found it at the consoles'
+  address, fetched it and put it in place, and what it then held was this repo's
+  `menu/pi`, `store/pi` and `store/index`, file for file. Not yet taken by a console.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 

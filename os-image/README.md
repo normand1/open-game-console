@@ -314,23 +314,23 @@ image (`chroot`), so files show the image's own owners, such as `pi`.
 ## The published image
 
 A built image is published, so that a card can be made without building one:
-`open-game-console-0.3.7.img.xz`, in the release
-[`image-0.3.7`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.7)
-of this repo. It is the third: `image-0.3.4` and `image-0.3.5` came before it, and
-are still there. [opengameconsole.org/install](https://opengameconsole.org/install) is the
+`open-game-console-0.3.8.img.xz`, in the release
+[`image-0.3.8`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.8)
+of this repo. It is the fourth: `image-0.3.4`, `image-0.3.5` and `image-0.3.7` came
+before it, and are still there. [opengameconsole.org/install](https://opengameconsole.org/install) is the
 page that offers it, and `https://opengameconsole.org/download` sends a browser to the
 file.
 
 - It is the console's image, not the dev one, built by `build.sh` in a fresh clone of
   this repo. A working copy can hold what git ignores and the build would still copy;
   a fresh clone holds only what is public.
-- Packed with `xz` it is 0.84 GB (838,054,664 bytes), from 3.93 GB. GitHub takes
+- Packed with `xz` it is 0.84 GB (838,424,084 bytes), from 3.93 GB. GitHub takes
   a file of up to 2 GiB in a release, and Raspberry Pi Imager writes the packed file
   as it is.
-- The release also has the file's `.sha256`, and `open-game-console-0.3.7.packages.txt`:
+- The release also has the file's `.sha256`, and `open-game-console-0.3.8.packages.txt`:
   the list pi-gen writes of every package on the image, with its version.
 - An image's release is never the repo's latest release (`--latest=false`). A console
-  looks for an update at the latest release, which has to be a version's (`v0.3.7`),
+  looks for an update at the latest release, which has to be a version's (`v0.3.8`),
   with its manifest ([Updates](../menu/README.md#updates)).
 - The website cannot hold the file: its host caps a file at 25 MiB.
 
@@ -511,6 +511,23 @@ On this Mac, on 6 Dec 2026, for the third published image (`image-0.3.7`):
   `https://opengameconsole.org/download` once the website offered it, has the sha256
   the release gives. GitHub's latest release is still `v0.3.7`.
 
+On this Mac, that night, for the fourth published image (`image-0.3.8`):
+
+- `build.sh` ran to the end in a fresh clone of the public repo, at `a568708` with the
+  menu's 0.3.8, which has Get Games' Motion Tracking source. It fetched its parts and
+  checked them. `check.sh` passed, "no game from Motion Tracking, nor the hand
+  tracker" among its lines. pi-gen ran 26 min 58 s: stage0 to stage2 took 6 min, the
+  console's stage 13 min 24 s and making the image 7 min 30 s.
+- Its list of packages is the 0.3.7 image's, all 772 at the same version.
+- `same-as-release.sh` found `~/console` and `~/games/get-games` on it to be release
+  0.3.8's archive, file for file: 288 files. Against 0.3.7's archive it named the
+  files that differ, and failed.
+- `xz -T0 -6` packed it to 838,424,084 bytes in four and a half minutes. `xz -t`
+  passed, and unpacked it has the image's sha256 again. `image-notes.sh` wrote its
+  notes, with their line about Motion Tracking written out by hand.
+- The file downloaded from `https://opengameconsole.org/download` has the sha256 the
+  release gives. GitHub's latest release is still `v0.3.8`.
+
 Not checked:
 
 - On that Pi, nobody looked at what the notes below ask of a first boot: the image
@@ -527,8 +544,10 @@ Not checked:
 - The menu had not run from this image anywhere before that Pi, not even off-screen
   in a container, and nothing was measured there. Its files are those
   `menu/deploy.sh` copies, and `setup-pi.sh image` was written to match a live run.
-- A Pi started from the second published image (`image-0.3.5`) or the third
-  (`image-0.3.7`), whose streaming row has run on no Pi at all. The dev image that
+- A Pi started from the second published image (`image-0.3.5`), the third
+  (`image-0.3.7`), whose streaming row has run on no Pi at all, or the fourth
+  (`image-0.3.8`), whose Motion Tracking has installed games on a Pi 5 with no
+  screen, and from no menu. The dev image that
   started on the Pi 5 has the same system but for `grim` and SSH, with the menu as it
   was that afternoon: the page that says the console is connected, the progress while
   a source is turned on and itch.io's sign-in before its games came after it, and have
