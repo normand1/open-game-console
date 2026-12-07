@@ -347,15 +347,17 @@ public repo), so the build costs this Mac nothing. In order, it:
 
 - stops unless `menu/pi/VERSION` is released and the console's files on main are that
   release's, or when `image-VERSION` is published already;
-- clears the machine's unused toolchains, since a build takes about 14 GB at its
-  height, and runs `build.sh`, which ends with `check.sh`;
+- runs `build.sh`, which ends with `check.sh` (a build takes about 14 GB at its
+  height; the machine had 106 GB free, and the job clears unused toolchains should it
+  ever have under 25);
 - packs the image with `xz -T0 -6`, tests the packed file, and checks it unpacks to
   the image;
 - checks with `same-as-release.sh` that `~/console` and `~/games/get-games` on the
   image are the release's archive, file for file;
 - writes the notes with `image-notes.sh`: what the image is, how to write it, what is
-  new (each commit since the last image that changed what goes on a card), what is on
-  it, its sha256, and where to report a problem;
+  new (each commit since the last image that changed what goes on a card, but for the
+  parts `build.sh` fetches, which are added by hand), what is on it, its sha256, and
+  where to report a problem;
 - publishes `image-VERSION` with `--latest=false`, fetches the file back from its
   address to check its sha256, and checks the latest release is still a version's;
 - gives, in its summary, the lines for the website's `public/install/image.js`.
@@ -527,6 +529,18 @@ On this Mac, that night, for the fourth published image (`image-0.3.8`):
   notes, with their line about Motion Tracking written out by hand.
 - The file downloaded from `https://opengameconsole.org/download` has the sha256 the
   release gives. GitHub's latest release is still `v0.3.8`.
+
+On GitHub, the same night, the Image action's first run, with publishing off, at
+`4c9bde4` (0.3.8, the action and its scripts added since):
+
+- The whole run took 11 minutes. pi-gen ran 3 min 51 s, where it took 27 minutes on
+  this Mac: stage0 to stage2 2 min 35 s, the console's stage 24 s and making the
+  image 43 s. Packing took 4 min 29 s on its four cores.
+- `check.sh` passed, with the same 29 packages of the console's stage. `xz` packed it
+  to 824,023,952 bytes (0.82 GB). `same-as-release.sh` found it to be release
+  0.3.8's, file for file, 288 files, and `image-notes.sh` wrote its notes.
+- Nothing was published: `image-0.3.8` came from this Mac. No image built by the
+  action has been published or started on a Pi yet.
 
 Not checked:
 

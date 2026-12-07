@@ -80,18 +80,22 @@ jobs:
           echo "Building the image of $version, from $(git rev-parse --short HEAD)."
           echo "version=$version" >>"$GITHUB_OUTPUT"
 
-      - name: Make room
+      - name: Make room, if there is too little
         run: |
           # A build takes about 14 GB at its height, the image included, and build.sh
-          # asks for 20 free. The machine comes with toolchains this job does not use.
+          # asks for 20 free. The machine had 106 GB free on 6 Dec 2026; should it have
+          # less, it comes with toolchains this job does not use.
           df -h /
-          for dir in /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
-              /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift \
-              /usr/local/lib/node_modules /usr/local/share/powershell /opt/microsoft; do
-              if [ -d "$dir" ]; then sudo rm -rf "$dir"; fi
-          done
-          docker system prune -af >/dev/null
-          df -h /
+          free_gb=$(($(df -k --output=avail / | tail -n 1) / 1024 / 1024))
+          if [ "$free_gb" -lt 25 ]; then
+              for dir in /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+                  /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift \
+                  /usr/local/lib/node_modules /usr/local/share/powershell /opt/microsoft; do
+                  if [ -d "$dir" ]; then sudo rm -rf "$dir"; fi
+              done
+              docker system prune -af >/dev/null
+              df -h /
+          fi
 
       - name: Build the image
         run: os-image/build.sh

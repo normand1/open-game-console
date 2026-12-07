@@ -7,8 +7,10 @@
 #
 # Run from inside the repo, at the commit the image was built from, with the tags
 # fetched: "what is new" is the subject of each commit since the last image that
-# changed what goes on one (the menu, Get Games, or the image's stages), and a link to
-# the whole of it. The Image action runs it (.github/workflows/image.yml). Notes can be
+# changed what goes on one (the menu, Get Games, the image's stages or pi-gen's
+# settings), and a link to the whole of it. A change to a part that build.sh fetches
+# (Godot, Box64, Mesa) is not among them: build.sh changes for its own sake too, so
+# such a change is added to the notes by hand. The Image action runs it (.github/workflows/image.yml). Notes can be
 # changed after: gh release edit image-VERSION --notes-file FILE.
 set -euo pipefail
 
@@ -44,8 +46,8 @@ PREVIOUS="$(git -C "$HERE" tag -l 'image-*' --sort=-v:refname | grep -vx "image-
 CHANGES=""
 if [ -n "$PREVIOUS" ]; then
 	CHANGES="$(cd "$HERE/.." && git log --no-merges --format='- %s' "$PREVIOUS..HEAD" -- \
-		menu/pi store/pi store/index os-image/stage-console os-image/build.sh \
-		os-image/pi-gen-config | grep -v '^- Menu: version ' || true)"
+		menu/pi store/pi store/index os-image/stage-console os-image/pi-gen-config |
+		grep -v '^- Menu: version ' || true)"
 fi
 
 cat <<EOF
