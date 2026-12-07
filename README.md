@@ -1,6 +1,6 @@
 # Open Game Console
 
-A Raspberry Pi 4 behind a TV that starts straight into a menu of games. It ships with
+A Raspberry Pi 4 or 5 behind a TV that starts straight into a menu of games. It ships with
 no controller: each player's phone is one, with nothing to install. This repo is the
 console's own software, the builder for its SD card image, and cases to print for it.
 
@@ -44,8 +44,9 @@ what has been tried and what has not.
 
 ## What you need
 
-- **A Raspberry Pi 4.** The one it is developed on has 4 GB of memory, and ran held to
-  1 GB until 22 Nov 2026.
+- **A Raspberry Pi 4 or 5.** The one it is developed on is a Pi 4 with 4 GB of memory,
+  which ran held to 1 GB until 22 Nov 2026. A Pi 5 with 4 GB has started from the
+  published image ([Where it stands](#where-it-stands)).
 - **A microSD card.** The image takes 3.7 GB, and each game needs room beyond that: Get
   Games will not install one that would leave less than 1 GB free.
 - **A TV**, a micro-HDMI to HDMI cable, and a power supply for the Pi.
