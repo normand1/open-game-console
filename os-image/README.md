@@ -308,22 +308,23 @@ image (`chroot`), so files show the image's own owners, such as `pi`.
 ## The published image
 
 A built image is published, so that a card can be made without building one:
-`open-game-console-0.3.5.img.xz`, in the release
-[`image-0.3.5`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.5)
-of this repo. It is the second: `image-0.3.4` was the first, and is still there. [opengameconsole.org/install](https://opengameconsole.org/install) is the
+`open-game-console-0.3.7.img.xz`, in the release
+[`image-0.3.7`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.7)
+of this repo. It is the third: `image-0.3.4` and `image-0.3.5` came before it, and
+are still there. [opengameconsole.org/install](https://opengameconsole.org/install) is the
 page that offers it, and `https://opengameconsole.org/download` sends a browser to the
 file.
 
 - It is the console's image, not the dev one, built by `build.sh` in a fresh clone of
   this repo. A working copy can hold what git ignores and the build would still copy;
   a fresh clone holds only what is public.
-- Packed with `xz` it is 0.84 GB (837,574,616 bytes), from 3.93 GB. GitHub takes
+- Packed with `xz` it is 0.84 GB (838,054,664 bytes), from 3.93 GB. GitHub takes
   a file of up to 2 GiB in a release, and Raspberry Pi Imager writes the packed file
   as it is.
-- The release also has the file's `.sha256`, and `open-game-console-0.3.5.packages.txt`:
+- The release also has the file's `.sha256`, and `open-game-console-0.3.7.packages.txt`:
   the list pi-gen writes of every package on the image, with its version.
 - An image's release is never the repo's latest release (`--latest=false`). A console
-  looks for an update at the latest release, which has to be a version's (`v0.3.5`),
+  looks for an update at the latest release, which has to be a version's (`v0.3.7`),
   with its manifest ([Updates](../menu/README.md#updates)).
 - The website cannot hold the file: its host caps a file at 25 MiB.
 
@@ -345,7 +346,7 @@ gh release view --repo normand1/open-game-console    # still the newest version
 ```
 
 The notes say what the image is, how to write it, what is on it, its sha256, and
-where to report a problem: `image-0.3.5`'s are the pattern. Then three places name
+where to report a problem: `image-0.3.7`'s are the pattern. Then three places name
 the image: the root [README](../README.md#install-it-on-an-sd-card), this section, and
 the website's repo (`public/install/image.js` and the page beside it), which is
 deployed after.
@@ -454,6 +455,25 @@ On this Mac, that night, for the second published image (`image-0.3.5`):
   `https://opengameconsole.org/download` once the website offered it, has the sha256
   the release gives. GitHub's latest release is still `v0.3.5`.
 
+On this Mac, on 6 Dec 2026, for the third published image (`image-0.3.7`):
+
+- `build.sh` ran to the end in a fresh clone of the public repo, at `cd44326` with the
+  menu's 0.3.7, its parts copied in from this working copy and checked by their
+  sums. `check.sh` passed, the Bluetooth settings and "Mesa held at" among its
+  lines. pi-gen ran 31 min 26 s, where it took under 13 before: stage0 to stage2
+  took 8 min, the console's stage 10 min 43 s and making the image 12 min 49 s. Why
+  those two were so much slower was not looked into.
+- Its list of packages is the 0.3.5 image's, all 772 at the same version, the six
+  Mesa packages held. No web browser is among them: the streaming row fetches one
+  when it is first asked for ([Streaming services](../menu/README.md#streaming-services)).
+- `~/console` and `~/games/get-games` on it are release 0.3.7's, file for file: 285
+  files with the same sha256 as that release's archive unpacked, `~/console/streaming`
+  among them.
+- `xz -T0 -6` packed it to 838,054,664 bytes in six minutes. `xz -t` passed, and
+  unpacked it has the image's sha256 again.
+- The file downloaded from the release's own address has the sha256 the release
+  gives. GitHub's latest release is still `v0.3.7`.
+
 Not checked:
 
 - On that Pi, nobody looked at what the notes below ask of a first boot: the image
@@ -470,7 +490,8 @@ Not checked:
 - The menu had not run from this image anywhere before that Pi, not even off-screen
   in a container, and nothing was measured there. Its files are those
   `menu/deploy.sh` copies, and `setup-pi.sh image` was written to match a live run.
-- A Pi started from the second published image (`image-0.3.5`). The dev image that
+- A Pi started from the second published image (`image-0.3.5`) or the third
+  (`image-0.3.7`), whose streaming row has run on no Pi at all. The dev image that
   started on the Pi 5 has the same system but for `grim` and SSH, with the menu as it
   was that afternoon: the page that says the console is connected, the progress while
   a source is turned on and itch.io's sign-in before its games came after it, and have

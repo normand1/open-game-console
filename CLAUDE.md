@@ -224,8 +224,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     known, nor whether a Pi 4 is caught.
   - `check.sh` checks an image, and `build.sh` runs it at the end. `list.sh` lists a
     path on an image, since the Mac cannot read ext4.
-  - A built image is published to download, in a release of its own (`image-0.3.5`
-    holds `open-game-console-0.3.5.img.xz`), and the website's `/install` page offers
+  - A built image is published to download, in a release of its own (`image-0.3.7`
+    holds `open-game-console-0.3.7.img.xz`), and the website's `/install` page offers
     it. Such a release, like a part's, is made with `--latest=false`: a console looks
     for an update at the latest release, which has to be a version's.
     [The published image](os-image/README.md#the-published-image) has how one is made.
@@ -234,8 +234,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     over:
     [What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked)
     has what went wrong on that first start, and what dev images on the same Pi, a
-    Pi 5, showed later that day. No Pi has been started from `image-0.3.5` yet, and
-    none from any image on a Pi 4. Its first boot
+    Pi 5, showed later that day. No Pi has been started from `image-0.3.5` or
+    `image-0.3.7` yet, and none from any image on a Pi 4. Its first boot
     names the Pi `open-game-console`; the dev Pi is still `wizardbox`, which the deploy
     scripts and the notes below use. The old `open-game-console-lite.img` is plain
     Raspberry Pi OS with first-boot settings and nothing of the console.

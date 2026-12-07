@@ -62,7 +62,7 @@ printed [case](case/README.md) are extras.
 ### Download the image
 
 1. **Download it**:
-   [open-game-console-0.3.5.img.xz](https://opengameconsole.org/download), 0.84 GB.
+   [open-game-console-0.3.7.img.xz](https://opengameconsole.org/download), 0.84 GB.
    Leave it packed.
 2. **Write it to the card** with
    [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose "Use custom"
@@ -76,7 +76,7 @@ The card is as a console would be handed to someone: no SSH, no key, no password
 anyone knows. Everything is done from the menu.
 [opengameconsole.org/install](https://opengameconsole.org/install) has the same steps,
 and the image's
-[release](https://github.com/normand1/open-game-console/releases/tag/image-0.3.5) has
+[release](https://github.com/normand1/open-game-console/releases/tag/image-0.3.7) has
 its sha256 and what is on it.
 
 ### Make the card from this repo
@@ -253,8 +253,8 @@ A new console has one entry in its menu: Get Games.
   menu and Get Games. What went wrong on that first start, and what was changed for
   it, is in
   [What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked).
-  The one offered now, 0.3.5, carries those changes: no Pi has been started from it
-  yet. Each was built in a fresh copy of this repo, with its parts fetched by the
+  The two since, 0.3.5 and the one offered now, 0.3.7, carry those changes: no Pi has
+  been started from either yet. Each was built in a fresh copy of this repo, with its parts fetched by the
   build. Nobody outside the project has built one yet.
 - **Releases** are made from main by a GitHub action, the first on 2 Dec 2026. That
   console has taken them from its Update screen and from the question it asks as it
