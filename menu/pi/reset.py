@@ -27,13 +27,16 @@ What goes:
     in). A DOSBox game keeps its saves in its own folder, which has gone above.
     what the streaming services keep (~/.local/share/console-streaming, a folder
     each: streaming/browser.sh): the sign-in to each, its cookies and its cache
+    what Steam Link keeps (~/.local/share/Valve Corporation and
+    ~/.config/Valve Corporation): the computers it is paired with, and its settings
     everything in ~/.config/console: the guide's mark, the time zone's, the screen's
     size, the theme, the games played, the phones and the computers trusted
 
 What stays: the games that came with the console, the console itself, Godot, butler
-and its runtimes, the programs setup-gog.sh, setup-archive.sh, setup-portal.sh and
-streaming/setup-browser.sh installed (ScummVM, DOSBox, innoextract, RetroArch, the
-web browser), and the hand tracker Motion Tracking's first game fetched
+and its runtimes, the programs setup-gog.sh, setup-archive.sh, setup-portal.sh,
+streaming/setup-browser.sh and streaming/setup-steam-link.sh installed (ScummVM,
+DOSBox, innoextract, RetroArch, the web browser, Valve's Steam Link app in
+~/.local/share/SteamLink), and the hand tracker Motion Tracking's first game fetched
 (~/console-motion).
 
 CONSOLE_HOME stands in for the home folder and NMCLI for nmcli, for tests
@@ -107,6 +110,8 @@ def paths() -> list[Path]:
     found.append(HOME / ".local/share/godot/app_userdata")
     found += [HOME / ".local/share/scummvm", HOME / ".config/scummvm", HOME / ".config/retroarch"]
     found.append(HOME / ".local/share/console-streaming")  # the streaming services' sign-ins
+    # Steam Link's pairing with computers, and its settings (streaming/steam-link/run.sh)
+    found += [HOME / ".local/share/Valve Corporation", HOME / ".config/Valve Corporation"]
     found += save_folders()
     found.append(HOME / ".config/console")
     unique = []

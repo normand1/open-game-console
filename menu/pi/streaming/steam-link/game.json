@@ -1,0 +1,15 @@
+{
+  "title": "Steam Link",
+  "description": "Play a computer's Steam games on this TV, over the home network.",
+  "info": "A computer with Steam open, on this network. Hold Home to leave",
+  "input": ["pad", "mouse", "keyboard"],
+  "streaming": true,
+  "children": false,
+  "needs": {
+    "program": "~/.local/share/SteamLink/bin/shell",
+    "what": "Valve's app",
+    "about": "Valve's app for Steam Remote Play, and what it runs with: about 57 MB to download.",
+    "setup": "sh ../setup-steam-link.sh"
+  },
+  "command": "sh run.sh"
+}

@@ -64,6 +64,19 @@ func _missing() -> void:
 	_check("so an entry that needs it wants nothing fetched", not Fetch.wanted(_entry({"program": path})))
 	DirAccess.remove_absolute(path)
 	_check("and wants it fetched without", Fetch.wanted(_entry({"program": path})))
+	# "~/" is the home folder's: Steam Link's app is looked for in ~/.local/share.
+	var home := OS.get_environment("HOME")
+	OS.set_environment("HOME", _folder)
+	var in_home := "~/.local/share/App/bin/shell"
+	_check("a path in the home folder with nothing there is missing", Fetch.missing(in_home))
+	DirAccess.make_dir_recursive_absolute(_folder.path_join(".local/share/App/bin"))
+	FileAccess.open(_folder.path_join(".local/share/App/bin/shell"), FileAccess.WRITE).close()
+	_check("and is not, once the file is there", not Fetch.missing(in_home))
+	_check("so an entry that needs it wants nothing fetched", not Fetch.wanted(_entry({"program": in_home})))
+	OS.set_environment("HOME", "")
+	_check("with no home folder known, it is missing", Fetch.missing(in_home))
+	OS.set_environment("HOME", home)
+	_check("\"~\" alone or \"~name/\" is no home folder", Fetch.missing("~") and Fetch.missing("~x/.local/share/App/bin/shell"))
 
 
 ## The lines a command says, as apt and setup-browser.sh say them.

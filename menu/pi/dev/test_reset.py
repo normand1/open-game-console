@@ -82,6 +82,11 @@ class ResetTest(unittest.TestCase):
             # A streaming service's sign-in, in the browser's own profile for it.
             ".local/share/console-streaming/youtube/Default/Cookies": "x",
             ".local/share/console-streaming/youtube/Default/Preferences": "{}",
+            # Steam Link's pairing with a computer and its settings, which go, and Valve's
+            # app, a program, which stays.
+            ".local/share/Valve Corporation/SteamLink/paired_steamid.txt": "x",
+            ".config/Valve Corporation/SteamLink.conf": "x",
+            ".local/share/SteamLink/bin/shell": "x",
             ".config/console/guide-seen": "", ".config/console/played.json": "{}",
             ".config/console/computers.json": "{}",
             ".config/Spelunky/stats.txt": "x", ".config/Sonic/save0.ini": "x",
@@ -115,13 +120,13 @@ class ResetTest(unittest.TestCase):
             "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
             "games/motion-punch-quarry", "games/.gog-1207658999.part",
             ".local/share/godot/app_userdata", ".local/share/scummvm", ".config/scummvm",
-            ".local/share/console-streaming",
+            ".local/share/console-streaming", ".local/share/Valve Corporation", ".config/Valve Corporation",
             ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",
             "store/runtimes/innoextract-1.13.0/innoextract", "store/runtimes/retroarch-profiles/udev/a-pad.cfg",
             ".local/share/godot/export_templates/x", ".config/other-program/keep",
-            "console-motion/venv/bin/console-motion",
+            "console-motion/venv/bin/console-motion", ".local/share/SteamLink/bin/shell",
             "console/session.py", "godot/godot", "elsewhere/keep"]
 
     def test_the_dry_run_lists_everything_and_deletes_nothing(self) -> None:

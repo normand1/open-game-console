@@ -8,7 +8,8 @@ extends RefCounted
 ## entry. The next time, the program is there and the entry starts as any other.
 ##
 ## The entry's game.json says what, in "needs": {"program", "what", "about", "setup"}.
-## "program" is looked for in the folders of PATH (or is a whole path); "what" is what
+## "program" is looked for in the folders of PATH (or is a whole path, which may begin
+## with "~/" for the home folder: Steam Link's app is in ~/.local/share); "what" is what
 ## the screen calls it ("a web browser"); "about" is a line on what it is and how big;
 ## "setup" is the command that fetches it, run by sh in the entry's folder with
 ## CONSOLE_PROGRESS=1. With no "setup" the screen can only say what is missing.
@@ -79,9 +80,14 @@ static func read(said: Variant) -> Dictionary:
 	}
 
 
-## Whether a program is not on this console: a whole path, or a name looked for in the
-## folders of PATH.
+## Whether a program is not on this console: a whole path ("~/" for the home folder's),
+## or a name looked for in the folders of PATH.
 static func missing(program: String) -> bool:
+	if program.begins_with("~/"):
+		var home := OS.get_environment("HOME")
+		if home.is_empty():
+			return true
+		program = home.path_join(program.substr(2))
 	if program.is_absolute_path():
 		return not FileAccess.file_exists(program)
 	var folders := OS.get_environment("PATH").split(":", false)

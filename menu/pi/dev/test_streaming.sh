@@ -9,8 +9,9 @@
 # browser is asked for nothing, and --remove. streaming/browser.sh: what the browser is
 # started with (the page, a profile for the service, the board's own name in what it
 # says it is), the mark of a clean exit put right, and what it says with no browser.
-# streaming/*/game.json: each service names a command, how it is played and what it
-# needs. The real apt and the real Chromium are tried on a console, not here.
+# streaming/*/game.json: each service played in the browser names a command, how it is
+# played and what it needs (Steam Link's are in test_steam_link.sh). The real apt and
+# the real Chromium are tried on a console, not here.
 set -u
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -171,6 +172,8 @@ check "and says how one is fetched" has "setup-browser.sh fetches one" "$WORK/ou
 cp "$BIN/browser-to-be" "$BIN/chromium"
 for service in "$STREAMING"/*/; do
   name=$(basename "$service")
+  # The services played in the browser. Steam Link is an app: dev/test_steam_link.sh.
+  grep -qF '"setup": "sh ../setup-browser.sh"' "$service/game.json" || continue
   check "$name: its game.json names a command, how it is played and what it needs" python3 - "$service/game.json" <<'EOF'
 import json, sys
 entry = json.load(open(sys.argv[1]))

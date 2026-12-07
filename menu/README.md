@@ -628,7 +628,7 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 | `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used, as the label of the game's cartridge. A game with no cover has its initial for a label. |
 | `app` | `true` for something that comes with the console and is not a game: the camera test, Get Games. The Apps button lists only these. Optional. |
 | `streaming` | `true` for a streaming service: it is in the list's other row, on a video tape ([Streaming services](#streaming-services)). Optional. |
-| `needs` | A program the entry cannot start without, and how the console fetches it: `{"program": "chromium", "what": "a web browser", "about": "One line for the screen that asks.", "setup": "sh ../setup-browser.sh"}`. While `program` is not on the console (a name looked for along `PATH`, or a whole path), OK opens a screen that says what is needed, and fetches it with `setup`, a command run by `sh` in the entry's folder ([The browser](#the-browser) has what such a command says). Only `program` is required. Optional. |
+| `needs` | A program the entry cannot start without, and how the console fetches it: `{"program": "chromium", "what": "a web browser", "about": "One line for the screen that asks.", "setup": "sh ../setup-browser.sh"}`. While `program` is not on the console (a name looked for along `PATH`, or a whole path, `~/` for the home folder's), OK opens a screen that says what is needed, and fetches it with `setup`, a command run by `sh` in the entry's folder ([The browser](#the-browser) has what such a command says). Only `program` is required. Optional. |
 
 | `input` | The game is played with |
 |---|---|
@@ -1267,11 +1267,12 @@ games' order (favourites, then the one played last, then by title), a search fin
 by name from either row, and the Apps button lists none. The row of games spreads to
 the widest thing on it, so tapes stand further apart than cartridges do.
 
-The console carries one service, **YouTube**, in `pi/streaming/youtube/`: a
-`game.json`, a `run.sh` and the label of its tape. A release and `deploy.sh` carry the
-folder with the rest of `pi/`, so it needs no entry in `~/games`; a folder of the same
-name there takes its place. Pictures and tests name another folder, or none, in
-`CONSOLE_STREAMING_DIR`.
+The console carries two services: **YouTube**, a page played in a browser, in
+`pi/streaming/youtube/`, and **Steam Link**, an app, in `pi/streaming/steam-link/`
+([Steam Link](#steam-link), below): each a `game.json`, a `run.sh` and the label of its
+tape. A release and `deploy.sh` carry the folders with the rest of `pi/`, so they need
+no entry in `~/games`; a folder of the same name there takes one's place.
+Pictures and tests name another folder, or none, in `CONSOLE_STREAMING_DIR`.
 
 - **What it opens.** YouTube's own page for TVs, `https://www.youtube.com/tv`, in
   Chromium: full screen, with no address bar, no tabs and no way to another page
@@ -1332,6 +1333,81 @@ own, as Get Games' setup scripts do, when it is run with `CONSOLE_PROGRESS` set:
 It ends with 0, and the program there, to be ready. `pi/launcher/fetch.gd` runs the
 command and reads the lines, and `launcher.gd` draws the screen.
 
+#### Steam Link
+
+**Steam Link** is Valve's app for Steam Remote Play: it plays the games of a computer
+running Steam, on the same network, on the TV, and shows that computer's desktop too.
+It is the one service that is an app and not a page, so it needs no browser.
+
+- **Fetching it.** No console has it until somebody wants it: the line under its tape
+  says "Needs Valve's app", and OK fetches it as the browser is fetched (above), with
+  `pi/streaming/setup-steam-link.sh`. That installs Raspberry Pi's package `steamlink`
+  and the seven libraries Valve's app needs that the image lacks, from Raspberry Pi
+  OS's own archive (36 packages and 27 MB on a Pi 5, 6 Dec 2026), then downloads
+  Valve's own build for the system from `media.steampowered.com` (1.4.5.327: 28 MB,
+  62 MB unpacked) into `~/.local/share/SteamLink`, where the entry's `needs` looks for
+  it. The package is a launcher that fetches Valve's app itself; the script fetches
+  the same file the same way, and keeps it only when it is signed by Valve's key, the
+  one the package carries, whose fingerprint the script names. It unpacks beside the
+  app's folder and swaps it in whole: a power cut once left a copy unpacked by hand as
+  141 empty files, which started and did nothing. Its stages are those of the
+  browser's fetch, and Valve's download says how far it is in `pmstatus:` lines of its
+  own ("13.1 MB of 28.2 MB").
+- **By hand.** `sh pi/streaming/setup-steam-link.sh`, run again, fetches a newer build
+  when Valve has one, and nothing when it has not. `--remove` takes the app and the
+  launcher off, and leaves the libraries to apt's autoremove, so that one another
+  program needs stays.
+- **Starting it.** `run.sh` sets what Valve's own `steamlink.sh` sets, and starts the
+  app. It leaves out that script's first run, which adds udev rules with sudo (every
+  USB device to the group `plugdev`, every hidraw device to `input`) that would change
+  how other games see controllers, and its look for a newer app at each start. The
+  app's menus are drawn through Xwayland, since its Qt has no Wayland plugin, and the
+  stream through Wayland.
+- **How it is played.** The console's gamepad on a phone, or a controller plugged in,
+  is an Xbox 360 pad to the app, so phones open on the standard gamepad, with the
+  touchpad and the keyboard a key away for the computer's desktop. The entry has no
+  `keys`, which a controller plugged in would press as well as its own buttons. Home
+  held leaves.
+- **Pairing.** The app finds a computer with Steam open on the network and shows a
+  PIN, which is typed into Steam on the computer. A Mac needed four things, on 6 Dec
+  2026: Steam signed in, the PIN, Steam's streaming audio driver (the app asks for
+  it), and Steam allowed under Screen & System Audio Recording, without which the TV
+  says "Capture Failed" over a black picture.
+- **What it keeps.** The pairing and its settings, in `~/.local/share/Valve
+  Corporation` and `~/.config/Valve Corporation`. A factory reset erases both and
+  leaves the app, as it leaves the browser.
+
+Seen:
+
+- On the owner's Pi 5, 5 and 6 Dec 2026, set up by hand as an entry in `~/games` with
+  the same `run.sh`: started from the menu at 1080p, it took the console's gamepad as
+  an Xbox 360 pad, opened the TV's sound, paired with a Mac and showed its desktop.
+  The Mac sent HEVC, which the Pi 5 decoded in hardware, 1680x1050 scaled to 1080p;
+  one core was busy throughout, at 69 °C. Home held brought the menu back. The owner
+  has used it since, and said on 7 Dec 2026 that it worked.
+- `setup-steam-link.sh` on that Pi, into a scratch home folder (the packages were
+  there already): Valve's build fetched in 20 s, its signature good by the key the
+  script names, the app in place whole; run again, it fetched nothing. The same check
+  refused the archive with one byte added.
+- The tape, its line and the fetch screen, on the Mac (`pi/dev/shots.gd`).
+- `sh pi/dev/test_steam_link.sh` (72 checks of the script, `run.sh` and the entry,
+  with stand-ins for apt, curl, gpg and the app), `test_fetch.gd` (a `program` in the
+  home folder) and `test_reset.py`.
+
+Not checked:
+
+- The fetch from the menu, on a TV, and the script's apt stages on a console without
+  the packages: in the trial they were installed by hand.
+- The tape itself started from the streaming row on a console: the trial's entry was
+  a game in `~/games`, with the same `run.sh`. A console with such an entry keeps it
+  in place of the tape until it is deleted.
+- A Pi 4, whose decoder takes HEVC too, with slower cores.
+- What the owner played through it, and how it felt: not noted.
+- The network: Steam Link's own test said "poor" over the Pi 5's 2.4 GHz Wi-Fi (104
+  ms, 22.5% of frames lost), and low-bandwidth settings were taken. A cable is
+  untried.
+- A computer running Windows or Linux.
+
 #### Adding a service
 
 Give it a folder in `pi/streaming/` with a `game.json` like YouTube's, a `run.sh` that
@@ -1342,6 +1418,10 @@ carries nothing of the service's own artwork: a logo is its owner's. A service w
 page is worked with a pointer puts `mouse` in its `input`, for the phones' touchpad.
 A service whose films are protected needs a part Chromium does not carry (Widevine);
 none has been tried.
+A service that is an app and not a page has a `run.sh` that starts it, a script of
+its own beside `setup-browser.sh` that fetches it, named in its `needs`, and a test of
+its own: Steam Link's are the pattern (`setup-steam-link.sh`,
+`pi/dev/test_steam_link.sh`).
 
 #### What has and has not been checked
 

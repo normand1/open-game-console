@@ -11,9 +11,10 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   list's row of cartridges in 3D (favourites, a search, the console's own apps, and a
   button that opens Get Games on the page of a game it installed), its second row
   for streaming services (YouTube, on a video tape, played on its page for TVs in a
-  browser the menu fetches the first time: `menu/pi/streaming/`, and
+  browser the menu fetches the first time, and Steam Link, Valve's app for playing a
+  computer's Steam games, fetched the same way: `menu/pi/streaming/`, and
   [Streaming services](menu/README.md#streaming-services) for what is unchecked,
-  which is everything on a Pi), the
+  which for YouTube is everything on a Pi), the
   controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
