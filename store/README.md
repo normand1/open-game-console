@@ -500,8 +500,9 @@ and counts through them (`dev/fake_tracker.py`, slowed by `--tracker-pace`; its
   library's own `setup.sh` (that run was of an install with the files served from the
   Pi itself, 24 seconds). Punch Quarry, Elbow Room and Spark Parade played their rules
   with no screen (`--sim`) from the folders the store made.
-- **Not checked:** lists on any console, or the list fetched from opengameconsole.org
-  (it is not published there yet). An install started from Get Games on a TV, or from
+- On the Mac (7 Dec 2026): the list as published on opengameconsole.org, fetched and
+  read by `feeds.load` with its signature good, the same bytes as the copy that ships.
+- **Not checked:** lists on any console. An install started from Get Games on a TV, or from
   a real phone. A game started from the menu entry the store made. An update of an
   installed game on a console. Any of it on a Pi 4, where pip's part will take longer.
 

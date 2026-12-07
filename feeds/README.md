@@ -218,5 +218,8 @@ sheet walked in WebKit and in Chrome against `store/dev/demo.py`, which serves a
 second list to add. The TV's screen drawn against the same, with a list added.
 `publish.sh` signed the list and checked the signature.
 
-Not checked: any of it on a console. The list is not on the website until it is
-published and deployed, so until then consoles show the copy they shipped with.
+The list was published on 7 Dec 2026, and fetched from the Mac by the store's own
+reader: the same bytes as the copy that ships, and the signature good.
+
+Not checked: any of it on a console. Consoles on 0.3.8 and before do not read lists:
+the store that does comes with the next release of the console.
