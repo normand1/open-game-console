@@ -334,28 +334,58 @@ file.
   with its manifest ([Updates](../menu/README.md#updates)).
 - The website cannot hold the file: its host caps a file at 25 MiB.
 
-To publish another, when a version is worth a new card:
+To publish another, when a version is worth a new card: release the version (the
+Release action), then run the Image action, `.github/workflows/image.yml`:
 
 ```sh
-git clone --depth 1 https://github.com/normand1/open-game-console.git fresh
+gh workflow run image.yml --repo normand1/open-game-console          # builds and publishes
+gh workflow run image.yml --repo normand1/open-game-console -f publish=false   # builds and checks only
+```
+
+It runs `build.sh` on one of GitHub's arm64 machines (`ubuntu-24.04-arm`, free for a
+public repo), so the build costs this Mac nothing. In order, it:
+
+- stops unless `menu/pi/VERSION` is released and the console's files on main are that
+  release's, or when `image-VERSION` is published already;
+- clears the machine's unused toolchains, since a build takes about 14 GB at its
+  height, and runs `build.sh`, which ends with `check.sh`;
+- packs the image with `xz -T0 -6`, tests the packed file, and checks it unpacks to
+  the image;
+- checks with `same-as-release.sh` that `~/console` and `~/games/get-games` on the
+  image are the release's archive, file for file;
+- writes the notes with `image-notes.sh`: what the image is, how to write it, what is
+  new (each commit since the last image that changed what goes on a card), what is on
+  it, its sha256, and where to report a problem;
+- publishes `image-VERSION` with `--latest=false`, fetches the file back from its
+  address to check its sha256, and checks the latest release is still a version's;
+- gives, in its summary, the lines for the website's `public/install/image.js`.
+
+Then two places name the image by hand: the root
+[README](../README.md#install-it-on-an-sd-card) and this section. The website's repo
+takes the summary's lines in `public/install/image.js`, and the version, file name,
+size and sum on the page beside it, and is deployed after. The notes can be changed
+once published: `gh release edit image-VERSION --notes-file FILE`.
+
+The same can be done on a Mac with Apple Silicon (Docker Desktop running), as every
+image up to 0.3.8 was:
+
+```sh
+git clone https://github.com/normand1/open-game-console.git fresh   # tags too, for the notes
 fresh/os-image/build.sh                  # ends with check.sh: go on only if it passes
 cd fresh/os-image/deploy
 V=$(cat ../../menu/pi/VERSION)
-xz -T0 -6 -k -c *-open-game-console.img > open-game-console-$V.img.xz    # 5 minutes
+xz -T0 -6 -k -c *-open-game-console.img > open-game-console-$V.img.xz    # 4 to 6 minutes
 shasum -a 256 open-game-console-$V.img.xz > open-game-console-$V.img.xz.sha256
 cp *-open-game-console.info open-game-console-$V.packages.txt
+gh release download v$V --repo normand1/open-game-console --pattern 'console-*.tar.gz'
+../same-as-release.sh *-open-game-console.img console-$V.tar.gz
+../image-notes.sh $V open-game-console-$V.img.xz open-game-console-$V.packages.txt > NOTES.md
 gh release create image-$V --repo normand1/open-game-console --latest=false \
     --title "SD card image, $V" --notes-file NOTES.md \
     open-game-console-$V.img.xz open-game-console-$V.img.xz.sha256 \
     open-game-console-$V.packages.txt
 gh release view --repo normand1/open-game-console    # still the newest version
 ```
-
-The notes say what the image is, how to write it, what is on it, its sha256, and
-where to report a problem: `image-0.3.7`'s are the pattern. Then three places name
-the image: the root [README](../README.md#install-it-on-an-sd-card), this section, and
-the website's repo (`public/install/image.js` and the page beside it), which is
-deployed after.
 
 ## What has and has not been checked
 

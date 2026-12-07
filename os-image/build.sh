@@ -17,7 +17,8 @@
 #   os-image/build.sh --country=GB   the Wi-Fi country the image carries (US unless
 #                                    said); the menu's Wi-Fi screen changes it
 
-# Written for the Mac's bash 3.2.
+# Written for the Mac's bash 3.2, and run on Linux too, by the Image action on one of
+# GitHub's arm64 machines (.github/workflows/image.yml).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -76,7 +77,7 @@ DEV_KEY="${DEV_KEY:-$HOME/.ssh/id_ed25519.pub}"
 COUNTRY=US
 # The work volume and the image both land on the Mac's disk (Docker's disk is a file
 # on it). A build with the console took 14 GB at most, the image included.
-NEEDS_FREE_GB=20
+NEEDS_FREE_GB="${NEEDS_FREE_GB:-20}"
 
 usage() {
 	sed -n '2,17s/^# \{0,1\}//p' "$0"
@@ -182,7 +183,7 @@ arch="$(docker info --format '{{.Architecture}}')"
 if [ "$arch" != aarch64 ] && [ "$arch" != arm64 ]; then
 	# pi-gen's build-docker.sh shows how to register QEMU for this. Not tried here.
 	echo "build.sh: Docker's machine is $arch. This script runs pi-gen natively, on" >&2
-	echo "  arm64 only (an Apple Silicon Mac)." >&2
+	echo "  arm64 only (an Apple Silicon Mac, or an arm64 Linux machine)." >&2
 	exit 1
 fi
 if docker ps -a --format '{{.Names}}' | grep -qx "$CONTAINER"; then
@@ -352,7 +353,9 @@ docker run --rm --privileged --network none --volume "$DEPLOY_DIR:/deploy" \
 		umount /boot-part
 	' fix "$(basename "$IMAGE")"
 
-echo "The image: $IMAGE ($(du -h "$IMAGE" | cut -f 1) on disk, $(($(stat -f %z "$IMAGE") / 1024 / 1024)) MB in all)."
+# Its size from ls, which the Mac and Linux both give the same way (their stat do not).
+bytes="$(ls -ln "$IMAGE" | awk '{ print $5 }')"
+echo "The image: $IMAGE ($(du -h "$IMAGE" | cut -f 1) on disk, $((bytes / 1024 / 1024)) MB in all)."
 check_args=()
 [ "$DEV" = 0 ] || check_args=(--dev)
 check_args+=(--country="$COUNTRY")

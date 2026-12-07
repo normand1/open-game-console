@@ -1,0 +1,200 @@
+name: Image
+
+# Builds the SD card image on one of GitHub's arm64 machines, checks it, and publishes it
+# in a release of its own, image-VERSION: what the website's /install page offers
+# (os-image/README.md, "The published image"). The same build.sh runs here as on a Mac,
+# natively, so pi-gen needs no emulator.
+#
+# To run it: release the version first (the Release action), then Actions, Image, Run
+# workflow, or `gh workflow run image.yml`. With "publish" off it builds and checks the
+# image and publishes nothing, which is how to try a change to the image's stages.
+#
+# The image carries a released version exactly: this stops before building when the
+# console's files on main differ from those of release vVERSION, and before publishing
+# unless the image's files are those of that release's archive (same-as-release.sh).
+# An image's release is never the latest: consoles look for updates at the latest
+# release, which has to be a version's.
+#
+# After it, the website's repo is changed to offer the image: its
+# public/install/image.js and the page beside it, with the values this run's summary
+# gives, then deployed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the image (off, to build and check it only)
+        type: boolean
+        default: true
+
+permissions:
+  contents: write  # the release and its tag
+
+concurrency: image
+
+jobs:
+  image:
+    name: Build, check and publish
+    runs-on: ubuntu-24.04-arm  # free for public repos; build.sh runs pi-gen on arm64 only
+    timeout-minutes: 150
+    env:
+      PUBLISH: ${{ inputs.publish }}
+    steps:
+      - name: Only from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::An image is built from main. This was run from $GITHUB_REF_NAME."
+          exit 1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the tags and history the release notes are written from
+
+      - name: Read the version, and check it is released and its image is not
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat menu/pi/VERSION)
+          released=$(gh release view "v$version" --json isDraft,tagName --jq 'select(.isDraft | not) | .tagName' 2>/dev/null || true)
+          if [ -z "$released" ]; then
+              echo "::error::Version $version is not released. Run the Release action first: an image carries a released version, so that it takes the next one as every console does."
+              exit 1
+          fi
+          git fetch -q --tags origin
+          if ! git diff --quiet "v$version" HEAD -- menu/pi store/pi store/index; then
+              echo "::error::The console's files on main have changed since v$version was released. Raise menu/pi/VERSION and release it, then run this again."
+              git diff --stat "v$version" HEAD -- menu/pi store/pi store/index
+              exit 1
+          fi
+          state=$(gh release view "image-$version" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$state" = false ] && [ "$PUBLISH" = true ]; then
+              echo "::error::image-$version is published already. A new image comes with a new version."
+              exit 1
+          fi
+          if [ "$state" = true ] && [ "$PUBLISH" = true ]; then
+              echo "Clearing a draft of image-$version that an earlier run left."
+              gh release delete "image-$version" --yes --cleanup-tag
+          fi
+          echo "Building the image of $version, from $(git rev-parse --short HEAD)."
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+      - name: Make room
+        run: |
+          # A build takes about 14 GB at its height, the image included, and build.sh
+          # asks for 20 free. The machine comes with toolchains this job does not use.
+          df -h /
+          for dir in /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+              /opt/hostedtoolcache /usr/local/share/boost /usr/share/swift \
+              /usr/local/lib/node_modules /usr/local/share/powershell /opt/microsoft; do
+              if [ -d "$dir" ]; then sudo rm -rf "$dir"; fi
+          done
+          docker system prune -af >/dev/null
+          df -h /
+
+      - name: Build the image
+        run: os-image/build.sh
+
+      - name: Pack it
+        id: pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          image=$(ls os-image/deploy/*-open-game-console.img)
+          out=$RUNNER_TEMP/image
+          mkdir -p "$out"
+          file=open-game-console-$VERSION.img.xz
+          xz -T0 -6 -k -c "$image" >"$out/$file"
+          xz -t "$out/$file"
+          (cd "$out" && sha256sum "$file" >"$file.sha256")
+          unpacked=$(xz -dc "$out/$file" | sha256sum | cut -d ' ' -f 1)
+          [ "$unpacked" = "$(sha256sum "$image" | cut -d ' ' -f 1)" ] || {
+              echo "::error::The packed image does not unpack to the image."
+              exit 1
+          }
+          cp "${image%.img}.info" "$out/open-game-console-$VERSION.packages.txt"
+          ls -ln "$out"
+          {
+              echo "image=$image"
+              echo "out=$out"
+              echo "file=$file"
+          } >>"$GITHUB_OUTPUT"
+
+      - name: Check it holds the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          IMAGE: ${{ steps.pack.outputs.image }}
+        run: |
+          gh release download "v$VERSION" --pattern 'console-*.tar.gz' --dir "$RUNNER_TEMP/release"
+          os-image/same-as-release.sh "$IMAGE" "$RUNNER_TEMP/release/console-$VERSION.tar.gz"
+
+      - name: Write the notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OUT: ${{ steps.pack.outputs.out }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          os-image/image-notes.sh "$VERSION" "$OUT/$FILE" "$OUT/open-game-console-$VERSION.packages.txt" \
+              >"$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+
+      - name: Publish it
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          OUT: ${{ steps.pack.outputs.out }}
+        run: |
+          # gh uploads the files to a draft and only then publishes it.
+          gh release create "image-$VERSION" "$OUT"/* \
+              --target "$GITHUB_SHA" --title "SD card image, $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+
+      - name: Look for it where people download it
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          OUT: ${{ steps.pack.outputs.out }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/image-$VERSION/$FILE
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/fetched.img.xz" "$url"
+          [ "$(sha256sum "$RUNNER_TEMP/fetched.img.xz" | cut -d ' ' -f 1)" = "$(cut -d ' ' -f 1 "$OUT/$FILE.sha256")" ] || {
+              echo "::error::The file at $url is not the one uploaded."
+              exit 1
+          }
+          latest=$(gh release view --json tagName --jq .tagName)
+          case $latest in
+              v*) echo "The latest release is still $latest, where consoles look." ;;
+              *) echo "::error::The latest release is now $latest: consoles look there for updates. Make a version's release the latest again."; exit 1 ;;
+          esac
+
+      - name: Say what to put on the website
+        if: always() && steps.pack.outputs.file != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OUT: ${{ steps.pack.outputs.out }}
+          FILE: ${{ steps.pack.outputs.file }}
+        run: |
+          bytes=$(stat -c %s "$OUT/$FILE")
+          sum=$(cut -d ' ' -f 1 "$OUT/$FILE.sha256")
+          {
+              if [ "$PUBLISH" = true ]; then
+                  echo "### Published image-$VERSION"
+              else
+                  echo "### Built and checked image-$VERSION, and published nothing"
+              fi
+              echo
+              echo "For the website's \`public/install/image.js\`, and the page beside it:"
+              echo
+              echo '```js'
+              echo "  version: '$VERSION',"
+              echo "  file: '$FILE',"
+              echo "  bytes: $bytes,"
+              echo "  sha256: '$sum',"
+              echo "  url: '$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/image-$VERSION/$FILE',"
+              echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
