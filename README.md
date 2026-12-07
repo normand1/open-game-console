@@ -254,8 +254,8 @@ A new console has one entry in its menu: Get Games.
   it, is in
   [What has and has not been checked](os-image/README.md#what-has-and-has-not-been-checked).
   The two since, 0.3.5 and the one offered now, 0.3.7, carry those changes: no Pi has
-  been started from either yet. Each was built in a fresh copy of this repo, with its parts fetched by the
-  build. Nobody outside the project has built one yet.
+  been started from either yet. Each was built in a fresh copy of this repo, with its
+  parts fetched or checked by the build. Nobody outside the project has built one yet.
 - **Releases** are made from main by a GitHub action, the first on 2 Dec 2026. That
   console has taken them from its Update screen and from the question it asks as it
   starts ([Updates](menu/README.md#updates)).
