@@ -1,0 +1,8 @@
+# The console's own list of games, the one Get Games' Motion Tracking reads first: what
+# the feed says of itself. Each game is a file in motion-tracking/ beside this one.
+# README.md beside this file has the format and how the list is published.
+
+title = "Open Game Console"
+description = "Games made for the console, played with the hands and arms in front of a camera."
+link = "https://opengameconsole.org/"
+address = "https://opengameconsole.org/feeds/motion-tracking.xml"

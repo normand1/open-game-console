@@ -1,20 +1,22 @@
-# Punch Quarry: a game played with the camera, made for the console with Open Game Console
-# Motion, as tested on the console. How to add a game, or a test: README.md beside this
-# file.
+# Punch Quarry, in the console's own list of games: the feed Get Games' Motion Tracking
+# reads. How to add a game, or a new version of one: README.md beside this folder.
 
 title = "Punch Quarry"
 author = "David Norman"
+repo = "normand1/punch-quarry"
 page = "https://github.com/normand1/punch-quarry"
 cover = "https://raw.githubusercontent.com/normand1/punch-quarry/9dd94e0f6a9ff03771952dbb7c06f9cdb1460ba4/pi/cover.png"
 description = "You see yourself on the TV with a wall of blocks closing in from every edge, and smash them with your hands. Loot flies out into your inventory, critters pop up beside the blocks and must not be hit, and the game is lost when the wall fills the screen."
 controls = "Hold both hands up for the gloves, then punch. A gamepad leaves"
 input = ["hands"]
+tracker = "0.3.0"
 
-[motion]
+[release]
+version = "0.1.0"
+date = 2026-12-06
 url = "https://github.com/normand1/punch-quarry/releases/download/v0.1.0/punch-quarry-0.1.0.zip"
 sha256 = "5f7d7cebbe2bd132878d9e5390586e50e9a04f0332daa1c2078e0e36ae3abbda"
 size = 1035542
-tracker = "0.3.0"
 
 [[tested_on]]
 board = "Raspberry Pi 4 Model B"

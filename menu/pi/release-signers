@@ -1,18 +1,20 @@
-# Who may sign a release of the console's software, and the index of tested games Get
-# Games fetches, in OpenSSH's allowed-signers form (ssh-keygen(1), "ALLOWED SIGNERS").
-# update.py takes a release only if its manifest was signed by a key here, for this name
-# and the namespace open-game-console-release; the store takes an index only if it was
-# signed for open-game-console-index (store/publish-index.sh). One namespace's signature
-# does not pass for the other's. No private half is in this repo.
+# Who may sign a release of the console's software, the index of tested games Get
+# Games fetches, and the console's own list of games for Motion Tracking, in OpenSSH's
+# allowed-signers form (ssh-keygen(1), "ALLOWED SIGNERS"). update.py takes a release
+# only if its manifest was signed by a key here, for this name and the namespace
+# open-game-console-release; the store takes an index only if it was signed for
+# open-game-console-index (store/publish-index.sh), and the list only if it was signed
+# for open-game-console-feed (feeds/publish.sh). One namespace's signature does not
+# pass for another's. No private half is in this repo.
 #
 # Two keys, either of which may sign a release:
 #   the Mac's      ~/.config/open-game-console/release_ed25519 there, which release.sh
-#                  signs with, and publish-index.sh the index
+#                  signs with, publish-index.sh the index and feeds/publish.sh the list
 #   the Release    the secret RELEASE_SIGNING_KEY of the repo on GitHub, which the Release
 #   action's       action (.github/workflows/release.yml) signs with. Releases only: an
-#                  index signed with it is refused.
+#                  index or a list signed with it is refused.
 #
 # A release carries this file, so a key can be brought in or dropped by a release signed
 # with one that is here, and a console has the new list once it has taken that release.
-release@open-game-console namespaces="open-game-console-release,open-game-console-index" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAVhtNkc2wTCuPZjKmDw/ZyN4m99Nm73X7CV/85rUZzL open game console release
+release@open-game-console namespaces="open-game-console-release,open-game-console-index,open-game-console-feed" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAVhtNkc2wTCuPZjKmDw/ZyN4m99Nm73X7CV/85rUZzL open game console release
 release@open-game-console namespaces="open-game-console-release" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILCW/SuriY0lF7CLyQR64W3FZSHk6vZ9ZtLZmF2AU0Q2 open game console release (GitHub Actions)

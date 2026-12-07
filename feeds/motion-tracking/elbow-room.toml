@@ -1,20 +1,22 @@
-# Elbow Room: a game played with the camera, made for the console with Open Game Console
-# Motion, as tested on the console. How to add a game, or a test: README.md beside this
-# file.
+# Elbow Room, in the console's own list of games: the feed Get Games' Motion Tracking
+# reads. How to add a game, or a new version of one: README.md beside this folder.
 
 title = "Elbow Room"
 author = "David Norman"
+repo = "normand1/elbow-room"
 page = "https://github.com/normand1/elbow-room"
 cover = "https://raw.githubusercontent.com/normand1/elbow-room/3e4d5c7da3025b5738c6b801787916373f56162e/pi/cover.png"
 description = "A party game for two. Stand side by side in front of the TV, see yourselves on it, and play a run of short games against each other with your hands and arms: ten of them, Pop!, Copycat and Cannon Keep among them. Whoever wins the most rounds wins the match. Which game comes next is picked with a gamepad, or a phone as one."
 controls = "Two players, hands up to join. A gamepad or phone picks the games"
 input = ["hands"]
+tracker = "0.3.0"
 
-[motion]
+[release]
+version = "0.1.0"
+date = 2026-12-06
 url = "https://github.com/normand1/elbow-room/releases/download/v0.1.0/elbow-room-0.1.0.zip"
 sha256 = "1460e9c26e62924e20bcca55a4a87ab4b59153a21f7779a7611d1f78a2336e1f"
 size = 1373763
-tracker = "0.3.0"
 
 [[tested_on]]
 board = "Raspberry Pi 4 Model B"

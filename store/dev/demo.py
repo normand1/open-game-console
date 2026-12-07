@@ -8,17 +8,19 @@ code "demo"). Nothing is downloaded from itch.io but the two cover pictures: the
 stand-in "installs" a few small files, slowly enough to watch the bar.
 
 Each game has two files on the stand-in's itch.io: the one the index names, and an
-older one. With --older the store's list names the older one. Install with --older and
---keep, then run again on the same folder without --older, and the games offer an
-update. --keep-free sets the room an install must leave free (STORE_KEEP_FREE): more
+older one. With --older the store's list names the older one, and Motion Tracking's
+list names version 0.0.1 of each of its games. Install with --older and --keep, then
+run again on the same folder without --older, and the games offer an update. --keep-free sets the room an install must leave free (STORE_KEEP_FREE): more
 than the disk has, and every install is refused.
 
 It is the real main.py, web server and page; only butler and itch.io are played by
 fake_butlerd.py. Its PortMaster source is the real one: it fetches PortMaster's list
 from GitHub, and installs a port from there if asked. Its Motion Tracking source is
-the real one too, fed stand-ins served from this machine: a small zip for each of the
-index's games, and for the hand tracker a stand-in file, `python3 -m venv` and pip
-(fake_tracker.py), slow enough to watch each step's bar. --tracker-pace sets how slow.
+the real one too, fed stand-ins served from this machine: the console's own list of
+games as it ships (../index/motion-tracking.xml) with a small zip for each game, a
+second list to add from a phone (its address is printed), and for the hand tracker a
+stand-in file, `python3 -m venv` and pip (fake_tracker.py), slow enough to watch each
+step's bar. --tracker-pace sets how slow.
 Everything it writes goes in a temporary folder, its home folder too, removed at the
 end unless --keep names one.
 """
@@ -39,8 +41,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "pi" / "backend"))
 
 import fake_tracker  # noqa: E402
+import feeds  # noqa: E402
 
 PLAYER = {"id": 7, "user": {"id": 7, "username": "demo", "displayName": "Demo Player"}}
 
@@ -120,29 +124,40 @@ def main() -> int:
         "files": {"962": {"LanternNight": elf(0xB7)}}}
     (root / "world.json").write_text(json.dumps(world))
 
-    # Motion Tracking, as the stand-ins play it: a small zip in place of each game's own,
-    # its picture, and the hand tracker's file, in a folder served from this machine
-    # (STORE_MOTION_MIRROR). A file is kept only if it is the one pinned, so the index
-    # this store reads, and the tracker's pins, name the stand-ins.
+    # Motion Tracking, as the stand-ins play it: the console's own list as it ships, with a
+    # small zip in place of each game's own and its picture, and a second list, served
+    # from this machine with the hand tracker's file (STORE_MOTION_MIRROR). The store
+    # reads its own list from a file (STORE_FEED), and takes plain http here.
     def pin(name: str, data: bytes) -> dict:
         (mirror / name).write_bytes(data)
         return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
     mirror = root / "mirror"
     mirror.mkdir(exist_ok=True)
+    files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
+        type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *_: None}), directory=str(mirror)))
+    threading.Thread(target=files.serve_forever, daemon=True).start()
+    served = f"http://127.0.0.1:{files.server_address[1]}"
     picture = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
-    for game in index["games"]:
-        if "motion" in game:
-            name = game["motion"]["url"].rsplit("/", 1)[-1]
-            game["motion"].update(pin(name, fake_tracker.cartridge(game["title"])))
-            (mirror / f"{game['id']}-cover.png").write_bytes(picture)
+    own = feeds.parse((HERE.parent / "index" / "motion-tracking.xml").read_bytes(), print, official=True)
+    games_listed = []
+    for game in own["games"]:
+        version = "0.0.1" if options.older else game["version"]
+        name = f"{game['id']}-{version}.zip"
+        data = fake_tracker.cartridge(game["title"] + (" (older)" if options.older else ""))
+        (mirror / f"{game['id']}-cover.png").write_bytes(picture)
+        games_listed.append(dict(game, version=version, url=f"{served}/{name}", cover=f"{served}/{game['id']}-cover.png",
+                                 tested=[dict(test, memory=str(test["memory"])) for test in game["tested_on"]],
+                                 **pin(name, data)))
+    (root / "motion-tracking.xml").write_bytes(fake_tracker.feed(own["title"], games_listed))
+    snake = dict(pin("snake-1.0.zip", fake_tracker.cartridge("Snake")), id="snake", title="Snake", version="1.0",
+                 url=f"{served}/snake-1.0.zip", author="Robin", input=["pad"],
+                 description="A snake that grows. Played with a gamepad.", controls="D-pad turns")
+    (mirror / "more-games.xml").write_bytes(fake_tracker.feed("Robin's games", [snake]))
     wheel = "open_game_console_motion-0.3.0-py3-none-any.whl"
     pins = {"wheel": dict(pin(wheel, b"PK the stand-in for the hand tracker"), version="0.3.0",
                           url="https://github.com/normand1/open-game-console-motion/releases/download/v0.3.0/" + wheel),
             "needs": ["litert==2.3.0", "numpy==2.5.5", "pillow==13.0.0"],
             "python": str(fake_tracker.put(root))}
-    files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
-        type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *_: None}), directory=str(mirror)))
-    threading.Thread(target=files.serve_forever, daemon=True).start()
     (root / "index.json").write_text(json.dumps(index))
     if options.older:
         for game in index["games"]:
@@ -159,7 +174,7 @@ def main() -> int:
         STORE_BUTLER=json.dumps([sys.executable, str(HERE / "fake_butlerd.py"), "daemon", "--json",
                                  "--dbpath", str(home / "butler.db")]),
         STORE_INDEX=str(root / ("index-older.json" if options.older else "index.json")),
-        STORE_MOTION_MIRROR=f"http://127.0.0.1:{files.server_address[1]}",
+        STORE_MOTION_MIRROR=served, STORE_FEED=str(root / "motion-tracking.xml"), STORE_FEED_HTTP="1",
         STORE_TRACKER=json.dumps(pins), PIP_PACE=str(options.tracker_pace),
     )
     if not options.screen:
@@ -168,6 +183,7 @@ def main() -> int:
         env["STORE_KEEP_FREE"] = str(options.keep_free)
     env["STORE_HARDWARE"] = options.hardware
     print(f"store demo: http://localhost:{options.port}   (files in {root})", flush=True)
+    print(f"a list of games to add in Motion Tracking: {served}/more-games.xml", flush=True)
     store = subprocess.Popen([sys.executable, str(HERE.parent / "pi" / "backend" / "main.py")], env=env)
     # Stopping the demo stops the store, which closes its daemon in turn.
     signal.signal(signal.SIGTERM, lambda *_: store.terminate())

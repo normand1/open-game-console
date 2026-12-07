@@ -127,6 +127,18 @@ main { padding: 12px 12px 24px; min-width: 0; }
 #find input { margin: 0; flex: 1 1 auto; min-width: 0; }
 #find button { flex: 0 0 auto; }
 #filters:empty { display: none; }
+/* A source that takes lists of games (Motion Tracking): which it reads, and a way to
+   add one or take one away, in a sheet of its own. */
+#lists { display: none; gap: 10px; margin: 0 0 14px; align-items: center; justify-content: space-between; }
+#lists.on { display: flex; }
+#lists p { margin: 0; color: var(--mist); font-size: 20px; min-width: 0; overflow-wrap: anywhere; }
+#lists button { flex: 0 0 auto; }
+.alist { padding: 10px 0; border-top: 2px solid var(--field); }
+.alist b { font-weight: 400; display: block; overflow-wrap: anywhere; }
+.alist .mist { font-size: 18px; overflow-wrap: anywhere; }
+.alist .acts { margin: 8px 0 0; }
+#listadd { display: grid; gap: 10px; margin: 6px 0 10px; padding-top: 12px; border-top: 2px solid var(--field); }
+#listadd input { margin: 0; }
 .seg { background: var(--field-dark); color: var(--mist); box-shadow: none; padding: 8px 16px 10px; font-size: 20px; }
 .seg:active { transform: none; }
 .seg.on { background: var(--bone); color: var(--shell); }
@@ -267,6 +279,10 @@ input {
         spellcheck="false" maxlength="60" placeholder="Search for a game" aria-label="Search for a game">
       <button class="main" id="findgo">Search</button>
     </form>
+    <div id="lists">
+      <p id="listswords"></p>
+      <button id="listsgo">Lists</button>
+    </div>
     <div id="gate">
       <p id="gatewords"></p>
       <button class="main" id="gatego">Sign in</button>
@@ -283,6 +299,7 @@ input {
 <div class="sheet" id="detail"><div class="box" id="detailbox"></div></div>
 <div class="sheet" id="meaning"><div class="box" id="meaningbox"></div></div>
 <div class="sheet" id="offer"><div class="box" id="offerbox"></div></div>
+<div class="sheet" id="listsheet"><div class="box" id="listsbox"></div></div>
 
 <div class="sheet" id="tvsheet">
   <div class="box">
@@ -464,6 +481,7 @@ async function pull() {
     if (choice === null) choice = state.filter || 'all';
     if (state.rev !== shown) { shown = state.rev; draw(); }
     drawNotice();                        // the store's own words come and go with no change to the source
+    if (listsOpen) drawLists();
     if (greeting) {
       const greet = greeting === source && gated();
       greeting = '';
@@ -662,7 +680,7 @@ function openSource(id, greet, tell = true) {
   shelf = null; shelfRev = -1; shelfOf = ''; shelfChoice = ''; shelfDepth = 0;
   for (const [, held] of items) held.el.remove();
   items.clear();
-  closeSheet('detail'); closeSheet('meaning');
+  closeSheet('detail'); closeSheet('meaning'); closeLists();
   $('findq').value = '';
   shown = -1;
   if (tell) post('/api/source', {source: id}).catch(() => {});
@@ -711,6 +729,7 @@ function draw() {
   $('gate').classList.toggle('on', gated());
   $('gatewords').textContent = gated() ? GATES[source] || 'Sign in to see its games.' : '';
   $('find').classList.toggle('on', !!state.searches);
+  drawListsBar();
   if (state.searches && document.activeElement !== $('findq') && !$('findq').value) $('findq').value = state.query || '';
   drawSections();
 }
@@ -967,6 +986,106 @@ async function act(press) {
   await pull();
 }
 
+// --- Lists of games ------------------------------------------------------------------
+// A source that takes lists (Motion Tracking, "addsLists"): a line over its games
+// saying which it reads, and a sheet to add one by its address or take one away. Only
+// a phone the TV's code has trusted may: the console answers anything else with words
+// that say how to become one.
+let listsOpen = false;
+let listsDrawn = '';
+let listsSaid = '';     // what the last add or take-away said, in the sheet
+let listsBusy = false;  // an address is being read
+function drawListsBar() {
+  const on = !!state.addsLists;
+  $('lists').classList.toggle('on', on);
+  if (!on) return;
+  const lists = state.lists || [];
+  $('listswords').textContent = lists.length > 1 ? 'From ' + lists.length + ' lists of games'
+    : 'From the console\'s own list of games';
+}
+$('listsgo').onclick = () => { listsOpen = true; listsDrawn = ''; listsSaid = ''; drawLists(); };
+function closeLists() { listsOpen = false; listsDrawn = ''; $('listsheet').classList.remove('on'); }
+$('listsheet').addEventListener('click', (event) => { if (event.target === $('listsheet')) closeLists(); });
+function drawLists() {
+  if (!listsOpen || !state || !state.addsLists) { closeLists(); return; }
+  const drawn = JSON.stringify([state.lists, state.listsBusy, listsSaid, listsBusy, asking]);
+  if (drawn === listsDrawn) return;
+  const typed = $('listurl') ? $('listurl').value : '';
+  const typing = document.activeElement === $('listurl');
+  listsDrawn = drawn;
+  const box = $('listsbox');
+  box.textContent = '';
+  box.append(el('h2', 'big', 'Lists of games'),
+             el('p', '', 'The games here come from lists of them. Add another by its address: a list is a feed, ' +
+                         'as its maker will tell you.'));
+  for (const one of state.lists || []) {
+    const line = el('div', 'alist');
+    line.append(el('b', '', one.title));
+    line.append(el('div', 'mist', one.official ? 'The console\'s own list' : one.url));
+    let count = one.games === 1 ? '1 game' : one.games + ' games';
+    if (one.leftOut) count += ', and ' + one.leftOut + ' left out: the console\'s log says why';
+    line.append(el('div', 'mist', count));
+    if (one.said) line.append(el('div', 'mist', one.said));
+    if (!one.official) {
+      const key = 'list:' + one.id;
+      const sure = asking === key && Date.now() < askingUntil;
+      const off = el('button', sure ? 'main' : '', sure ? 'Tap again to take it away' : 'Take it away');
+      off.onclick = () => {
+        if (asking === key && Date.now() < askingUntil) {
+          asking = '';
+          listsSaid = '';
+          act(async () => {
+            try { await post('/api/lists/remove', {source: source, id: one.id}); listsSaid = one.title + ' is taken away. Its games you installed stay.'; }
+            catch (e) { listsSaid = e.message; }
+          });
+          return;
+        }
+        asking = key; askingUntil = Date.now() + 4000; drawLists();
+        setTimeout(() => { if (asking === key && Date.now() >= askingUntil) { asking = ''; drawLists(); } }, 4100);
+      };
+      const acts = el('div', 'acts');
+      acts.append(off);
+      line.append(acts);
+    }
+    box.append(line);
+  }
+  if (state.listsBusy) box.append(el('p', 'mist', 'Fetching the lists again\u2026'));
+  const form = el('form');
+  form.id = 'listadd';
+  form.noValidate = true;  // the console says what is wrong with an address, in its own words
+  const field = el('input');
+  field.id = 'listurl'; field.type = 'url'; field.inputMode = 'url'; field.placeholder = 'https://';
+  field.autocomplete = 'off'; field.autocapitalize = 'off'; field.spellcheck = false; field.maxLength = 400;
+  field.setAttribute('aria-label', 'The address of a list of games');
+  field.value = typed;
+  const go = el('button', 'main', listsBusy ? 'Reading it\u2026' : 'Add this list');
+  go.disabled = listsBusy;
+  form.append(field, go);
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const url = field.value.trim();
+    listsBusy = true; listsSaid = ''; drawLists();
+    try {
+      const got = await post('/api/lists/add', {source: source, url: url});
+      listsSaid = 'Added ' + got.title + ', with ' + (got.games === 1 ? '1 game' : got.games + ' games') + '.';
+      field.value = '';
+      if ($('listurl')) $('listurl').value = '';
+    } catch (e) { listsSaid = e.message; }
+    listsBusy = false;
+    shown = -1;
+    await pull();
+    drawLists();
+  };
+  box.append(form);
+  if (listsSaid) box.append(el('div', 'say', listsSaid));
+  if (state.listsNote) box.append(el('p', 'mist', state.listsNote));
+  const close = el('button', 'quiet close', 'Close');
+  close.onclick = closeLists;
+  box.append(close);
+  $('listsheet').classList.add('on');
+  if (typing) { $('listurl').focus(); }
+}
+
 // --- A game's details --------------------------------------------------------------
 function find(key) {
   return shelf && shelf.rows.find((game) => game.key === key);
@@ -994,6 +1113,13 @@ function showDetail(key) {
   const facts = el('div', 'facts');
   if (game.controls) facts.append(el('div', '', game.controls));
   if (game.size) facts.append(el('div', '', amount(game.size) + ' to download'));
+  // A game from a list of them (Motion Tracking): its version, the one installed where
+  // a newer is listed, and the list it is from, when that is not the console's own.
+  if (game.update && game.installed) facts.append(el('div', '', 'Version ' + game.installed + ' installed, ' + game.version + ' to update to'));
+  else if (game.update && game.version) facts.append(el('div', '', 'Version ' + game.version + ' to update to'));
+  else if (game.state === 'installed' && game.installed) facts.append(el('div', '', 'Version ' + game.installed));
+  else if (game.version) facts.append(el('div', '', 'Version ' + game.version));
+  if (game.list && !game.official) facts.append(el('div', '', 'From the list ' + game.list + ', added on this console'));
   if (facts.children.length) box.append(facts);
   if (said) box.append(el('div', 'say', said));
   else if (game.error) box.append(el('div', 'say', game.error));

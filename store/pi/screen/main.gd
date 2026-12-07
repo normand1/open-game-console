@@ -915,6 +915,9 @@ func _draw_detail(game: Dictionary) -> void:
 		var level := str(badge.get("level", ""))
 		_mark(DETAIL_LEFT, y - 8.0, level)
 		_text(_small, SMALL, str(badge.get("label", "")), DETAIL_LEFT + MARK + 5.0, y, _mark_colour(level))
+		var version := _version_words(game)
+		if not version.is_empty():
+			_text(_small, SMALL, version, DETAIL_LEFT + DETAIL_WIDTH, y, MIST, 1)
 		y += LINE
 	y += 4.0
 	var stages: Variant = game.get("stages")
@@ -939,6 +942,19 @@ func _draw_detail(game: Dictionary) -> void:
 			return
 		_text(_small, SMALL, line, DETAIL_LEFT, y, BEZEL if not wrong.is_empty() else MIST)
 		y += LINE
+
+
+## A game's version, for a game from a list of them (Motion Tracking), beside its badge:
+## the one to update to where a list names a higher one, else the one installed, else
+## the list's. "" for a game with none.
+func _version_words(game: Dictionary) -> String:
+	var listed := str(game.get("version", ""))
+	var have := str(game.get("installed", ""))
+	if bool(game.get("update", false)) and not listed.is_empty():
+		return "update to " + listed
+	if str(game.get("state", "")) == "installed" and not have.is_empty():
+		return "version " + have
+	return "" if listed.is_empty() else "version " + listed
 
 
 ## An install with steps of its own, in place of what the game is (a row's "stages": a

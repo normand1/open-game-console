@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:console="https://opengameconsole.org/feeds/1" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Open Game Console</title>
+    <link>https://opengameconsole.org/</link>
+    <description>Games made for the console, played with the hands and arms in front of a camera.</description>
+    <atom:link href="https://opengameconsole.org/feeds/motion-tracking.xml" rel="self" type="application/rss+xml"/>
+    <docs>https://github.com/normand1/open-game-console/blob/main/feeds/README.md</docs>
+    <lastBuildDate>Sun, 06 Dec 2026 00:00:00 +0000</lastBuildDate>
+    <item>
+      <title>Elbow Room</title>
+      <link>https://github.com/normand1/elbow-room</link>
+      <description>A party game for two. Stand side by side in front of the TV, see yourselves on it, and play a run of short games against each other with your hands and arms: ten of them, Pop!, Copycat and Cannon Keep among them. Whoever wins the most rounds wins the match. Which game comes next is picked with a gamepad, or a phone as one.</description>
+      <dc:creator>David Norman</dc:creator>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+      <guid isPermaLink="false">elbow-room@0.1.0</guid>
+      <enclosure url="https://github.com/normand1/elbow-room/releases/download/v0.1.0/elbow-room-0.1.0.zip" length="1373763" type="application/zip"/>
+      <media:thumbnail url="https://raw.githubusercontent.com/normand1/elbow-room/3e4d5c7da3025b5738c6b801787916373f56162e/pi/cover.png"/>
+      <console:id>elbow-room</console:id>
+      <console:version>0.1.0</console:version>
+      <console:sha256>1460e9c26e62924e20bcca55a4a87ab4b59153a21f7779a7611d1f78a2336e1f</console:sha256>
+      <console:input>hands</console:input>
+      <console:controls>Two players, hands up to join. A gamepad or phone picks the games</console:controls>
+      <console:tracker>0.3.0</console:tracker>
+      <console:tested board="Raspberry Pi 4 Model B" memory="4" os="Raspberry Pi OS Lite 64-bit (Debian 13)" date="2026-11-24" note="Played by stand-ins: no person has played it yet. Measured before players were picked by their hands held up.">60 frames a second in all ten games from the menu on the TV, with the tracker following a clip of two people 29 times a second. Two matches of five minutes.</console:tested>
+    </item>
+    <item>
+      <title>Punch Quarry</title>
+      <link>https://github.com/normand1/punch-quarry</link>
+      <description>You see yourself on the TV with a wall of blocks closing in from every edge, and smash them with your hands. Loot flies out into your inventory, critters pop up beside the blocks and must not be hit, and the game is lost when the wall fills the screen.</description>
+      <dc:creator>David Norman</dc:creator>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+      <guid isPermaLink="false">punch-quarry@0.1.0</guid>
+      <enclosure url="https://github.com/normand1/punch-quarry/releases/download/v0.1.0/punch-quarry-0.1.0.zip" length="1035542" type="application/zip"/>
+      <media:thumbnail url="https://raw.githubusercontent.com/normand1/punch-quarry/9dd94e0f6a9ff03771952dbb7c06f9cdb1460ba4/pi/cover.png"/>
+      <console:id>punch-quarry</console:id>
+      <console:version>0.1.0</console:version>
+      <console:sha256>5f7d7cebbe2bd132878d9e5390586e50e9a04f0332daa1c2078e0e36ae3abbda</console:sha256>
+      <console:input>hands</console:input>
+      <console:controls>Hold both hands up for the gloves, then punch. A gamepad leaves</console:controls>
+      <console:tracker>0.3.0</console:tracker>
+      <console:tested board="Raspberry Pi 4 Model B" memory="1" os="Raspberry Pi OS Lite 64-bit (Debian 13)" date="2026-11-20" note="An earlier build, which followed fingers. This one follows arms: 61 frames a second and 30 looks a second on a Pi 5 with no screen, 29 Nov 2026.">60 frames a second from the menu on the TV, with the tracker following a clip of two hands 16 times a second. Starts in 3 seconds.</console:tested>
+    </item>
+    <item>
+      <title>Spark Parade</title>
+      <link>https://github.com/normand1/spark-parade</link>
+      <description>Played to music. You see yourself on the TV with a sparkler in each hand. Notes fly out to your reach in time with a song, and you swipe each one with the hand of its colour, the way it points, on the beat. Three songs, each at three levels.</description>
+      <dc:creator>David Norman</dc:creator>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+      <guid isPermaLink="false">spark-parade@0.1.0</guid>
+      <enclosure url="https://github.com/normand1/spark-parade/releases/download/v0.1.0/spark-parade-0.1.0.zip" length="15148872" type="application/zip"/>
+      <media:thumbnail url="https://raw.githubusercontent.com/normand1/spark-parade/002bcb83edd2b6cb1fc9b90053474a5394e347e0/pi/cover.png"/>
+      <console:id>spark-parade</console:id>
+      <console:version>0.1.0</console:version>
+      <console:sha256>74d233415fe5fa8b9998d90af70c7c4b93eb3739aabc9425b6ba3b2b2978d71c</console:sha256>
+      <console:input>hands</console:input>
+      <console:controls>Swipe each note with the hand of its colour. A gamepad leaves</console:controls>
+      <console:tracker>0.3.0</console:tracker>
+      <console:tested board="Raspberry Pi 4 Model B" memory="4" os="Raspberry Pi OS Lite 64-bit (Debian 13)" date="2026-11-25" note="Played by a stand-in while the tracker followed a clip of a person: no person has played it yet.">60 frames a second through three songs from the menu on the TV at 1080p, beside the tracker's 28 looks a second. The song's clock stayed 2 ms from the game's.</console:tested>
+    </item>
+    <item>
+      <title>Wizard Siege: The Hollow Bell</title>
+      <link>https://github.com/normand1/the-hollow-bell</link>
+      <description>A first-person chapter of Wizard Siege that walks itself, cast with your arms. Hold an arm out or up to choose a rune, then touch the points of its sign to cast it; raise both hands to charge a stronger spell. Two chapters: the keep of Skarnhold, and the Greywood, to the pool under its falls.</description>
+      <dc:creator>David Norman</dc:creator>
+      <pubDate>Sun, 06 Dec 2026 00:00:00 +0000</pubDate>
+      <guid isPermaLink="false">the-hollow-bell@0.1.0</guid>
+      <enclosure url="https://github.com/normand1/the-hollow-bell/releases/download/v0.1.0/the-hollow-bell-0.1.0.zip" length="15915554" type="application/zip"/>
+      <media:thumbnail url="https://raw.githubusercontent.com/normand1/the-hollow-bell/3c99a76a98b68a9c6797302a216bc8051d61dbec/cover.png"/>
+      <console:id>the-hollow-bell</console:id>
+      <console:version>0.1.0</console:version>
+      <console:sha256>ca56b6dd24561a512c1cec650cb32c16f2187c19688507809ea23ef9c99d692a</console:sha256>
+      <console:input>hands pad keyboard</console:input>
+      <console:controls>Arm poses choose runes, their signs cast. Or a gamepad or keyboard</console:controls>
+      <console:tracker>0.3.0</console:tracker>
+      <console:tested board="Raspberry Pi 5" memory="4" os="Raspberry Pi OS Lite 64-bit (Debian 13)" date="2026-11-29" note="49 seconds of play, before an arm had to come away after a cast. The second chapter, the Greywood, has not been measured on a TV.">The first chapter drew 58 to 60 frames a second on the TV with a person casting, beside the tracker's 30 looks a second. All four runes cast by their signs.</console:tested>
+    </item>
+  </channel>
+</rss>

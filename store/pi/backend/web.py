@@ -29,6 +29,10 @@ before there were others: a phone with an older page open keeps working.
                             may be the whole address its sign-in ended on
     POST /api/signout       {"source"}
     POST /api/owned/again   {"source"}: ask for the account's games again
+  A source that takes lists of games (Motion Tracking, "addsLists" in its state):
+    POST /api/lists/add     {"source", "url"} -> {"id", "title", "games"}: a list read
+                            and kept, or a 400 saying why not
+    POST /api/lists/remove  {"source", "id"}: a list the owner added, taken away
   A source that searches (the Internet Archive, "searches" in its state):
     POST /api/search        {"source", "q"} -> {"found": N}; the results become its
                             "search" section, which both screens then show
@@ -68,10 +72,12 @@ KINDS = {".png": "image/png", ".jpg": "image/jpeg"}
 # The console's two fonts, beside the page (the menu's remote serves them at these names too).
 FONTS = ("/jersey10.ttf", "/jersey25.ttf")
 # The calls only a trusted phone may make.
-GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout", "/api/turn-on")
+GUARDED = ("/api/install", "/api/update", "/api/remove", "/api/signout", "/api/turn-on",
+           "/api/lists/add", "/api/lists/remove")
 # The calls for one source, named in their body ("source", itch.io when it is not).
 SOURCED = ("/api/install", "/api/update", "/api/cancel", "/api/remove", "/api/section",
-           "/api/signin/start", "/api/signin", "/api/signout", "/api/owned/again", "/api/search")
+           "/api/signin/start", "/api/signin", "/api/signout", "/api/owned/again", "/api/search",
+           "/api/lists/add", "/api/lists/remove")
 # The calls that take the screens somewhere else: the game the menu opened Get Games on
 # (hub.show) is then no longer where they are. And the calls that are no press at all.
 MOVES = ("/api/source", "/api/section", "/api/search")
@@ -281,8 +287,14 @@ def serve(hub: Hub, page: Path, port: int, log: Callable[[str], None],
                 return source.signin_start()
             if path == "/api/signin":
                 return source.signin_finish(code=str(body.get("code") or ""), key=str(body.get("key") or ""))
+            if path.startswith("/api/lists/") and not hasattr(source, "add_list"):
+                raise Refused("That place takes no lists of games.")
+            if path == "/api/lists/add":
+                return dict(source.add_list(body.get("url")), ok=True)
             if path == "/api/signout":
                 source.signout()
+            elif path == "/api/lists/remove":
+                source.remove_list(body.get("id"))
             elif path == "/api/install":
                 if "itch" in body and source is itch:  # one of the account's games, not tested
                     itch.install_untested(body.get("itch"))

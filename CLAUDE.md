@@ -267,13 +267,22 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     control folder (`store/pi/portmaster`), or as its test says.
   - Motion Tracking: the games played with the camera (Punch Quarry, Elbow Room, Spark
     Parade and The Hollow Bell, their publisher shown as David Norman: the owner asked
-    for both on 6 Dec 2026). Each is a zip in a release of the game's own repo, pinned
-    in the index by its size and SHA-256 (a `[motion]` table in `tested-games/`). The
+    for both on 6 Dec 2026), read from lists of games that are RSS feeds (the owner
+    asked for that the same day, in place of pins in the index). The console's own
+    list is built from `feeds/` (`feeds/build.py`, which also finds each game's newer
+    releases on GitHub) and served signed from
+    `https://opengameconsole.org/feeds/motion-tracking.xml`, with the store's shipped
+    copy (`store/index/motion-tracking.xml`) shown when it cannot be fetched; a phone
+    the TV trusts adds other lists by their address. A game's version decides its
+    updates: [feeds/README.md](feeds/README.md) is the standard, and has how to
+    publish the list. Each game is a zip in a release of the game's own repo, pinned
+    in its list by its size and SHA-256. The
     first one installed fetches the hand tracker too (`store/pi/backend/tracker.py`:
     its wheel from the library's release, pinned in the code, then pip at pinned
     versions), told step by step on the phone and the TV: 26 seconds on a Pi 5.
     [Motion Tracking](store/README.md#motion-tracking) has what is checked: all four
-    installed from GitHub on a Pi 5 with no screen, and none from the menu on a TV.
+    installed from GitHub on a Pi 5 with no screen, and none from the menu on a TV;
+    lists and versions on the Mac only.
   - GOG: the player's own GOG.com games that run here, on the console's own ScummVM
     or DOSBox, or a Linux build through Box64. Off until a console's owner turns it
     on: it signs in as GOG Galaxy does, which GOG's terms forbid

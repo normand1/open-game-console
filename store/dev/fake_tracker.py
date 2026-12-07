@@ -95,3 +95,34 @@ def cartridge(title: str, more: dict = None, inside: str = "") -> bytes:
              "app/project.godot": "[application]\n", "app/main.gd": "extends Node\n"}
     files.update(more or {})
     return zipped({inside + name: data for name, data in files.items()})
+
+
+def feed(title: str, games: list, link: str = "https://example.com/") -> bytes:
+    """A list of games, as feeds/README.md has it: each game a dict of "id", "title",
+    "version", "url", "size", "sha256", and any of "author", "page", "cover",
+    "description", "controls", "input" (a list), "tracker" and "tested" (each a dict
+    of the <console:tested> line's attributes, its "result" its words)."""
+    from xml.sax.saxutils import escape, quoteattr
+
+    def line(tag: str, text: object) -> str:
+        return f"<{tag}>{escape(str(text))}</{tag}>" if text not in (None, "") else ""
+
+    items = []
+    for game in games:
+        tests = "".join(
+            "<console:tested " + " ".join(f"{k}={quoteattr(str(v))}" for k, v in test.items() if k != "result")
+            + f">{escape(test['result'])}</console:tested>" for test in game.get("tested", []))
+        items.append(
+            "<item>" + line("title", game["title"]) + line("link", game.get("page")) + line("description", game.get("description"))
+            + line("dc:creator", game.get("author")) + f'<guid isPermaLink="false">{game["id"]}@{game["version"]}</guid>'
+            + f'<enclosure url={quoteattr(game["url"])} length="{game["size"]}" type="application/zip"/>'
+            + (f'<media:thumbnail url={quoteattr(game["cover"])}/>' if game.get("cover") else "")
+            + line("console:id", game["id"]) + line("console:version", game["version"])
+            + line("console:sha256", game["sha256"]) + line("console:input", " ".join(game.get("input", [])))
+            + line("console:controls", game.get("controls")) + line("console:tracker", game.get("tracker"))
+            + tests + "</item>")
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<rss version="2.0" xmlns:console="https://opengameconsole.org/feeds/1" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">'
+            f"<channel>{line('title', title)}{line('link', link)}<description>Games.</description>"
+            + "".join(items) + "</channel></rss>\n").encode("utf-8")

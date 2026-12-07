@@ -1,20 +1,22 @@
-# Spark Parade: a game played with the camera, made for the console with Open Game Console
-# Motion, as tested on the console. How to add a game, or a test: README.md beside this
-# file.
+# Spark Parade, in the console's own list of games: the feed Get Games' Motion Tracking
+# reads. How to add a game, or a new version of one: README.md beside this folder.
 
 title = "Spark Parade"
 author = "David Norman"
+repo = "normand1/spark-parade"
 page = "https://github.com/normand1/spark-parade"
 cover = "https://raw.githubusercontent.com/normand1/spark-parade/002bcb83edd2b6cb1fc9b90053474a5394e347e0/pi/cover.png"
 description = "Played to music. You see yourself on the TV with a sparkler in each hand. Notes fly out to your reach in time with a song, and you swipe each one with the hand of its colour, the way it points, on the beat. Three songs, each at three levels."
 controls = "Swipe each note with the hand of its colour. A gamepad leaves"
 input = ["hands"]
+tracker = "0.3.0"
 
-[motion]
+[release]
+version = "0.1.0"
+date = 2026-12-06
 url = "https://github.com/normand1/spark-parade/releases/download/v0.1.0/spark-parade-0.1.0.zip"
 sha256 = "74d233415fe5fa8b9998d90af70c7c4b93eb3739aabc9425b6ba3b2b2978d71c"
 size = 15148872
-tracker = "0.3.0"
 
 [[tested_on]]
 board = "Raspberry Pi 4 Model B"

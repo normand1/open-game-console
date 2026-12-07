@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Get Games: the console's store, with games from several sources (hub.py): itch.io,
-PortMaster, Motion Tracking (the games played with the camera, motion.py), and GOG and
+PortMaster, Motion Tracking (games made for the console from lists of them, most played
+with the camera: motion.py), and GOG and
 the Internet Archive where config.json turns them on (gog.py and archive.py say why
 they are off). A console's owner turns either on from a phone,
 in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh).
@@ -27,10 +28,16 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_SCREEN     "0" for no TV screen (tests, a look from a laptop)
     STORE_KEEP_FREE  bytes an install must leave free on the card  1000000000
     STORE_PORTMASTER PortMaster's list of ports, an address          its latest release's ports.json
-    STORE_MOTION_MIRROR  an address to fetch Motion Tracking's games, their     each file's own
-                     pictures and the hand tracker from, by file name:
-                     each is still checked against its SHA-256 (tests,
-                     and a file tried before it is published)
+    STORE_FEED       Motion Tracking's own list of games, a file or   motion.FEED, on
+                     a URL (config.json's "motion_feed" comes first)  opengameconsole.org,
+                     A file is read as it is; a URL's list must be    else the one that
+                     signed, as the index is                          ships
+    STORE_FEED_HTTP  "1" to let lists and their games be at plain    https only
+                     http addresses (tests, the page tried on a
+                     computer)
+    STORE_MOTION_MIRROR  an address to fetch the hand tracker's file   its release on GitHub
+                     from, by name: still checked against its SHA-256
+                     (tests, and a tracker tried before it is published)
     STORE_TRACKER    the hand tracker's pins and the program that makes   tracker.py's own, and
                      its environment, as JSON: {"wheel", "needs",        python3
                      "python"} (tests, and the page tried on a computer)
@@ -247,11 +254,16 @@ def main() -> int:
                                   hardware=store.hardware, keep_free=keep_free, card=card,
                                   list_url=os.environ.get("STORE_PORTMASTER") or portmaster.LIST_URL,
                                   console=console, address=address)
-    # The games played with the camera, and the hand tracker the first of them fetches.
+    # Games made for the console, from its own list and any its owner adds, and the hand
+    # tracker the first of them fetches.
     mirror = os.environ.get("STORE_MOTION_MIRROR") or ""
     pins = json.loads(os.environ.get("STORE_TRACKER") or "{}")
+    shipped_feed = bundled.with_name("motion-tracking.xml")
     hands = motion.Motion(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,
-                          card=card, console=console, address=address, mirror=mirror,
+                          card=card, console=console, address=address, signers=signers,
+                          feed=str(config.get("motion_feed") or os.environ.get("STORE_FEED") or motion.FEED),
+                          bundled=shipped_feed if shipped_feed.is_file() else None,
+                          http=os.environ.get("STORE_FEED_HTTP") == "1",
                           tracker=tracker.Tracker(work=home / "motion" / "downloads", log=log, mirror=mirror,
                                                   wheel=pins.get("wheel"), needs=tuple(pins.get("needs") or tracker.NEEDS),
                                                   python=pins.get("python") or "python3"))

@@ -293,6 +293,15 @@ down with the game (in its README, if it has one).
 
 - **As a folder.** The game's folder is the whole of it. Zip it, and anyone puts it on
   a stick as step 4 says.
+- **In a list of games.** A list is an RSS feed of games for the console, each item a
+  game's zip with its id, version and SHA-256: the format is
+  `https://github.com/normand1/open-game-console/blob/main/feeds/README.md`. Put the
+  zip and the list at fixed https addresses (a release on GitHub, and GitHub Pages, do
+  well), and give people the list's address: in Get Games, Motion Tracking, a phone the
+  TV has trusted adds it under Lists, and its games install from there, marked Not
+  tested. Each new build is a new zip at a new address with a higher version: the
+  console offers an update only when the list's version is higher than the one
+  installed. Say the same version in the zip's `game.json`.
 - **On itch.io.** Get Games, the console's store, signed in to a player's itch.io
   account, installs any game on that account that has a Linux build: one they bought, or a free one they claimed
   or put in a collection. It is marked Not tested, phones play it as gamepads
@@ -316,6 +325,7 @@ down with the game (in its README, if it has one).
 | `command` | Run by `sh` in the game's folder. `$GODOT` is the console's Godot. |
 | `keys` | For a game that reads only a keyboard: the key each gamepad button presses, such as `{"a": "z", "b": "x", "dup": "up", "start": "esc"}`. Buttons: `a b x y select start dup ddown dleft dright`, and `lb rb` for a pad plugged in (a phone's gamepad has none). Keys: the letters and digits, `f1` to `f12`, `up down left right enter space esc tab shift ctrl alt backspace home end pageup pagedown insert delete`, and `minus equal comma dot slash semicolon apostrophe grave backslash leftbrace rightbrace`. A phone's gamepad is then a keyboard to the game. Optional. |
 | `cover` | The cover's file name, `cover.png` if left out. Any size: the middle square is used. Optional. |
+| `version` | The game's version, whole numbers with dots between (`1.2.0`), for a game shared in a list of games: Get Games refuses a zip whose `version` is not its list's. The menu does not read it. Optional. |
 
 A broken `game.json` still gets a tile in the menu, which says what is wrong with it.
 

@@ -31,10 +31,9 @@ import catalogue  # noqa: E402
 NAME = "Open Game Console: tested games"
 FIELDS = {
     "": {"title", "author", "page", "cover", "free", "description", "controls", "input", "saves", "itch", "run",
-         "tested_on", "portmaster", "motion"},
+         "tested_on", "portmaster"},
     "itch": {"game", "file", "size", "upload"},
     "portmaster": {"port", "url", "md5", "size"},
-    "motion": {"url", "sha256", "size", "tracker"},
     "run": {"program", "with", "needs", "env", "keys", "seed", "dir", "args"},
     "run.seed": {"file", "text"},
     "tested_on": {"board", "memory", "os", "date", "result", "note", "by"},
@@ -73,15 +72,10 @@ def entry(file: Path) -> dict:
     _only("", data, FIELDS[""])
     _only("[itch]", data.get("itch"), FIELDS["itch"])
     _only("[portmaster]", data.get("portmaster"), FIELDS["portmaster"])
-    _only("[motion]", data.get("motion"), FIELDS["motion"])
     _only("[run]", data.get("run"), FIELDS["run"])
     port = "portmaster" in data
     if port and ("itch" in data or "free" in data):
         raise Failed("is from PortMaster: no [itch], and no \"free\" (every port is free to download)")
-    motion = "motion" in data
-    if motion and ("itch" in data or port or "free" in data or "run" in data or "saves" in data):
-        raise Failed("is a game for the camera: no [itch], [portmaster] or [run], and no \"free\" or \"saves\" "
-                     "(its zip is free to download, and it starts as its own game.json says)")
     for field in ("dir", "args"):
         if not port and field in (data.get("run") or {}):
             raise Failed(f"has run.{field}, which only a port from PortMaster has")
@@ -91,7 +85,7 @@ def entry(file: Path) -> dict:
         _only("[[tested_on]]", record, FIELDS["tested_on"])
     if not data.get("tested_on"):
         raise Failed("has no [[tested_on]]: a game is on the list once it has been tested")
-    if not port and not motion and not isinstance(data.get("free"), bool):
+    if not port and not isinstance(data.get("free"), bool):
         raise Failed("must say whether it is free on itch.io: free = true, or free = false")
     game = {"id": file.stem, **_plain(data)}
     # A console that predates "tested_on" shows this line instead.

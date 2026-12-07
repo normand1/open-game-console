@@ -8,8 +8,9 @@ It opens on a choice of where to get games from:
 - **PortMaster**: the games PortMaster has ported to small ARM Linux computers, ready
   to run, downloaded from PortMaster's releases ("PortMaster", below).
 - **Motion Tracking**: the games played with the hands and arms, in front of a camera,
-  downloaded from their makers' releases on GitHub. The first one installed fetches
-  the hand tracker they all use ("Motion Tracking", below).
+  from lists of them (RSS feeds: the console's own, and any its owner adds),
+  downloaded from their makers' releases. The first one installed fetches the hand
+  tracker they all use ("Motion Tracking", below).
 - **GOG**: the player's own games from GOG.com that run here, downloaded under their
   account. Off until a console's owner turns it on, from a phone ("GOG", below).
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
@@ -372,14 +373,37 @@ console with [Open Game Console Motion](https://github.com/normand1/open-game-co
 whose tracker finds the player. `backend/motion.py` is the source. It is on from the
 start and signs nobody in.
 
-- **What it lists.** The index's entries with a `[motion]` table
-  ("The index of tested games", below). Four so far, all by David Norman: Punch Quarry,
-  Elbow Room, Spark Parade, and Wizard Siege: The Hollow Bell. Each names one zip in a
-  release of the game's own repo on GitHub, with its size and SHA-256, and the oldest
-  tracker it runs with. Sections: All games, and Installed once one is. A game carries
-  the badge its tests give it, as any tested game does. Covers are fetched from the
-  game's repo the first time a screen shows them. With no camera plugged in, the
-  source says so above its games, and still installs them.
+- **What it lists.** The games of lists of them, which are RSS feeds:
+  [feeds/README.md](../feeds/README.md) is the standard, with how a game's version is
+  told and how to make a list. The console's own list comes first: four games so far,
+  all by David Norman: Punch Quarry, Elbow Room, Spark Parade, and Wizard Siege: The
+  Hollow Bell. Each item names one zip in a release of the game's own repo on GitHub,
+  with its size, SHA-256 and version, and the oldest tracker it runs with. Sections:
+  All games, Installed once one is, and one for each list once there is more than one.
+  A game of the console's own list carries the badge its tests give it, as any tested
+  game does; a game of any other list is Not tested. Covers are fetched the first time
+  a screen shows them. With no camera plugged in, the source says so above its games,
+  and still installs them.
+- **The console's own list** is fetched from
+  `https://opengameconsole.org/feeds/motion-tracking.xml` each time Get Games opens,
+  with its signature (`.sig` beside it: the release key, namespace
+  `open-game-console-feed`, checked against `~/console/release-signers`). The copy
+  saved last (`~/store/motion/lists/official.xml`) shows meanwhile. When it cannot be
+  fetched, or its signature is not good, that copy stays, or the one the store shipped
+  with (`index/motion-tracking.xml`, built from `feeds/`), and the source says so; while
+  the address answers 404, the shipped copy is shown and nothing is said.
+- **Lists the console's owner adds.** On a phone, Lists over the games opens a sheet
+  with the lists read and a box for another's address. Only a phone the TV's code has
+  trusted adds one or takes one away (`POST /api/lists/add`, `/api/lists/remove`). The
+  address must be https; the list is fetched and read there and then, and refused with
+  the reason if it is no list of games. Up to 20 are kept, in `~/store/motion/lists.json`,
+  each with its copy in `~/store/motion/lists/`, and fetched again each time Get Games
+  opens. The sheet says that nobody has checked such a list's games. Taking a list away
+  leaves the games installed from it, in Installed, to play and remove.
+- **Which game is which.** A game is its list and its id. The console's own list's
+  games are `~/games/motion-<id>`; another list's are `~/games/motion-<key>-<id>`, with
+  the key the first eight hex digits of the SHA-256 of the list's address. A row's id is
+  `<id>`, or `<key>.<id>`.
 - **The hand tracker.** Every one of these games starts the library's tracker,
   `console-motion`, which a console keeps one copy of in `~/console-motion/venv`. It
   is not on the image. The first game installed fetches it (`backend/tracker.py`), and
@@ -400,67 +424,86 @@ start and signs nobody in.
 - **A game's zip** holds the game's folder as the menu takes one
   ([Add a game](../menu/README.md#add-a-game)): a `game.json` with its `command`, at
   the top or in the one folder the zip holds. It is downloaded (three tries, and none
-  after an answer that the file is not there), checked against the index's size and
+  after an answer that the file is not there), checked against the list's size and
   SHA-256, and unpacked beside `~/games`: a zip with a link in it, a path out of its
-  folder, more than 20,000 files or more than 2 GB is refused. It becomes the menu
-  entry `~/games/motion-<id>` as it is, with a `"store"` note added to its `game.json`:
-  the source, the file's SHA-256 and address, and the tracker it asked for.
-- **Updates.** When the index names another file for a game that is installed, the
-  game offers an update, and the new folder takes the old one's place.
+  folder, more than 20,000 files or more than 2 GB is refused, and so is one whose
+  `game.json` says a version other than the list's. It becomes the menu entry as it is,
+  with a `"store"` note added to its `game.json`: the source, the game's id, the list's
+  address, the version, the file's SHA-256 and address, and the tracker it asked for.
+- **Updates, by version.** A game offers an update when its list names a higher
+  version than the one in its note, and not otherwise ([Versions](../feeds/README.md#versions)):
+  the new folder takes the old one's place. A game installed before lists had versions
+  (0.3.8 and before) takes the list's version when its file is the list's, by SHA-256,
+  and offers the update otherwise. Both screens show a game's version in its details,
+  and the one it would update to.
 - **A newer tracker.** A game that asks for a newer tracker than this store fetches is
   listed as not for this console, with the reason, until the console is updated. One
   that asks for a newer tracker than is on the card fetches it first, as a first
-  install does.
+  install does. A game that names no tracker is installed without one.
 - **Remove** takes the game's folder away. The tracker stays, as the programs other
-  sources fetch do. A factory reset erases these games and `~/store/motion`, and
-  leaves the tracker.
-- **An older console.** A store from before this source finds no `itch` or
-  `portmaster` table in these entries, leaves each out with a line in its log, and
-  lists the rest of the index as before.
+  sources fetch do. A factory reset erases these games and `~/store/motion` (the lists
+  added, and the copies), and leaves the tracker.
+- **An older console** (0.3.8 and before) reads the four games from the index it
+  shipped with, as before, and does not know of lists. The index no longer holds them,
+  so an index published for consoles (`publish-index.sh`) would take them off such a
+  console's list, all but those it has installed: none is published yet.
 
 **Nothing of it is on the image**: `os-image/check.sh` fails an image with
 `~/store/motion`, a `motion-` menu entry, or `~/console-motion`.
 
-**A newer tracker, or a newer build of a game.** A game's new build is a new zip in a
-new release of its repo, and three fields in its file in `tested-games/`
-([its README](../tested-games/README.md) has how the zip is made). A newer tracker is
-a release of the library with its wheel attached (the library's `deploy.sh` builds it
-into `dist/`), then `WHEEL` in `backend/tracker.py` (version, address, SHA-256, size)
-and `NEEDS` (`pip freeze` in an environment the library's own `setup.sh` made on a
-Pi), and a release of the console. Consoles fetch it when a game that asks for it is
-installed. Leave the old release where it is: consoles that have not been updated
-still fetch from it.
+**A newer build of a game, a new game, or a newer tracker.** A game's new build is a
+new zip in a new release of its repo, with a higher version, put into the console's
+own list by `python3 feeds/build.py --latest --write`, built, and published
+([The console's own list](../feeds/README.md#the-consoles-own-list)). A newer tracker
+is a release of the library with its wheel attached (the library's `deploy.sh` builds
+it into `dist/`), then `WHEEL` in `backend/tracker.py` (version, address, SHA-256,
+size) and `NEEDS` (`pip freeze` in an environment the library's own `setup.sh` made on
+a Pi), and a release of the console. Consoles fetch it when a game that asks for it is
+installed. Leave old releases where they are: consoles that have not been updated
+still fetch from them.
 
-**Trying it with no GitHub.** `STORE_MOTION_MIRROR` names an address to fetch every
-pinned file and cover from, by file name (`<id>-cover.png` for a cover): each is still
-checked against its size and SHA-256. `STORE_TRACKER` is a JSON object that stands in
-for the tracker's pins (`wheel`, `needs`) and for `python3` (`python`). `dev/demo.py`
-sets both: its Motion Tracking source lists the real four games, with stand-in zips
-and a stand-in for pip that names its files and counts through them
-(`dev/fake_tracker.py`, slowed by `--tracker-pace`).
+**Trying it with no GitHub.** `STORE_FEED` (or `"motion_feed"` in `config.json`) names
+another address for the console's own list, or a file to read it from. `STORE_FEED_HTTP=1`
+lets lists and zips be at plain http addresses, for a list served on this machine.
+`STORE_MOTION_MIRROR` names an address to fetch the tracker's file from, by name.
+`STORE_TRACKER` is a JSON object that stands in for the tracker's pins (`wheel`,
+`needs`) and for `python3` (`python`). `dev/demo.py` sets them all: its Motion Tracking
+source lists the four games of the shipped list with stand-in zips, serves a second
+list to add (its address is printed), and has a stand-in for pip that names its files
+and counts through them (`dev/fake_tracker.py`, slowed by `--tracker-pace`; its
+`feed()` writes a list).
 
-**What was checked, and where** (2026-12-06):
+**What was checked, and where:**
 
-- On the Mac: `dev/test_motion.py`, 31 tests against a stand-in for GitHub's releases
-  and for pip. The demo's phone page walked in WebKit and in Chrome at a phone's
-  size: the source chosen, a game's details through a first install with its steps
-  and two bars, a second game, both removed. The TV's screen recorded through the
-  same install, 960 by 540.
-- On a Pi 5 with 4 GB, on Wi-Fi, with no screen: this store on folders of its own
-  beside the console's, with a home folder of its own, asked through its web server
-  as a phone asks. All four games were installed from their releases on GitHub. The
-  first also fetched the tracker from its release and made its environment with the
-  Pi's own Python and pip (25.1.1) from PyPI and piwheels, in 26 seconds from Install
-  to installed: nine files, the three largest 14.4, 15.3 and 6.5 MB. pip said how far
-  each download was, and both bars moved. The other three took 1 to 5 seconds each,
-  and each cover came from its repo. The tracker it made followed arms on the Pi's
-  ribbon camera, 30 looks a second, and held the same versions as one made by the
-  library's own `setup.sh` (that run was of an install with the files served from
-  the Pi itself, 24 seconds). Punch Quarry, Elbow Room and Spark Parade played their
-  rules with no screen (`--sim`) from the folders the store made.
-- **Not checked:** an install started from Get Games on a TV, or from a real phone. A
-  game started from the menu entry the store made. An update of an installed game on
-  a console. Any of it on a Pi 4, where pip's part will take longer.
+- On the Mac (6 Dec 2026, lists and versions): `dev/test_motion.py`, 47 tests against
+  stand-ins for the lists, the games' releases and pip: the format and what is left
+  out, the version rule, the console's own list signed, unsigned and signed for another
+  use, the saved and the shipped copies, lists added and taken away from a trusted
+  phone and refused from another, updates by version and none for the same or a lower
+  one, the note of a game installed before versions, a zip that says another version.
+  The demo's phone page walked in WebKit and in Chrome at a phone's size: Lists, a bad
+  address refused, a list added, its section, a game of it with its version and Not
+  tested, the list taken away. The TV's screen drawn against the same, with the
+  version beside the badge and a section for each list.
+- On the Mac (earlier the same day, before lists): the phone page through a first
+  install with its steps and two bars, a second game, both removed. The TV's screen
+  recorded through the same install, 960 by 540.
+- On a Pi 5 with 4 GB, on Wi-Fi, with no screen, before lists: this store on folders
+  of its own beside the console's, with a home folder of its own, asked through its
+  web server as a phone asks. All four games were installed from their releases on
+  GitHub. The first also fetched the tracker from its release and made its environment
+  with the Pi's own Python and pip (25.1.1) from PyPI and piwheels, in 26 seconds from
+  Install to installed: nine files, the three largest 14.4, 15.3 and 6.5 MB. pip said
+  how far each download was, and both bars moved. The other three took 1 to 5 seconds
+  each, and each cover came from its repo. The tracker it made followed arms on the
+  Pi's ribbon camera, 30 looks a second, and held the same versions as one made by the
+  library's own `setup.sh` (that run was of an install with the files served from the
+  Pi itself, 24 seconds). Punch Quarry, Elbow Room and Spark Parade played their rules
+  with no screen (`--sim`) from the folders the store made.
+- **Not checked:** lists on any console, or the list fetched from opengameconsole.org
+  (it is not published there yet). An install started from Get Games on a TV, or from
+  a real phone. A game started from the menu entry the store made. An update of an
+  installed game on a console. Any of it on a Pi 4, where pip's part will take longer.
 
 ## GOG
 
@@ -1310,7 +1353,6 @@ tried on. As `build.py` writes it:
 | `itch.game` | The game's number: `"id"` in `<the game's page>/data.json`. |
 | `itch.file` | The name of the file that was tested. A game whose file is no longer on itch.io under that name is refused, with "changed since it was tested". Change it to a newer file's name, and consoles that have the game offer the update. |
 | `itch.size`, `itch.upload` | Optional. The file's size in bytes and itch.io's number for it. Give them once known: they pin the entry to that exact file, and the size lets a full card refuse before itch.io is asked. The store's log prints both at each install, with the size unpacked. |
-| `motion.url`, `.sha256`, `.size`, `.tracker` | In place of `itch`, for a game played with the camera: its zip in a release on GitHub (`https://github.com/OWNER/REPO/releases/download/TAG/FILE.zip`), that file's SHA-256 and size in bytes, and the oldest hand tracker it runs with (`"0.3.0"`). Such an entry has `hands` in its `input` and no `run`, `free` or `saves`: the zip carries the game's own `game.json`, and the menu entry is `~/games/motion-<id>` ("Motion Tracking", above). |
 | `portmaster.port`, `.url`, `.md5`, `.size` | In place of `itch`, for a port from PortMaster: its name in PortMaster's list (its zip's, without `.zip`), and the download that was tested, from PortMaster's releases on GitHub, with its MD5 and size as the list gave them. The store installs that download, from the list's current address while PortMaster still has it, else from the release it came in. |
 | `run.program` | The program to start, inside the installed folder (for a port, inside the ports folder: `SRB2/lsdlsrb2`). |
 | `run.dir`, `run.args` | A port's only: the folder to start in (default: the program's), and the words it is started with. In them and in `run.env`, `{dir}` is that folder and `{home}` the home folder. |
@@ -1437,6 +1479,7 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
                                                (POST /api/owned/again asks itch.io again)
                                   /api/section the section, and free or paid, chosen on a phone
                                   /api/search  a source's search (the Internet Archive's)
+                                  /api/lists   Motion Tracking: a list of games added or taken away
                                   /api/...     install, update, cancel, remove, sign in, leave
 ```
 

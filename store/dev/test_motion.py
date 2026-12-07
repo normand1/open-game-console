@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""Tests of Get Games' Motion Tracking source (pi/backend/motion.py) and of the hand
-tracker it fetches (pi/backend/tracker.py). From the store folder:
+"""Tests of Get Games' Motion Tracking source (pi/backend/motion.py), of the lists of
+games it reads (pi/backend/feeds.py), and of the hand tracker it fetches
+(pi/backend/tracker.py). From the store folder:
 
     python3 -m unittest discover -s dev -v
 
-They run the real source, tracker and web server against a stand-in for GitHub's
-releases served on this machine (the games' zips, their pictures and the tracker's
-file), with a stand-in for `python3 -m venv` whose environment holds a stand-in pip
-(fake_tracker.py). Nothing reaches GitHub or PyPI, and nothing is installed.
+They run the real source, tracker and web server against stand-ins served on this
+machine: lists of games, the games' zips and pictures, and the tracker's file, with a
+stand-in for `python3 -m venv` whose environment holds a stand-in pip
+(fake_tracker.py). Nothing reaches GitHub, PyPI or opengameconsole.org, and nothing
+is installed.
 """
 import hashlib
 import http.server
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -28,20 +31,22 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "pi" / "backend"))
 sys.path.insert(0, str(HERE))
 
-import catalogue  # noqa: E402
+import feeds  # noqa: E402
 import motion  # noqa: E402
 import tracker  # noqa: E402
 import web  # noqa: E402
-from fake_tracker import cartridge, put, zipped  # noqa: E402
+from fake_tracker import cartridge, feed, put, zipped  # noqa: E402
 from hub import Hub  # noqa: E402
 from store import Refused  # noqa: E402
 from test_store import PLENTY, Client  # noqa: E402
 
 PI4 = {"board": "Raspberry Pi 4 Model B", "memory": 4}
-TESTED = [{"board": "Raspberry Pi 4 Model B", "memory": 4, "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
-           "date": "2026-11-25", "result": "60 frames a second beside the tracker.", "note": "", "by": ""}]
+TESTED = [{"board": "Raspberry Pi 4 Model B", "memory": "4", "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+           "date": "2026-11-25", "result": "60 frames a second beside the tracker."}]
+
+
 class Files:
-    """GitHub's releases, on this machine: files by name."""
+    """The web, on this machine: files by name, and a count of what was asked for."""
 
     def __init__(self, case: unittest.TestCase) -> None:
         self.files: dict[str, bytes] = {}
@@ -74,6 +79,9 @@ class Files:
 
 
 class World:
+    """A console with the console's own list at /motion-tracking.xml, served with the
+    games' zips and pictures: Punch Quarry, and Spark Parade, whose zip holds one folder."""
+
     def __init__(self, case: unittest.TestCase) -> None:
         self.case = case
         self.files = Files(case)
@@ -88,23 +96,33 @@ class World:
         name = "open_game_console_motion-0.3.0-py3-none-any.whl"
         self.wheel = dict(self.files.put(name, b"PK tracker 0.3.0"), version="0.3.0",
                           url="https://github.com/normand1/open-game-console-motion/releases/download/v0.3.0/" + name)
-        self.games: dict[str, dict] = {}
+        self.lists: dict[str, dict] = {"motion-tracking.xml": {}}
+        self.titles = {"motion-tracking.xml": "Open Game Console"}
         self.add("punch-quarry", "Punch Quarry", cartridge("Punch Quarry"))
         self.add("spark-parade", "Spark Parade", cartridge("Spark Parade", inside="spark-parade/"))
 
-    def add(self, game_id: str, title: str, data: bytes, tracker_needed: str = "0.3.0", version: str = "0.1.0") -> dict:
-        name = f"{game_id}-{version}.zip"
-        entry = catalogue.checked({
-            "id": game_id, "title": title, "author": "David Norman", "input": ["hands"],
-            "description": f"{title}, played with the hands.", "controls": "Camera. A gamepad leaves.",
-            "page": f"https://github.com/normand1/{game_id}",
-            "cover": f"https://raw.githubusercontent.com/normand1/{game_id}/abc/pi/cover.png",
-            "tested_on": TESTED,
-            "motion": dict(self.files.put(name, data), tracker=tracker_needed,
-                           url=f"https://github.com/normand1/{game_id}/releases/download/v{version}/{name}")})
+    @property
+    def games(self) -> dict:
+        return self.lists["motion-tracking.xml"]
+
+    def add(self, game_id: str, title: str, data: bytes, tracker_needed: str = "0.3.0", version: str = "0.1.0",
+            to: str = "motion-tracking.xml", **more) -> dict:
+        """A game in a list (the console's own, unless `to` names another), served."""
+        name = f"{to.split('.')[0]}-{game_id}-{version}.zip"
+        game = dict(self.files.put(name, data), id=game_id, title=title, version=version, author="David Norman",
+                    url=f"{self.files.base}/{name}", input=["hands"], tracker=tracker_needed,
+                    description=f"{title}, played with the hands.", controls="Camera. A gamepad leaves.",
+                    page=f"https://github.com/normand1/{game_id}", cover=f"{self.files.base}/{game_id}-cover.png",
+                    tested=TESTED)
+        game.update(more)
         self.files.put(f"{game_id}-cover.png", b"\x89PNG\r\n\x1a\n" + b"p" * 30)
-        self.games[game_id] = entry
-        return entry
+        self.lists.setdefault(to, {})[game_id] = game
+        self.serve()
+        return game
+
+    def serve(self) -> None:
+        for name, games in self.lists.items():
+            self.files.put(name, feed(self.titles.get(name, name.split(".")[0].title()), list(games.values())))
 
     def tracker(self, **more) -> tracker.Tracker:
         options = dict(root=self.root / "console-motion", work=self.home / "motion" / "downloads",
@@ -117,45 +135,75 @@ class World:
         log = self.root / "console-motion" / "venv" / "pip.log"
         return log.read_text().splitlines() if log.exists() else []
 
-    def open(self, free: int = PLENTY, **more) -> "MotionClient":
-        source = motion.Motion(home=self.home, games_dir=self.games_dir, tracker=more.pop("tracker", None) or self.tracker(),
-                               log=self.logged.append, hardware=PI4, free_space=lambda: free, mirror=self.files.base,
-                               camera=lambda: self.camera, **more)
+    def open(self, free: int = PLENTY, wait: bool = True, trusted=None, **more) -> "MotionClient":
+        options = dict(feed=self.files.base + "/motion-tracking.xml", http=True)
+        options.update(more)
+        source = motion.Motion(home=self.home, games_dir=self.games_dir, tracker=options.pop("tracker", None) or self.tracker(),
+                               log=self.logged.append, hardware=PI4, free_space=lambda: free,
+                               camera=lambda: self.camera, **options)
         hub = Hub([source], log=self.logged.append)
-        server = web.serve(hub, HERE.parent / "pi" / "page" / "index.html", 0, lambda _m: None)
+        server = web.serve(hub, HERE.parent / "pi" / "page" / "index.html", 0, lambda _m: None,
+                           **({"trusted": trusted, "trust_this_machine": False} if trusted else {}))
         self.case.addCleanup(server.server_close)
         self.case.addCleanup(server.shutdown)
         self.case.addCleanup(source.close)
-        hub.open((list(self.games.values()), ""))
-        return MotionClient(source, server.server_address[1], hub)
+        hub.open(([], ""))
+        client = MotionClient(source, server.server_address[1], hub)
+        if wait:
+            client.fetched()
+        return client
 
 
 class MotionClient(Client):
+    token = ""
+
     def state(self) -> dict:
         with urllib.request.urlopen(self.base + "/api/state?source=motion", timeout=5) as answer:
             return json.loads(answer.read())
+
+    def fetched(self, seconds: float = 10.0) -> dict:
+        """The state once every list has been fetched again."""
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            state = self.state()
+            if not state["listsBusy"]:
+                return state
+            time.sleep(0.02)
+        raise AssertionError("the lists were never fetched")
 
     def shelf(self, section: str = "all") -> dict:
         with urllib.request.urlopen(f"{self.base}/api/shelf?source=motion&section={section}", timeout=5) as answer:
             return json.loads(answer.read())
 
-    def row(self, game_id: str) -> dict:
+    def row(self, key: str) -> dict:
         for row in self.shelf()["rows"]:
-            if row["id"] == game_id:
+            if row["id"] == key:
                 return row
-        raise AssertionError(f"no row {game_id}")
+        raise AssertionError(f"no row {key}")
 
-    def press(self, path: str, game_id: str) -> tuple:
-        return self.post(path, {"source": "motion", "id": game_id})
+    def press(self, path: str, key: str) -> tuple:
+        return self.post(path, {"source": "motion", "id": key}, token=self.token)
 
-    def wait(self, game_id: str, state: str, seconds: float = 10.0) -> dict:
+    def add_list(self, url: str) -> tuple:
+        return self.post("/api/lists/add", {"source": "motion", "url": url}, token=self.token)
+
+    def wait(self, key: str, state: str, seconds: float = 10.0) -> dict:
         end = time.monotonic() + seconds
         while time.monotonic() < end:
-            row = self.row(game_id)
-            if row["state"] == state:
+            row = self.row(key)
+            if row["state"] == state and (state != "installed" or not row["update"] or row["installed"]):
                 return row
             time.sleep(0.02)
-        raise AssertionError(f"{game_id} never became {state}: {self.row(game_id)}")
+        raise AssertionError(f"{key} never became {state}: {self.row(key)}")
+
+    def wait_error(self, key: str, seconds: float = 5.0) -> str:
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            row = self.row(key)
+            if row["state"] == "get" and row["error"]:
+                return row["error"]
+            time.sleep(0.02)
+        raise AssertionError(f"{key} never said what went wrong: {self.row(key)}")
 
     def watch(self) -> list:
         """Every status the source sets from now on, in order: what the screens are shown."""
@@ -256,10 +304,10 @@ class MotionTest(unittest.TestCase):
     def setUp(self) -> None:
         self.world = World(self)
 
-    def entry(self, game_id: str) -> dict:
-        return json.loads((self.world.games_dir / ("motion-" + game_id) / "game.json").read_text())
+    def entry(self, folder: str) -> dict:
+        return json.loads((self.world.games_dir / ("motion-" + folder) / "game.json").read_text())
 
-    def test_it_lists_the_indexs_games_for_the_camera_by_title(self) -> None:
+    def test_it_lists_the_consoles_own_list_by_title(self) -> None:
         client = self.world.open()
         state = client.state()
         self.assertEqual([one["title"] for one in state["sources"]], ["Motion Tracking"])
@@ -267,15 +315,22 @@ class MotionTest(unittest.TestCase):
         self.assertEqual([s["title"] for s in state["sections"]], ["All games"])
         self.assertIn("hand tracker", state["notice"])
         self.assertIn("45 MB", state["notice"])
+        self.assertTrue(state["addsLists"])
+        self.assertEqual([(one["title"], one["official"], one["games"], one["url"]) for one in state["lists"]],
+                         [("Open Game Console", True, 2, "")])
         rows = client.shelf()["rows"]
         self.assertEqual([row["title"] for row in rows], ["Punch Quarry", "Spark Parade"])
         row = rows[0]
         self.assertEqual((row["author"], row["state"], row["free"], row["update"]), ("David Norman", "get", True, False))
-        self.assertEqual(row["size"], self.world.games["punch-quarry"]["motion"]["size"])
+        self.assertEqual((row["version"], row["installed"], row["list"], row["official"]),
+                         ("0.1.0", "", "Open Game Console", True))
+        self.assertEqual(row["size"], self.world.games["punch-quarry"]["size"])
         self.assertEqual(row["badge"]["level"], "certified")
         self.assertIsNone(row["stages"])
         with urllib.request.urlopen(client.base + "/covers/" + row["cover"], timeout=5) as answer:
             self.assertTrue(answer.read().startswith(b"\x89PNG"))
+        # The list is kept, and shown at once the next time, before it is fetched again.
+        self.assertTrue((self.world.home / "motion" / "lists" / "official.xml").is_file())
 
     def test_the_first_game_fetches_the_tracker_too_and_says_each_step(self) -> None:
         client = self.world.open()
@@ -302,9 +357,11 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(listing["title"], "Punch Quarry")
         self.assertEqual(listing["input"], ["hands"])
         self.assertTrue(listing["command"].startswith("$GODOT "))
-        pin = self.world.games["punch-quarry"]["motion"]
-        self.assertEqual(listing["store"], {"source": "motion", "id": "punch-quarry", "sha256": pin["sha256"],
-                                            "url": pin["url"], "title": "Punch Quarry", "tracker": "0.3.0"})
+        game = self.world.games["punch-quarry"]
+        self.assertEqual(listing["store"], {"source": "motion", "id": "punch-quarry",
+                                            "list": self.world.files.base + "/motion-tracking.xml", "version": "0.1.0",
+                                            "sha256": game["sha256"], "url": game["url"], "title": "Punch Quarry",
+                                            "tracker": "0.3.0"})
         folder = self.world.games_dir / "motion-punch-quarry"
         self.assertTrue((folder / "app" / "project.godot").is_file() and (folder / "cover.png").is_file())
         self.assertEqual(client.hub.get("motion").entry("punch-quarry"), folder)
@@ -315,6 +372,7 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(state["sources"][0]["installed"], 1)
         self.assertEqual([s["title"] for s in state["sections"]], ["All games", "Installed"])
         self.assertEqual([row["id"] for row in client.shelf("installed")["rows"]], ["punch-quarry"])
+        self.assertEqual(client.row("punch-quarry")["installed"], "0.1.0")
 
     def test_the_next_game_is_only_downloaded_and_a_zip_of_one_folder_is_that_folder(self) -> None:
         self.world.tracker().install()
@@ -330,34 +388,35 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(self.entry("spark-parade")["title"], "Spark Parade")
         self.assertTrue((self.world.games_dir / "motion-spark-parade" / "app" / "main.gd").is_file())
 
-    def test_a_download_that_is_not_the_file_pinned_is_refused(self) -> None:
+    def test_a_game_that_needs_no_tracker_is_installed_without_it(self) -> None:
+        self.world.add("puzzle", "Puzzle", cartridge("Puzzle"), tracker_needed="", input=["pad"])
+        client = self.world.open()
+        client.press("/api/install", "puzzle")
+        client.wait("puzzle", "installed")
+        self.assertEqual(client.store.tracker.version(), "")
+        self.assertEqual(self.world.pip_log(), [])
+        self.assertIn("hand tracker", client.state()["notice"])  # the others still need it
+
+    def test_a_download_that_is_not_the_file_listed_is_refused(self) -> None:
         self.world.tracker().install()
         client = self.world.open()
-        other = bytearray(self.world.files.files["punch-quarry-0.1.0.zip"])
+        name = self.world.games["punch-quarry"]["url"].rsplit("/", 1)[1]
+        other = bytearray(self.world.files.files[name])
         other[-1] ^= 1  # the same size, and not the same file
-        self.world.files.files["punch-quarry-0.1.0.zip"] = bytes(other)
+        self.world.files.files[name] = bytes(other)
         client.press("/api/install", "punch-quarry")
-        client.wait("punch-quarry", "get")
-        end = time.monotonic() + 5
-        while not client.row("punch-quarry")["error"] and time.monotonic() < end:
-            time.sleep(0.02)
-        self.assertEqual(client.row("punch-quarry")["error"], "The download is not the file the list of games names.")
+        self.assertEqual(client.wait_error("punch-quarry"), "The download is not the file the list of games names.")
         self.assertEqual(list(self.world.games_dir.iterdir()), [])
 
-    def failing(self, data: bytes) -> str:
+    def failing(self, data: bytes, **more) -> str:
         """Installs a game whose zip is `data`, and returns what its row says went wrong."""
         self.world.tracker().install()
-        self.world.add("odd", "Odd", data)
+        self.world.add("odd", "Odd", data, **more)
         client = self.world.open()
         client.press("/api/install", "odd")
-        end = time.monotonic() + 5
-        while time.monotonic() < end:
-            row = client.row("odd")
-            if row["state"] == "get" and row["error"]:
-                break
-            time.sleep(0.02)
+        error = client.wait_error("odd")
         self.assertEqual(list(self.world.games_dir.iterdir()), [])
-        return client.row("odd")["error"]
+        return error
 
     def test_a_zip_may_not_write_outside_its_own_folder(self) -> None:
         self.assertIn("outside its own folder", self.failing(zipped({"game.json": "{}", "../../evil.sh": "x"})))
@@ -371,8 +430,19 @@ class MotionTest(unittest.TestCase):
     def test_a_game_json_with_no_command_is_refused(self) -> None:
         self.assertIn('no "command"', self.failing(zipped({"game.json": '{"title": "Odd"}'})))
 
+    def test_a_game_json_that_says_another_version_than_the_list_is_refused(self) -> None:
+        error = self.failing(zipped({"game.json": '{"command": "x", "version": "0.2.0"}'}), version="0.1.0")
+        self.assertEqual(error, "The download says it is version 0.2.0, and the list says 0.1.0.")
+
+    def test_a_game_json_that_says_the_lists_version_is_taken(self) -> None:
+        self.world.tracker().install()
+        self.world.add("odd", "Odd", zipped({"game.json": '{"command": "x", "version": "1.2"}'}), version="1.2.0")
+        client = self.world.open()
+        client.press("/api/install", "odd")
+        self.assertEqual(client.wait("odd", "installed")["installed"], "1.2.0")
+
     def test_room_is_asked_for_the_tracker_too_while_it_is_not_there(self) -> None:
-        size = self.world.games["punch-quarry"]["motion"]["size"]
+        size = self.world.games["punch-quarry"]["size"]
         keep = 1_000_000_000
         client = self.world.open(free=keep + size * 3 + tracker.ROOM - 1, keep_free=keep)
         status, answer = client.press("/api/install", "punch-quarry")
@@ -394,29 +464,57 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(client.store.tracker.version(), "0.3.0")
         self.assertEqual(client.press("/api/remove", "punch-quarry")[0], 400)
 
-    def test_a_newer_file_in_the_index_is_offered_as_an_update(self) -> None:
+    def install_then_list(self, version: str, data: bytes = b"") -> "MotionClient":
+        """Punch Quarry installed at 0.1.0, then the list naming `version` (another file,
+        unless `data` says which) as the store opens again."""
         client = self.world.open()
         client.press("/api/install", "punch-quarry")
         client.wait("punch-quarry", "installed")
         self.assertFalse(client.row("punch-quarry")["update"])
         self.assertEqual(client.press("/api/update", "punch-quarry")[0], 400)
         client.store.close()
-        # The index names another file now; the store is opened again, as it is each time.
-        self.world.add("punch-quarry", "Punch Quarry", cartridge("Punch Quarry", {"app/new.gd": "extends Node\n"}),
-                       version="0.2.0")
+        self.world.add("punch-quarry", "Punch Quarry",
+                       data or cartridge("Punch Quarry", {"app/new.gd": "extends Node\n"}), version=version)
+        return self.world.open()
+
+    def test_a_higher_version_in_the_list_is_offered_as_an_update(self) -> None:
+        client = self.install_then_list("0.10.0")
+        row = client.row("punch-quarry")
+        self.assertEqual((row["state"], row["update"], row["version"], row["installed"]),
+                         ("installed", True, "0.10.0", "0.1.0"))
+        self.assertEqual(client.press("/api/update", "punch-quarry")[0], 200)
+        row = client.wait("punch-quarry", "installed")
+        self.assertEqual((row["update"], row["installed"], row["error"]), (False, "0.10.0", ""))
+        self.assertTrue((self.world.games_dir / "motion-punch-quarry" / "app" / "new.gd").is_file())
+        self.assertEqual(self.entry("punch-quarry")["store"]["version"], "0.10.0")
+
+    def test_the_same_version_or_a_lower_one_is_no_update(self) -> None:
+        for version in ("0.1", "0.0.9"):
+            with self.subTest(version=version):
+                self.world = World(self)
+                client = self.install_then_list(version)
+                row = client.row("punch-quarry")
+                self.assertEqual((row["state"], row["update"], row["installed"]), ("installed", False, "0.1.0"))
+                self.assertEqual(client.press("/api/update", "punch-quarry")[0], 400)
+
+    def test_a_game_installed_before_lists_had_versions_takes_the_lists_when_its_file_is_the_same(self) -> None:
+        client = self.world.open()
+        client.press("/api/install", "punch-quarry")
+        client.wait("punch-quarry", "installed")
+        client.store.close()
+        # As Motion Tracking wrote it before (release 0.3.7): no version, no list.
+        listing = self.entry("punch-quarry")
+        for key in ("version", "list"):
+            del listing["store"][key]
+        (self.world.games_dir / "motion-punch-quarry" / "game.json").write_text(json.dumps(listing))
         client = self.world.open()
         row = client.row("punch-quarry")
-        self.assertEqual((row["state"], row["update"]), ("installed", True))
-        self.assertEqual(client.press("/api/update", "punch-quarry")[0], 200)
-        end = time.monotonic() + 10
-        while time.monotonic() < end:
-            row = client.row("punch-quarry")
-            if row["state"] == "installed" and not row["update"]:
-                break
-            time.sleep(0.02)
-        self.assertEqual((row["state"], row["update"], row["error"]), ("installed", False, ""))
-        self.assertTrue((self.world.games_dir / "motion-punch-quarry" / "app" / "new.gd").is_file())
-        self.assertTrue(self.entry("punch-quarry")["store"]["url"].endswith("punch-quarry-0.2.0.zip"))
+        self.assertEqual((row["installed"], row["update"]), ("0.1.0", False))
+        client.store.close()
+        listing["store"]["sha256"] = "00" * 32  # a file the list does not have
+        (self.world.games_dir / "motion-punch-quarry" / "game.json").write_text(json.dumps(listing))
+        row = self.world.open().row("punch-quarry")
+        self.assertEqual((row["installed"], row["update"]), ("", True))
 
     def test_a_game_that_needs_a_newer_tracker_than_the_store_fetches_waits_for_an_update(self) -> None:
         self.world.add("later", "Later", cartridge("Later"), tracker_needed="0.9.0")
@@ -476,92 +574,278 @@ class MotionTest(unittest.TestCase):
         client = self.world.open()
         with mock.patch.dict(os.environ, {"PIP_FAILS": "1"}):
             client.press("/api/install", "punch-quarry")
-            end = time.monotonic() + 10
-            while not client.row("punch-quarry")["error"] and time.monotonic() < end:
-                time.sleep(0.02)
-        row = client.row("punch-quarry")
-        self.assertEqual(row["state"], "get")
-        self.assertIn("hand tracker runs on could not be fetched", row["error"])
+            error = client.wait_error("punch-quarry", 10)
+        self.assertIn("hand tracker runs on could not be fetched", error)
         self.assertEqual(list(self.world.games_dir.iterdir()), [])
 
-    def test_an_installed_game_gone_from_the_index_is_still_listed_and_removed(self) -> None:
+    def test_an_installed_game_gone_from_the_list_is_still_listed_and_removed(self) -> None:
         client = self.world.open()
         client.press("/api/install", "punch-quarry")
         client.wait("punch-quarry", "installed")
         client.store.close()
         del self.world.games["punch-quarry"]
+        self.world.serve()
         client = self.world.open()
-        self.assertEqual([(row["id"], row["title"], row["state"]) for row in client.shelf("installed")["rows"]],
-                         [("punch-quarry", "Punch Quarry", "installed")])
+        self.assertEqual([(row["id"], row["title"], row["state"], row["installed"])
+                          for row in client.shelf("installed")["rows"]],
+                         [("punch-quarry", "Punch Quarry", "installed", "0.1.0")])
         client.press("/api/remove", "punch-quarry")
         end = time.monotonic() + 5
         while (self.world.games_dir / "motion-punch-quarry").exists() and time.monotonic() < end:
             time.sleep(0.02)
         self.assertEqual([row["id"] for row in client.shelf()["rows"]], ["spark-parade"])
 
-
-class MotionEntryTest(unittest.TestCase):
-    """What the index may say of a game for the camera (catalogue.checked)."""
-
-    GOOD = {"id": "punch-quarry", "title": "Punch Quarry", "author": "David Norman", "input": ["hands"],
-            "tested_on": TESTED,
-            "motion": {"url": "https://github.com/normand1/punch-quarry/releases/download/v0.1.0/punch-quarry-0.1.0.zip",
-                       "sha256": "ab" * 32, "size": 1035362, "tracker": "0.3.0"}}
-
-    def bad(self, **changes) -> str:
-        entry = json.loads(json.dumps(self.GOOD))
-        for key, value in changes.items():
-            if key in entry["motion"] or key == "extra":
-                entry["motion"][key] = value
-            else:
-                entry[key] = value
-        with self.assertRaises(catalogue.BadEntry) as wrong:
-            catalogue.checked(entry)
-        return str(wrong.exception)
-
-    def test_a_good_entry_is_kept_with_what_the_source_uses(self) -> None:
-        entry = catalogue.checked(self.GOOD)
-        self.assertEqual(entry["motion"], self.GOOD["motion"])
-        self.assertEqual((entry["author"], entry["input"], entry["free"]), ("David Norman", ["hands"], True))
-        self.assertNotIn("run", entry)
-
-    def test_its_zip_must_be_in_a_release_on_github(self) -> None:
-        for url in ("https://example.com/punch-quarry.zip", "http://github.com/a/b/releases/download/v1/x.zip",
-                    "https://github.com/a/b/archive/main.zip", "https://github.com/a/b/releases/download/v1/x.tar.gz",
-                    "https://github.com/a/b/releases/download/v1/../x.zip", 7):
-            self.assertIn("motion.url", self.bad(url=url))
-
-    def test_its_pins_must_be_whole(self) -> None:
-        self.assertIn("motion.sha256", self.bad(sha256="AB" * 32))
-        self.assertIn("motion.sha256", self.bad(sha256="ab" * 16))
-        self.assertIn("motion.size", self.bad(size=0))
-        self.assertIn("motion.tracker", self.bad(tracker="newest"))
-
-    def test_it_is_played_with_the_hands_and_starts_as_its_own_game_json_says(self) -> None:
-        self.assertIn("hands", self.bad(input=["pad"]))
-        self.assertIn("no \"run\"", self.bad(run={"program": "x"}))
-        self.assertIn("not more than one", self.bad(itch={"game": 1, "file": "x.zip"}))
-
-    def test_an_index_with_such_entries_loads_whole_and_a_bad_one_is_left_out_alone(self) -> None:
-        logged: list = []
-        bad = dict(self.GOOD, id="bad", motion=dict(self.GOOD["motion"], url="https://example.com/x.zip"))
-        index = {"format": catalogue.FORMAT, "games": [self.GOOD, bad, dict(self.GOOD, id="other")]}
-        games = catalogue.parse(json.dumps(index), logged.append)
-        self.assertEqual([game["id"] for game in games], ["punch-quarry", "other"])
-        self.assertEqual(len(logged), 1)
-        self.assertIn("leaving out bad", logged[0])
-
     def test_a_download_that_is_not_there_is_said_at_once(self) -> None:
-        world = World(self)
-        del world.files.files["punch-quarry-0.1.0.zip"]
-        world.tracker().install()
-        client = world.open()
+        del self.world.files.files[self.world.games["punch-quarry"]["url"].rsplit("/", 1)[1]]
+        self.world.tracker().install()
+        client = self.world.open()
         began = time.monotonic()
         client.press("/api/install", "punch-quarry")
-        while not client.row("punch-quarry")["error"] and time.monotonic() < began + 5:
-            time.sleep(0.02)
-        self.assertIn("not where the list of games says (404)", client.row("punch-quarry")["error"])
+        self.assertIn("not where the list of games says (404)", client.wait_error("punch-quarry"))
         self.assertLess(time.monotonic() - began, 3)
+
+
+class OwnListTest(unittest.TestCase):
+    """The console's own list: fetched with its signature, kept, and the shipped copy
+    when there is nothing better."""
+
+    def setUp(self) -> None:
+        self.world = World(self)
+
+    def test_with_no_network_the_copy_saved_last_is_shown_and_said(self) -> None:
+        self.world.open()
+        del self.world.files.files["motion-tracking.xml"]
+        self.world.files.files["motion-tracking.xml"] = b"<html>a page that is not a list</html>"
+        client = self.world.open()
+        self.assertEqual([row["id"] for row in client.shelf()["rows"]], ["punch-quarry", "spark-parade"])
+        self.assertIn("saved earlier", client.state()["notice"])
+
+    def test_the_copy_that_shipped_is_shown_while_nothing_is_published(self) -> None:
+        shipped = self.world.root / "motion-tracking.xml"
+        shipped.write_bytes(self.world.files.files["motion-tracking.xml"])
+        del self.world.files.files["motion-tracking.xml"]
+        client = self.world.open(bundled=shipped)
+        self.assertEqual([row["id"] for row in client.shelf()["rows"]], ["punch-quarry", "spark-parade"])
+        self.assertIn("hand tracker", client.state()["notice"])  # and not that the list is missing
+        client.store.close()
+        shipped.unlink()
+        self.assertEqual(self.world.open().state()["notice"],
+                         "Could not fetch the list: There is no list at that address (404).")
+
+    def test_a_fetched_list_must_be_signed_with_the_release_key_for_lists(self) -> None:
+        scratch = self.world.root / "keys"
+        scratch.mkdir()
+        key = scratch / "key"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", str(key)], check=True)
+        signers = scratch / "signers"
+        signers.write_text('release@open-game-console namespaces="open-game-console-release,open-game-console-index,'
+                           'open-game-console-feed" ' + (scratch / "key.pub").read_text())
+
+        def sign(namespace: str) -> bytes:
+            (scratch / "list.xml").write_bytes(self.world.files.files["motion-tracking.xml"])
+            (scratch / "list.xml.sig").unlink(missing_ok=True)
+            subprocess.run(["ssh-keygen", "-q", "-Y", "sign", "-f", str(key), "-n", namespace, str(scratch / "list.xml")],
+                           check=True)
+            return (scratch / "list.xml.sig").read_bytes()
+
+        shipped = self.world.root / "shipped.xml"
+        shipped.write_bytes(feed("Open Game Console", [self.world.games["spark-parade"]]))
+        for signature, taken in ((sign("open-game-console-feed"), True), (sign("open-game-console-index"), False),
+                                 (None, False)):
+            with self.subTest(signed=signature is not None and taken):
+                shutil.rmtree(self.world.home / "motion", ignore_errors=True)
+                self.world.files.files.pop("motion-tracking.xml.sig", None)
+                if signature is not None:
+                    self.world.files.files["motion-tracking.xml.sig"] = signature
+                client = self.world.open(signers=signers, bundled=shipped)
+                ids = [row["id"] for row in client.shelf()["rows"]]
+                if taken:
+                    self.assertEqual((ids, client.state()["notice"][:13]), (["punch-quarry", "spark-parade"], "The hand trac"))
+                else:
+                    self.assertEqual(ids, ["spark-parade"])
+                    self.assertIn("the one the console came with", client.state()["notice"])
+                client.store.close()
+
+
+class ListsTest(unittest.TestCase):
+    """Lists the console's owner adds, from a phone."""
+
+    def setUp(self) -> None:
+        self.world = World(self)
+        self.world.titles["more.xml"] = "Robin's games"
+        self.world.add("snake", "Snake", cartridge("Snake"), tracker_needed="", to="more.xml", input=["pad"])
+        self.world.add("punch-quarry", "Punch Quarry, Robin's", cartridge("Punch Quarry"), to="more.xml")
+        self.url = self.world.files.base + "/more.xml"
+        self.key = motion.list_key(self.url)
+
+    def test_a_list_added_shows_its_games_beside_the_consoles_own_and_a_section_for_each(self) -> None:
+        client = self.world.open()
+        status, answer = client.add_list(self.url)
+        self.assertEqual((status, answer), (200, {"id": self.key, "title": "Robin's games", "games": 2, "ok": True}))
+        state = client.state()
+        self.assertEqual([(one["title"], one["official"], one["games"]) for one in state["lists"]],
+                         [("Open Game Console", True, 2), ("Robin's games", False, 2)])
+        self.assertEqual(state["lists"][1]["url"], self.url)
+        self.assertEqual([s["title"] for s in state["sections"]],
+                         ["All games", "Open Game Console", "Robin's games"])
+        rows = client.shelf()["rows"]
+        self.assertEqual([(row["title"], row["id"]) for row in rows],
+                         [("Punch Quarry", "punch-quarry"), ("Punch Quarry, Robin's", self.key + ".punch-quarry"),
+                          ("Snake", self.key + ".snake"), ("Spark Parade", "spark-parade")])
+        theirs = client.row(self.key + ".snake")
+        self.assertEqual((theirs["badge"]["level"], theirs["list"], theirs["official"]),
+                         ("untested", "Robin's games", False))
+        self.assertEqual([row["id"] for row in client.shelf("list-" + self.key)["rows"]],
+                         [self.key + ".punch-quarry", self.key + ".snake"])
+        self.assertEqual(json.loads((self.world.home / "motion" / "lists.json").read_text()),
+                         {"lists": [{"url": self.url}]})
+        # Kept: the next time, it is there again, and fetched again.
+        client.store.close()
+        asked = self.world.files.asked.count("more.xml")
+        client = self.world.open()
+        self.assertEqual(len(client.state()["lists"]), 2)
+        self.assertEqual(self.world.files.asked.count("more.xml"), asked + 1)
+
+    def test_a_game_from_a_list_added_has_an_entry_of_its_own(self) -> None:
+        client = self.world.open()
+        client.add_list(self.url)
+        key = self.key + ".punch-quarry"
+        client.press("/api/install", key)
+        client.wait(key, "installed")
+        client.press("/api/install", "punch-quarry")
+        client.wait("punch-quarry", "installed")
+        self.assertEqual(sorted(p.name for p in self.world.games_dir.iterdir()),
+                         ["motion-" + self.key + "-punch-quarry", "motion-punch-quarry"])
+        listing = json.loads((self.world.games_dir / f"motion-{self.key}-punch-quarry" / "game.json").read_text())
+        self.assertEqual((listing["store"]["id"], listing["store"]["list"], listing["store"]["version"]),
+                         (key, self.url, "0.1.0"))
+        self.assertEqual(client.hub.get("motion").entry(key).name, f"motion-{self.key}-punch-quarry")
+
+    def test_taking_a_list_away_leaves_its_installed_games_in_the_menu(self) -> None:
+        client = self.world.open()
+        client.add_list(self.url)
+        client.press("/api/install", self.key + ".snake")
+        client.wait(self.key + ".snake", "installed")
+        self.assertEqual(client.post("/api/lists/remove", {"source": "motion", "id": self.key})[0], 200)
+        state = client.state()
+        self.assertEqual(len(state["lists"]), 1)
+        self.assertEqual([s["title"] for s in state["sections"]], ["All games", "Installed"])
+        self.assertEqual([row["id"] for row in client.shelf()["rows"]],
+                         ["punch-quarry", "spark-parade", self.key + ".snake"])
+        self.assertTrue((self.world.games_dir / f"motion-{self.key}-snake").is_dir())
+        self.assertEqual(json.loads((self.world.home / "motion" / "lists.json").read_text()), {"lists": []})
+        self.assertFalse((self.world.home / "motion" / "lists" / f"{self.key}.xml").exists())
+        status, answer = client.post("/api/lists/remove", {"source": "motion", "id": "official"})
+        self.assertEqual((status, answer["error"]), (400, "The console's own list cannot be taken away."))
+
+    def test_what_is_not_a_list_of_games_is_not_added(self) -> None:
+        self.world.files.put("page.html", b"<!DOCTYPE html><html><body>hello</body></html>")
+        self.world.files.put("blog.xml", b'<?xml version="1.0"?><rss version="2.0"><channel><title>A blog</title>'
+                                         b"<item><title>A post</title></item></channel></rss>")
+        client = self.world.open()
+        for url, words in ((self.world.files.base + "/page.html", "declares things of its own"),
+                           (self.world.files.base + "/blog.xml", "lists no games made for the console"),
+                           (self.world.files.base + "/missing.xml", "There is no list at that address (404)"),
+                           ("ftp://example.com/games.xml", "not the whole address"),
+                           ("https://", "not the whole address"),
+                           ("", "Type the list's address"),
+                           (self.world.files.base + "/motion-tracking.xml", "here already")):
+            with self.subTest(url=url):
+                status, answer = client.add_list(url)
+                self.assertEqual(status, 400)
+                self.assertIn(words, answer["error"])
+        self.assertEqual(len(client.state()["lists"]), 1)
+        self.assertFalse((self.world.home / "motion" / "lists.json").exists())
+
+    def test_a_plain_http_list_is_refused_unless_the_console_allows_it(self) -> None:
+        client = self.world.open(http=False, feed=str(self.world.root / "none.xml"))
+        status, answer = client.add_list(self.url)
+        self.assertEqual(status, 400)
+        self.assertIn("https://example.com/games.xml", answer["error"])
+
+    def test_only_a_trusted_phone_adds_or_takes_away_a_list(self) -> None:
+        client = self.world.open(trusted=lambda token: token == "good")
+        status, answer = client.add_list(self.url)
+        self.assertEqual((status, answer.get("untrusted")), (403, True))
+        client.token = "good"
+        self.assertEqual(client.add_list(self.url)[0], 200)
+        client.token = ""
+        self.assertEqual(client.post("/api/lists/remove", {"source": "motion", "id": self.key})[0], 403)
+
+
+class FeedTest(unittest.TestCase):
+    """What a list may say, as feeds.py reads it."""
+
+    GAME = {"id": "snake", "title": "Snake", "version": "1.0.0", "url": "https://example.com/snake-1.0.0.zip",
+            "size": 1000, "sha256": "ab" * 32, "input": ["pad"]}
+
+    def read(self, *games, **options) -> tuple:
+        said: list = []
+        found = feeds.parse(feed("Robin's games", list(games)), said.append, **options)
+        return found, said
+
+    def test_versions_are_numbers_compared_one_by_one(self) -> None:
+        self.assertTrue(feeds.newer("1.10", "1.9"))
+        self.assertTrue(feeds.newer("2", "1.99.99"))
+        self.assertFalse(feeds.newer("1.2", "1.2.0"))
+        self.assertTrue(feeds.same("1.2", "1.2.0.0"))
+        self.assertTrue(feeds.newer("0.0.1", ""))
+        self.assertFalse(feeds.newer("", "0.0.1"))
+        for wrong in ("v1.2", "1.2-beta", "1..2", "1.2.3.4.5", "", " 1.2", "latest"):
+            with self.subTest(version=wrong), self.assertRaises(ValueError):
+                feeds.version_key(wrong)
+
+    def test_a_game_listed_more_than_once_is_its_highest_version(self) -> None:
+        found, said = self.read(dict(self.GAME, version="1.9"), dict(self.GAME, version="1.10"),
+                                dict(self.GAME, version="1.2"))
+        self.assertEqual([(g["id"], g["version"]) for g in found["games"]], [("snake", "1.10")])
+        self.assertEqual(said, [])
+
+    def test_a_game_with_something_wrong_is_left_out_alone_and_said(self) -> None:
+        for change, words in (({"sha256": "no"}, "sha256"), ({"version": "new"}, "not a version"),
+                              ({"url": "http://example.com/x.zip"}, "https"), ({"size": 0}, "length"),
+                              ({"id": "Snake!"}, "console:id"), ({"input": ["telepathy"]}, "console:input"),
+                              ({"tracker": "soon"}, "not a version")):
+            with self.subTest(change=change):
+                found, said = self.read(dict(self.GAME, **change), dict(self.GAME, id="other"))
+                self.assertEqual([g["id"] for g in found["games"]], ["other"])
+                self.assertEqual(found["left_out"], 1)
+                self.assertEqual(len(said), 1)
+                self.assertIn(words, said[0])
+
+    def test_plain_http_is_taken_only_where_the_console_allows_it(self) -> None:
+        game = dict(self.GAME, url="http://192.168.1.20/snake.zip")
+        self.assertEqual(self.read(game)[0]["games"], [])
+        self.assertEqual(len(self.read(game, http=True)[0]["games"]), 1)
+
+    def test_words_are_shown_plain_and_tests_count_only_in_the_consoles_own_list(self) -> None:
+        tested = [{"board": "Raspberry Pi 5", "memory": "4", "os": "Debian 13", "date": "2026-12-01", "result": "Fine."}]
+        game = dict(self.GAME, description="<p>A <b>fast</b> game &amp; more</p>", tested=tested)
+        found, _ = self.read(game)
+        self.assertEqual(found["games"][0]["description"], "A fast game & more")
+        self.assertEqual(found["games"][0]["tested_on"], [])
+        official, _ = self.read(game, official=True)
+        self.assertEqual(official["games"][0]["tested_on"][0]["memory"], 4)
+
+    def test_what_is_not_a_feed_is_said_in_words_for_a_player(self) -> None:
+        for data, words in ((b"not xml", "not XML"), (b"<feed/>", "not an RSS feed"),
+                            (b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss/>', "DOCTYPE"),
+                            (b"<rss><channel></channel></rss>", "no title")):
+            with self.subTest(data=data), self.assertRaises(feeds.FeedError) as wrong:
+                feeds.parse(data, lambda _m: None)
+            self.assertIn(words, str(wrong.exception))
+
+    def test_the_consoles_own_list_as_built_is_read_whole(self) -> None:
+        said: list = []
+        shipped = HERE.parent / "index" / "motion-tracking.xml"
+        found = feeds.parse(shipped.read_bytes(), said.append, official=True)
+        self.assertEqual(said, [])
+        self.assertEqual({g["id"] for g in found["games"]},
+                         {"punch-quarry", "elbow-room", "spark-parade", "the-hollow-bell"})
+        self.assertTrue(all(g["author"] == "David Norman" and g["tested_on"] and g["tracker"] for g in found["games"]))
+        built = subprocess.run([sys.executable, str(HERE.parent.parent / "feeds" / "build.py"), "--check"],
+                               capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stdout + built.stderr)
 
 
 if __name__ == "__main__":

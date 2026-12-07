@@ -1,20 +1,22 @@
-# Wizard Siege: The Hollow Bell: a game played with the camera, made for the console with Open Game Console
-# Motion, as tested on the console. How to add a game, or a test: README.md beside this
-# file.
+# Wizard Siege: The Hollow Bell, in the console's own list of games: the feed Get Games' Motion Tracking
+# reads. How to add a game, or a new version of one: README.md beside this folder.
 
 title = "Wizard Siege: The Hollow Bell"
 author = "David Norman"
+repo = "normand1/the-hollow-bell"
 page = "https://github.com/normand1/the-hollow-bell"
 cover = "https://raw.githubusercontent.com/normand1/the-hollow-bell/3c99a76a98b68a9c6797302a216bc8051d61dbec/cover.png"
 description = "A first-person chapter of Wizard Siege that walks itself, cast with your arms. Hold an arm out or up to choose a rune, then touch the points of its sign to cast it; raise both hands to charge a stronger spell. Two chapters: the keep of Skarnhold, and the Greywood, to the pool under its falls."
 controls = "Arm poses choose runes, their signs cast. Or a gamepad or keyboard"
 input = ["hands", "pad", "keyboard"]
+tracker = "0.3.0"
 
-[motion]
+[release]
+version = "0.1.0"
+date = 2026-12-06
 url = "https://github.com/normand1/the-hollow-bell/releases/download/v0.1.0/the-hollow-bell-0.1.0.zip"
 sha256 = "ca56b6dd24561a512c1cec650cb32c16f2187c19688507809ea23ef9c99d692a"
 size = 15915554
-tracker = "0.3.0"
 
 [[tested_on]]
 board = "Raspberry Pi 5"

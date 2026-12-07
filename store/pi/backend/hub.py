@@ -31,6 +31,12 @@ A source has:
     entry(id) -> Path         an installed game's folder in the menu's games folder
     summary() -> dict         {"installed": how many, "busy": whether a job is on}
 
+A source may also read lists of games that a console's owner adds (Motion Tracking
+does: feeds.py has the lists' format). Its state then says "addsLists", the lists it
+reads ("lists": id, title, url, games, said, official) and the words to show over the
+way to add one ("listsNote"); a phone the TV's code has trusted adds one by its address
+(add_list(url) -> {"id", "title", "games"}) and takes one away (remove_list(id)).
+
 Only one job writes to the card at a time, whichever source it is for: they share one
 lock (`card`), which main.py hands to each.
 

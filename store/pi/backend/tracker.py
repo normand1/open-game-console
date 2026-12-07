@@ -66,8 +66,10 @@ DIST = "open_game_console_motion-"
 
 
 def numbers(version: str) -> tuple[int, ...]:
-    """A version as numbers to compare: "0.3.0" is (0, 3, 0)."""
-    return tuple(int(piece) for piece in re.findall(r"\d+", version)[:4])
+    """A version as numbers to compare, four of them: "0.3" is (0, 3, 0, 0), the same as
+    "0.3.0" (feeds.py has the rule)."""
+    found = [int(piece) for piece in re.findall(r"\d+", version)[:4]]
+    return tuple(found + [0] * (4 - len(found)))
 
 
 class Said:

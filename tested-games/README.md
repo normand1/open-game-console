@@ -102,36 +102,11 @@ place of `[itch]`, and no `free` (every port is free to download).
 A tested port is listed as its tests, not as itself: two files may name one port, for
 two games in it (Freedoom: Phase 1 and Phase 2 both start PortMaster's Doom Engines).
 
-**A game played with the camera** (Get Games' Motion Tracking source), made with
-[Open Game Console Motion](https://github.com/normand1/open-game-console-motion), has a
-`[motion]` table in place of `[itch]`, and no `[run]`, `free` or `saves`. Its `input`
-has `"hands"` in it. `punch-quarry.toml` is the example to copy.
-
-| Field | |
-|---|---|
-| `[motion]` `url` | The game's zip, in a release of its repo on GitHub: `https://github.com/OWNER/REPO/releases/download/TAG/FILE.zip` |
-| `[motion]` `sha256`, `size` | That file's SHA-256 (`shasum -a 256 FILE.zip`) and its size in bytes. A console refuses a download that is not this file |
-| `[motion]` `tracker` | The oldest hand tracker the game runs with, as `console-motion --version` names it: `"0.3.0"` |
-| `page`, `cover` | The game's repo, and a cover picture in it. Give the cover's address at a commit, not a branch (`https://raw.githubusercontent.com/OWNER/REPO/COMMIT/cover.png`), so it does not change under a console |
-
-The zip is the game's folder, as the menu takes one
-([../menu/README.md](../menu/README.md#add-a-game)): `game.json` with its `command` at
-the top, or inside the one folder the zip holds, and everything the command names
-beside it. A console unpacks it as `~/games/motion-<id>` and starts it as it is, so
-test the zip itself: unpack it into `~/games` on your console and start it from the
-menu. From a game kept as the motion library's games are, with the folder in `pi/`:
-
-```sh
-git archive --format=tar --prefix=punch-quarry/ HEAD:pi | tar -x     # what is committed, and no more
-cp LICENSE punch-quarry/
-zip -r -X punch-quarry-0.1.0.zip punch-quarry
-shasum -a 256 punch-quarry-0.1.0.zip && stat -f %z punch-quarry-0.1.0.zip   # stat -c %s on Linux
-```
-
-Attach the zip to a release, and write its address, SHA-256 and size here. A new
-build is a new file in a new release: change the three fields, and consoles that have
-the game offer the update. Leave the old release where it is, for consoles that have
-not fetched the new list yet.
+**A game made for the console** (a folder with its own `game.json`, such as the games
+played with the camera) is not listed here. It goes in a list of games, a feed, which
+Get Games' Motion Tracking reads: the console's own is built from
+[../feeds/](../feeds/README.md), one file a game, with its tests in the same form as
+here.
 
 Then build, and commit both the file and `store/index/games.json`:
 
