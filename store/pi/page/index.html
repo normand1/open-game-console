@@ -2,7 +2,8 @@
 <!--
   The phones' page for Get Games, the console's store (../backend/web.py serves it).
 
-  It opens on the places games come from (itch.io, PortMaster: ../backend/hub.py), and
+  It opens on the places games come from (itch.io, PortMaster, Motion Tracking:
+  ../backend/hub.py), and
   each is its own: a sidebar of its sections (itch.io's Certified, then, signed in,
   Purchased and each of the player's collections; PortMaster's Tested here, Installed,
   All games and its genres), and the chosen section's games: a picture, a title, a
@@ -915,8 +916,31 @@ function progress(game) {
   const fill = el('i');
   if (known) fill.style.width = Math.round(game.progress * 100) + '%';
   bar.append(fill);
-  const words = game.state === 'queued' ? 'Waiting' : (known ? Math.round(game.progress * 100) + '%' : (game.step || 'Working'));
+  // An install with steps of its own (a row's "stages") says which it is on, and its bar
+  // is the whole wait.
+  const steps = game.state === 'working' && game.stages;
+  const words = game.state === 'queued' ? 'Waiting'
+    : steps ? 'Step ' + steps.stage + ' of ' + steps.stages + ': ' + steps.words + (known ? ', ' + Math.round(game.progress * 100) + '% overall' : '')
+    : (known ? Math.round(game.progress * 100) + '%' : (game.step || 'Working'));
   return [el('span', 'state', words), bar];
+}
+
+// An install with steps of its own, in a game's details: a Motion Tracking game that
+// fetches the hand tracker first says so as a source being turned on does (drawStages).
+// The step, the thing in hand, and a bar for each of the step and the whole.
+function stagesOf(now) {
+  const box = el('div', 'stages');
+  const row = (words, part) => {
+    const known = typeof part === 'number';
+    const bar = el('div', 'bar' + (known ? '' : ' busy')), fill = el('i'), line = el('div', 'row');
+    if (known) fill.style.width = Math.round(part * 100) + '%';
+    bar.append(fill);
+    line.append(el('span', 'mist', words), bar, el('span', 'count', known ? Math.round(part * 100) + '%' : ''));
+    return line;
+  };
+  box.append(el('p', '', 'Step ' + now.stage + ' of ' + now.stages + ': ' + now.words), el('p', 'mist', now.detail || ''),
+             row('This step', now.part), row('Overall', now.overall));
+  return box;
 }
 
 // Play: the store closes, and the console starts the game in its place.
@@ -981,7 +1005,8 @@ function showDetail(key) {
   if (game.state === 'installed' && game.update) acts.append(pressing('Update', '/api/update', {source: source, id: game.id}, false));
   if (game.state === 'installed') acts.append(removing(game, true));
   if (game.state === 'queued' || game.state === 'working') {
-    acts.append(...progress(game));
+    if (game.state === 'working' && game.stages) box.append(stagesOf(game.stages));
+    else acts.append(...progress(game));
     if (!['Removing', 'Stopping', 'Adding it to the menu'].includes(game.step)) {
       const stop = el('button', '', 'Stop');
       stop.onclick = () => act(() => post('/api/cancel', {source: source, id: game.id}));

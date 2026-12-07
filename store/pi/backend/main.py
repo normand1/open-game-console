@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Get Games: the console's store, with games from several sources (hub.py): itch.io,
-PortMaster, and GOG and the Internet Archive where config.json turns them on (gog.py
-and archive.py say why they are off). A console's owner turns either on from a phone,
+PortMaster, Motion Tracking (the games played with the camera, motion.py), and GOG and
+the Internet Archive where config.json turns them on (gog.py and archive.py say why
+they are off). A console's owner turns either on from a phone,
 in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh).
 
 The menu starts this like any game (see ../game.json), and it has the machine to itself
@@ -26,6 +27,13 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_SCREEN     "0" for no TV screen (tests, a look from a laptop)
     STORE_KEEP_FREE  bytes an install must leave free on the card  1000000000
     STORE_PORTMASTER PortMaster's list of ports, an address          its latest release's ports.json
+    STORE_MOTION_MIRROR  an address to fetch Motion Tracking's games, their     each file's own
+                     pictures and the hand tracker from, by file name:
+                     each is still checked against its SHA-256 (tests,
+                     and a file tried before it is published)
+    STORE_TRACKER    the hand tracker's pins and the program that makes   tracker.py's own, and
+                     its environment, as JSON: {"wheel", "needs",        python3
+                     "python"} (tests, and the page tried on a computer)
     STORE_GOG        "1" for the GOG source (config.json's "gog")   off
     STORE_ARCHIVE    "1" for the Internet Archive's (its "archive")  off
     STORE_SETUP      a program run in place of the script that turns   the script
@@ -55,7 +63,9 @@ sys.path.insert(0, str(HERE))
 import archive  # noqa: E402
 import catalogue  # noqa: E402
 import gog  # noqa: E402
+import motion  # noqa: E402
 import portmaster  # noqa: E402
+import tracker  # noqa: E402
 import web  # noqa: E402
 from butlerd import Butlerd, ButlerGone, daemon_command  # noqa: E402
 from hub import Hub, Offer, Stages, load_index  # noqa: E402
@@ -237,7 +247,15 @@ def main() -> int:
                                   hardware=store.hardware, keep_free=keep_free, card=card,
                                   list_url=os.environ.get("STORE_PORTMASTER") or portmaster.LIST_URL,
                                   console=console, address=address)
-    sources = [store, ports]
+    # The games played with the camera, and the hand tracker the first of them fetches.
+    mirror = os.environ.get("STORE_MOTION_MIRROR") or ""
+    pins = json.loads(os.environ.get("STORE_TRACKER") or "{}")
+    hands = motion.Motion(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,
+                          card=card, console=console, address=address, mirror=mirror,
+                          tracker=tracker.Tracker(work=home / "motion" / "downloads", log=log, mirror=mirror,
+                                                  wheel=pins.get("wheel"), needs=tuple(pins.get("needs") or tracker.NEEDS),
+                                                  python=pins.get("python") or "python3"))
+    sources = [store, ports, hands]
 
     def make_gog() -> gog.Gog:
         return gog.Gog(home=home, games_dir=games_dir, log=log, hardware=store.hardware, keep_free=keep_free,

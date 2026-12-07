@@ -61,6 +61,10 @@ DATE = re.compile(r"^20\d\d-[01]\d-[0-3]\d$")
 # was tested may be downloaded from: PortMaster's own releases.
 PORT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 PORTMASTER_DOWNLOADS = ("https://github.com/PortsMaster/",)
+# Where a game played with the camera is downloaded from: a zip in a release on GitHub.
+MOTION_URL = re.compile(r"^https://github\.com/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9._-]{1,100}"
+                        r"/releases/download/[A-Za-z0-9._+-]{1,100}/[A-Za-z0-9._+-]{1,200}\.zip$")
+VERSION = re.compile(r"^\d{1,4}(\.\d{1,4}){1,3}$")
 
 
 class BadEntry(ValueError):
@@ -266,6 +270,49 @@ def _portmaster(entry: dict, game_id: str) -> dict:
     }
 
 
+def _motion(entry: dict, game_id: str) -> dict:
+    """A game played with the camera, made for the console (its "motion" table): its
+    zip, pinned to the file that was tested, and the hand tracker it needs at the
+    least. The zip holds the game's folder as the menu takes one, game.json and all,
+    so the entry says nothing of how it is started."""
+    pin = entry["motion"]
+    if not isinstance(pin, dict):
+        raise BadEntry("\"motion\" must be a table")
+    url = pin.get("url")
+    if not isinstance(url, str) or not MOTION_URL.match(url):
+        raise BadEntry("\"motion.url\" must be the game's zip in a release on GitHub: "
+                       "https://github.com/OWNER/REPO/releases/download/TAG/FILE.zip")
+    sha256 = pin.get("sha256")
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        raise BadEntry("\"motion.sha256\" must be the zip's SHA-256, in lower-case hex")
+    size = pin.get("size")
+    if not isinstance(size, int) or isinstance(size, bool) or size <= 0:
+        raise BadEntry("\"motion.size\" must be the zip's size in bytes")
+    tracker = pin.get("tracker")
+    if not isinstance(tracker, str) or not VERSION.match(tracker):
+        raise BadEntry("\"motion.tracker\" must be the oldest hand tracker the game plays with, as \"0.3.0\"")
+    if "run" in entry:
+        raise BadEntry("a game for the camera starts as its own game.json says: no \"run\"")
+    ways = _inputs(entry)
+    if "hands" not in ways:
+        raise BadEntry("a game for the camera has \"hands\" in its \"input\"")
+    tested_on = _tested_on(entry)
+    return {
+        "id": game_id,
+        "title": _text(entry, "title", 80, needed=True),
+        "author": _text(entry, "author", 80),
+        "description": _text(entry, "description", 400),
+        "controls": _text(entry, "controls", 80),
+        "input": ways,
+        "tested": _text(entry, "tested", 300) or (tested_on[0]["result"] if tested_on else ""),
+        "tested_on": tested_on,
+        "free": True,
+        "page": _link(entry, "page"),
+        "cover": _link(entry, "cover"),
+        "motion": {"url": url, "sha256": sha256, "size": size, "tracker": tracker},
+    }
+
+
 def _seeds(run: dict) -> list[dict]:
     seeds = []
     listed = run.get("seed", [])
@@ -287,16 +334,20 @@ def _seeds(run: dict) -> list[dict]:
 
 def checked(entry: object) -> dict:
     """The entry with only the fields the store uses, or BadEntry saying what is wrong.
-    An entry is a game on itch.io ("itch") or a port from PortMaster ("portmaster")."""
+    An entry is a game on itch.io ("itch"), a port from PortMaster ("portmaster") or a
+    game played with the camera, made for the console ("motion")."""
     if not isinstance(entry, dict):
         raise BadEntry("an entry must be an object")
     game_id = entry.get("id")
     if not isinstance(game_id, str) or not GAME_ID.match(game_id):
         raise BadEntry("\"id\" must be lower-case letters, digits and dashes")
+    kinds = [kind for kind in ("itch", "portmaster", "motion") if kind in entry]
+    if len(kinds) > 1:
+        raise BadEntry("an entry is one of " + ", ".join(kinds) + ", not more than one")
     if "portmaster" in entry:
-        if "itch" in entry:
-            raise BadEntry("an entry is from itch.io or from PortMaster, not both")
         return _portmaster(entry, game_id)
+    if "motion" in entry:
+        return _motion(entry, game_id)
 
     itch = entry.get("itch")
     if not isinstance(itch, dict):

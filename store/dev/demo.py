@@ -15,11 +15,18 @@ than the disk has, and every install is refused.
 
 It is the real main.py, web server and page; only butler and itch.io are played by
 fake_butlerd.py. Its PortMaster source is the real one: it fetches PortMaster's list
-from GitHub, and installs a port from there if asked. Everything it writes goes in a
-temporary folder, its home folder too, removed at the end unless --keep names one.
+from GitHub, and installs a port from there if asked. Its Motion Tracking source is
+the real one too, fed stand-ins served from this machine: a small zip for each of the
+index's games, and for the hand tracker a stand-in file, `python3 -m venv` and pip
+(fake_tracker.py), slow enough to watch each step's bar. --tracker-pace sets how slow.
+Everything it writes goes in a temporary folder, its home folder too, removed at the
+end unless --keep names one.
 """
 import argparse
 import base64
+import functools
+import hashlib
+import http.server
 import json
 import os
 import shutil
@@ -27,9 +34,14 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import fake_tracker  # noqa: E402
+
 PLAYER = {"id": 7, "user": {"id": 7, "username": "demo", "displayName": "Demo Player"}}
 
 
@@ -41,6 +53,8 @@ def main() -> int:
     parser.add_argument("--screen", action="store_true", help="also start the TV screen (needs Godot)")
     parser.add_argument("--older", action="store_true", help="list each game's older file")
     parser.add_argument("--keep-free", type=int, help="bytes an install must leave free")
+    parser.add_argument("--tracker-pace", type=float, default=0.6,
+                        help="seconds between the lines the stand-in pip prints as the hand tracker is fetched")
     parser.add_argument("--hardware", default="Raspberry Pi 4 Model B:4",
                         help='the console the badges are for, as STORE_HARDWARE: "Raspberry Pi 5:8", or "none"')
     options = parser.parse_args()
@@ -68,8 +82,6 @@ def main() -> int:
             "files": {str(at): {program: "#!/bin/sh\necho this is the stand-in for " + game["title"] + "\n"},
                       str(100 + at): {program: "#!/bin/sh\necho this is the older " + game["title"] + "\n"}},
         }
-        if options.older:
-            game["itch"]["file"] = "older-" + game["itch"]["file"]
     # The account's own games (Your itch.io games): the tested two, and made-up ones that
     # are not, of the kinds an itch.io library holds.
     maker = {"id": 9, "username": "maker", "displayName": "A Maker"}
@@ -107,6 +119,35 @@ def main() -> int:
                      "type": "default", "platforms": {"linux": "all"}}],
         "files": {"962": {"LanternNight": elf(0xB7)}}}
     (root / "world.json").write_text(json.dumps(world))
+
+    # Motion Tracking, as the stand-ins play it: a small zip in place of each game's own,
+    # its picture, and the hand tracker's file, in a folder served from this machine
+    # (STORE_MOTION_MIRROR). A file is kept only if it is the one pinned, so the index
+    # this store reads, and the tracker's pins, name the stand-ins.
+    def pin(name: str, data: bytes) -> dict:
+        (mirror / name).write_bytes(data)
+        return {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+    mirror = root / "mirror"
+    mirror.mkdir(exist_ok=True)
+    picture = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+    for game in index["games"]:
+        if "motion" in game:
+            name = game["motion"]["url"].rsplit("/", 1)[-1]
+            game["motion"].update(pin(name, fake_tracker.cartridge(game["title"])))
+            (mirror / f"{game['id']}-cover.png").write_bytes(picture)
+    wheel = "open_game_console_motion-0.3.0-py3-none-any.whl"
+    pins = {"wheel": dict(pin(wheel, b"PK the stand-in for the hand tracker"), version="0.3.0",
+                          url="https://github.com/normand1/open-game-console-motion/releases/download/v0.3.0/" + wheel),
+            "needs": ["litert==2.3.0", "numpy==2.5.5", "pillow==13.0.0"],
+            "python": str(fake_tracker.put(root))}
+    files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(
+        type("Quiet", (http.server.SimpleHTTPRequestHandler,), {"log_message": lambda *_: None}), directory=str(mirror)))
+    threading.Thread(target=files.serve_forever, daemon=True).start()
+    (root / "index.json").write_text(json.dumps(index))
+    if options.older:
+        for game in index["games"]:
+            if "itch" in game:
+                game["itch"]["file"] = "older-" + game["itch"]["file"]
     (root / "index-older.json").write_text(json.dumps(index))
 
     env = dict(
@@ -117,11 +158,12 @@ def main() -> int:
         HOME=str(root / "home"),
         STORE_BUTLER=json.dumps([sys.executable, str(HERE / "fake_butlerd.py"), "daemon", "--json",
                                  "--dbpath", str(home / "butler.db")]),
+        STORE_INDEX=str(root / ("index-older.json" if options.older else "index.json")),
+        STORE_MOTION_MIRROR=f"http://127.0.0.1:{files.server_address[1]}",
+        STORE_TRACKER=json.dumps(pins), PIP_PACE=str(options.tracker_pace),
     )
     if not options.screen:
         env["STORE_SCREEN"] = "0"
-    if options.older:
-        env["STORE_INDEX"] = str(root / "index-older.json")
     if options.keep_free is not None:
         env["STORE_KEEP_FREE"] = str(options.keep_free)
     env["STORE_HARDWARE"] = options.hardware

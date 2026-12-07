@@ -1,6 +1,7 @@
 """Get Games' sources: the places games come from, and which one the TV shows.
 
-Get Games opens on a choice of sources (itch.io, PortMaster, and whatever comes later).
+Get Games opens on a choice of sources (itch.io, PortMaster, Motion Tracking, and
+whatever comes later).
 Each is kept apart: its own sections, its own games, its own actions. Both screens draw
 any source the same way, from its state and its shelves, so a new source needs no new
 screen: one object here with the calls below, added to the list main.py makes.
@@ -20,7 +21,10 @@ A source has:
                               is then one of them, the screens draw them and step
                               through them, and a shelf too long to send whole says so
                               ("total", "more") and is asked for again with how many
-                              are wanted ("s:200"). "heading" is a phone's words over it
+                              are wanted ("s:200"). "heading" is a phone's words over
+                              it. A row whose install has steps of its own says so in
+                              "stages", as Stages.shown() below does (motion.py: the
+                              hand tracker, fetched before the game)
     choose_section(section, choice)
     install(id), update(id), cancel(id), remove(id)
     cover_file(key)           a picture it holds, or None

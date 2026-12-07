@@ -43,7 +43,9 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   has how it plays and what it costs).
 - The motion library (Open Game Console Motion): `~/open-game-console-motion`, a repo
   of its own. What a game played with the hands is made with. It has the tracker
-  (`console-motion`, a program a console keeps one copy of, in `~/console-motion`),
+  (`console-motion`, a program a console keeps one copy of, in `~/console-motion`: the
+  library's `deploy.sh` puts it there, and so does Get Games' Motion Tracking source,
+  the first time a game from it is installed),
   and a Godot addon a game copies in (`addons/console_motion/`): the tracker's frames,
   the camera's picture, fast hands followed between sightings, a square to hold in
   place of a button, pinches, and scripted hands for testing. Read its README before
@@ -260,6 +262,15 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   - PortMaster: its ready-to-run ARM64 ports, downloaded from its releases. A port
     starts through its own launch script, with a console stand-in for PortMaster's
     control folder (`store/pi/portmaster`), or as its test says.
+  - Motion Tracking: the games played with the camera (Punch Quarry, Elbow Room, Spark
+    Parade and The Hollow Bell, their publisher shown as David Norman: the owner asked
+    for both on 6 Dec 2026). Each is a zip in a release of the game's own repo, pinned
+    in the index by its size and SHA-256 (a `[motion]` table in `tested-games/`). The
+    first one installed fetches the hand tracker too (`store/pi/backend/tracker.py`:
+    its wheel from the library's release, pinned in the code, then pip at pinned
+    versions), told step by step on the phone and the TV: 26 seconds on a Pi 5.
+    [Motion Tracking](store/README.md#motion-tracking) has what is checked: all four
+    installed from GitHub on a Pi 5 with no screen, and none from the menu on a TV.
   - GOG: the player's own GOG.com games that run here, on the console's own ScummVM
     or DOSBox, or a Linux build through Box64. Off until a console's owner turns it
     on: it signs in as GOG Galaxy does, which GOG's terms forbid

@@ -214,7 +214,10 @@ Left off, and an open question:
 - **Punch Quarry** and **Motion Tracking Test.** Both need a camera, which the console
   does not ship with, and the motion library's tracker with its Python packages: a
   virtual environment of 155 MB on wizardbox (`~/console-motion/venv`), made by `pip`,
-  not apt.
+  not apt. Get Games' Motion Tracking source fetches Punch Quarry, the other games
+  played with the camera, and that tracker, when a player asks
+  ([store/README.md](../store/README.md#motion-tracking)): what the tracker needs
+  from apt (`python3-venv`, `rpicam-apps-lite`, `v4l-utils`) is on the image already.
 
 What is in `menu/games/`, which `menu/deploy.sh` copies to a Pi, is left off too: those
 are menu entries for games that are not in this repo.
@@ -239,6 +242,9 @@ does), and `check.sh` checks each:
   player's console downloads them when asked, and a game may have its own licence.
   Get Games' stand-in for PortMaster's control folder ships in its code, and holds no
   game.
+- No game played with the camera (`~/store/motion`, and the `motion-` entries in
+  `~/games`), and no hand tracker (`~/console-motion`): Get Games' Motion Tracking
+  source fetches both when a player asks.
 - No game sent from a computer (`~/store/sent`, and the `rom-` and `sent-` entries in
   `~/games`), no computer trusted to send one (`~/.config/console/computers.json`), and
   no RetroArch: a console fetches that the first time a ROM arrives. The receiver
