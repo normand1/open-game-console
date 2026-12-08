@@ -105,6 +105,15 @@ in `~/.config/open-game-console/send.json`, readable by you alone, and remembers
 console it used last. It prints what the console is doing with each game, and ends
 with 0 when everything sent is in the menu.
 
+## Playing a Mac's games on the TV
+
+`mac/stream/` is another app, **Console Stream**: a window on
+[Spawn](https://www.spawn.co/)'s site whose picture and sound a console plays on its
+TV, with the console's players' keys, mice and gamepads sent back. It is the Mac's
+half of the console's Spawn tape. Its [README](mac/stream/README.md) has how it is
+built and opened, how it works, and what was seen: the stream reaching a Pi 5, and no
+picture on a TV yet.
+
 ## What has and has not been checked
 
 On a Mac, on 2026-12-05, against the console's receiver running on the same Mac

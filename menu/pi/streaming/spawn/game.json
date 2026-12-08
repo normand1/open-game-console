@@ -1,0 +1,15 @@
+{
+  "title": "Spawn",
+  "description": "Spawn's games, drawn by a Mac on this network and played here. Not made by Spawn.",
+  "info": "A Mac with Console Stream open, on this network. Hold Home to leave",
+  "input": ["mouse", "pad", "keyboard"],
+  "streaming": true,
+  "children": false,
+  "needs": {
+    "program": "mpv",
+    "what": "a video player",
+    "about": "mpv, from Raspberry Pi OS's own archive: about 25 MB to download.",
+    "setup": "sh ../setup-stream.sh"
+  },
+  "command": "sh run.sh"
+}

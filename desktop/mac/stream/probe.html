@@ -1,0 +1,123 @@
+<!doctype html>
+<!-- A page for trying Console Stream with no game: `stream --probe` opens on it. It
+     moves, so there is a picture to send; it ticks, so there is sound; it draws this
+     Mac's clock as a row of squares, so a picture of the TV says how late the TV is;
+     and it shows what reaches it (keys, the mouse, a held pointer, gamepads), and says
+     the same to the app, which prints it. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Console Stream probe</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #101418; color: #e8f0f4; font: 20px/1.3 Menlo, monospace; overflow: hidden; }
+  canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  #words { position: absolute; left: 40px; top: 150px; right: 40px; white-space: pre-wrap; }
+  #box { position: absolute; left: 40px; bottom: 60px; font: inherit; width: 420px; padding: 6px; }
+  #lock { position: absolute; right: 40px; bottom: 60px; font: inherit; padding: 6px 14px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="words"></div>
+<input id="box" placeholder="type here">
+<button id="lock">hold the pointer</button>
+<script>
+const canvas = document.getElementById("c"), words = document.getElementById("words");
+const draw = canvas.getContext("2d");
+const say = (text) => { try { window.webkit.messageHandlers.probe.postMessage(text); } catch (e) {} };
+let last = [], frames = 0, since = performance.now(), fps = 0, mouse = { x: 0, y: 0, mx: 0, my: 0, buttons: 0 }, wheel = 0;
+const seen = (text) => { last.unshift(text); last.length = Math.min(last.length, 6); say(text); };
+
+addEventListener("keydown", (e) => seen(`keydown ${e.code} "${e.key}" trusted=${e.isTrusted} repeat=${e.repeat}`));
+addEventListener("keyup", (e) => seen(`keyup ${e.code}`));
+addEventListener("mousemove", (e) => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.mx += e.movementX; mouse.my += e.movementY; mouse.buttons = e.buttons;
+  seen(`mousemove to ${e.clientX},${e.clientY} by ${e.movementX},${e.movementY} buttons=${e.buttons}${document.pointerLockElement ? " held" : ""}`);
+});
+addEventListener("mousedown", (e) => seen(`mousedown ${e.button} at ${e.clientX},${e.clientY} detail=${e.detail} trusted=${e.isTrusted}`));
+addEventListener("mouseup", (e) => seen(`mouseup ${e.button}`));
+addEventListener("dblclick", (e) => seen(`dblclick at ${e.clientX},${e.clientY}`));
+addEventListener("contextmenu", (e) => { e.preventDefault(); seen("contextmenu"); });
+addEventListener("wheel", (e) => { wheel += e.deltaY; seen(`wheel ${e.deltaX},${e.deltaY} at ${e.clientX},${e.clientY}`); }, { passive: true });
+addEventListener("gamepadconnected", (e) => seen(`gamepadconnected ${e.gamepad.index} ${e.gamepad.mapping}`));
+addEventListener("gamepaddisconnected", (e) => seen(`gamepaddisconnected ${e.gamepad.index}`));
+document.getElementById("box").addEventListener("input", (e) => seen(`typed "${e.target.value}"`));
+document.getElementById("lock").addEventListener("click", () => {
+  const asked = document.body.requestPointerLock();
+  if (asked && asked.catch) asked.catch((err) => seen(`pointer lock refused: ${err.message}`));
+});
+document.addEventListener("pointerlockchange", () => seen(`pointerlock ${document.pointerLockElement ? "held" : "free"}`));
+document.addEventListener("pointerlockerror", () => seen("pointerlock error"));
+document.addEventListener("visibilitychange", () => seen(`visibility ${document.visibilityState}`));
+addEventListener("focus", () => seen("focus"));
+addEventListener("blur", () => seen("blur"));
+
+// A tick each second, from the page's first moment: Console Stream lets a page play
+// sound with nobody having pressed anything.
+let sound = null;
+const tick = () => {
+  try {
+    sound = sound || new AudioContext();
+    const tone = sound.createOscillator(), level = sound.createGain();
+    tone.frequency.value = 880;
+    level.gain.setValueAtTime(0.25, sound.currentTime);
+    level.gain.exponentialRampToValueAtTime(0.001, sound.currentTime + 0.12);
+    tone.connect(level).connect(sound.destination);
+    tone.start();
+    tone.stop(sound.currentTime + 0.13);
+  } catch (e) {}
+};
+setInterval(tick, 1000);
+
+const pads = () => {
+  const out = [];
+  for (const pad of navigator.getGamepads ? navigator.getGamepads() : []) {
+    if (!pad) continue;
+    const down = pad.buttons.map((b, i) => (b.pressed ? i : -1)).filter((i) => i >= 0);
+    out.push(`pad ${pad.index}: axes ${pad.axes.map((a) => a.toFixed(2)).join(" ")} buttons [${down.join(" ")}]`);
+  }
+  return out;
+};
+let saidPads = "";
+
+const frame = () => {
+  const w = canvas.width = innerWidth * devicePixelRatio, h = canvas.height = innerHeight * devicePixelRatio;
+  const now = performance.now();
+  frames++;
+  if (now - since >= 1000) { fps = frames; frames = 0; since = now; say(`fps ${fps} hidden=${document.hidden} focus=${document.hasFocus()}`); }
+  draw.fillStyle = "#101418";
+  draw.fillRect(0, 0, w, h);
+  // "#busy": a picture that is hard to encode, every frame unlike the last, to try
+  // the network with as much as a game in full flight sends.
+  if (location.hash === "#busy") {
+    for (let i = 0; i < 900; i++) {
+      draw.fillStyle = `hsl(${Math.random() * 360} 70% ${30 + Math.random() * 40}%)`;
+      draw.fillRect(Math.random() * w, h * 0.25 + Math.random() * h * 0.5, 30 + Math.random() * 90, 20 + Math.random() * 60);
+    }
+  }
+  // A bar that crosses the picture once a second.
+  draw.fillStyle = "#3fb8a8";
+  draw.fillRect(((now % 1000) / 1000) * w - 20, 0, 40, h);
+  // This Mac's clock in milliseconds, 40 bits of it, the highest first: a white
+  // square is a one. With a grey square either side, so a reader finds its ends.
+  const clock = Math.floor(Date.now()), side = Math.floor(w / 48);
+  draw.fillStyle = "#808080";
+  draw.fillRect(side, side, side, side);
+  draw.fillRect(side * 44, side, side, side);
+  for (let bit = 0; bit < 40; bit++) {
+    draw.fillStyle = Math.floor(clock / 2 ** (39 - bit)) % 2 ? "#ffffff" : "#000000";
+    draw.fillRect(side * (3 + bit), side, side, side);
+  }
+  const text = pads();
+  if (text.join("|") !== saidPads) { saidPads = text.join("|"); for (const line of text) say(line); }
+  words.textContent =
+    `${innerWidth}x${innerHeight} at ${devicePixelRatio}   ${fps} fps   webgpu ${!!navigator.gpu}\n` +
+    `mouse ${mouse.x},${mouse.y}  moved ${mouse.mx},${mouse.my}  buttons ${mouse.buttons}  wheel ${wheel}\n` +
+    text.join("\n") + (text.length ? "\n" : "") + "\n" + last.join("\n");
+  requestAnimationFrame(frame);
+};
+say(`loaded ${innerWidth}x${innerHeight} dpr=${devicePixelRatio} webgpu=${!!navigator.gpu} ua=${navigator.userAgent}`);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

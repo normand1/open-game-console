@@ -88,7 +88,7 @@ class ResetTest(unittest.TestCase):
             ".config/Valve Corporation/SteamLink.conf": "x",
             ".local/share/SteamLink/bin/shell": "x",
             ".config/console/guide-seen": "", ".config/console/played.json": "{}",
-            ".config/console/computers.json": "{}",
+            ".config/console/computers.json": "{}", ".config/console/stream.json": "{}",
             ".config/Spelunky/stats.txt": "x", ".config/Sonic/save0.ini": "x",
             ".config/other-program/keep": "x",
             "console/session.py": "x", "godot/godot": "x",

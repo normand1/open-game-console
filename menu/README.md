@@ -1267,10 +1267,11 @@ games' order (favourites, then the one played last, then by title), a search fin
 by name from either row, and the Apps button lists none. The row of games spreads to
 the widest thing on it, so tapes stand further apart than cartridges do.
 
-The console carries two services: **YouTube**, a page played in a browser, in
-`pi/streaming/youtube/`, and **Steam Link**, an app, in `pi/streaming/steam-link/`
-([Steam Link](#steam-link), below): each a `game.json`, a `run.sh` and the label of its
-tape. A release and `deploy.sh` carry the folders with the rest of `pi/`, so they need
+The console carries three services: **YouTube**, a page played in a browser, in
+`pi/streaming/youtube/`, **Steam Link**, an app, in `pi/streaming/steam-link/`
+([Steam Link](#steam-link), below), and **Spawn**, played from a Mac, in
+`pi/streaming/spawn/` ([Spawn, from a Mac](#spawn-from-a-mac)): each a `game.json`, a
+`run.sh` and the label of its tape. A release and `deploy.sh` carry the folders with the rest of `pi/`, so they need
 no entry in `~/games`; a folder of the same name there takes one's place.
 Pictures and tests name another folder, or none, in `CONSOLE_STREAMING_DIR`.
 
@@ -1408,6 +1409,85 @@ Not checked:
   untried.
 - A computer running Windows or Linux.
 
+#### Spawn, from a Mac
+
+**Spawn** plays the games of [spawn.co](https://www.spawn.co/) on the TV. They draw
+with WebGPU, which a Pi's browser does not give a page (no adapter, on a Pi 4 and on
+a Pi 5), so the console does not draw them: a Mac on the same network does, in a
+window of **Console Stream**, an app made from this repository
+([desktop/mac/stream](../desktop/mac/stream/README.md): how it is built, how it works,
+and what goes between the two). The tape shows that window's picture, plays its sound,
+and sends back what the console's players do. It is not made by Spawn. The owner asked
+for it on 8 Dec 2026, when Spawn's page would not draw on a Pi 5.
+
+- **Fetching it.** The picture is shown by a video player no console has until
+  somebody wants it: the line under the tape says "Needs a video player", and OK
+  fetches it as the browser is fetched, with `pi/streaming/setup-stream.sh`: mpv, from
+  Raspberry Pi OS's own archive (33 packages and 25 MB on a Pi 5, by apt's own count,
+  8 Dec 2026). By hand, `sh pi/streaming/setup-stream.sh`, and `--remove` to take it
+  off.
+- **Starting it.** `run.sh` starts `pi/streaming/stream_client.py`, which is three
+  programs and itself between them: mpv full screen for the picture (HEVC, which a
+  Pi decodes with its own decoder) and for the few words there are before one comes,
+  `aplay` for the sound, through ALSA's default device, and the console's input
+  devices read as they are (`/dev/input/event*`), none taken from the console.
+- **Finding the Mac.** A Mac running Console Stream announces itself on the network
+  (`_ogcstream._tcp`), and the console asks once a turn. Until one answers the TV says
+  "Looking for a Mac", and to open Console Stream on one. A Mac it has played from is
+  tried first, where it was last. `CONSOLE_STREAM_HOST`, or `--host`, names one
+  without looking.
+- **Adding the console.** The first time, the TV shows a six-digit code, to type into
+  Console Stream on the Mac. Each side then shows the other it knows the code without
+  sending it, and they keep a key: later starts need no code. The Mac's owner can
+  forget every console, and each then shows a code again.
+- **How it is played.** A keyboard and a mouse plugged in are the page's keyboard and
+  mouse. Phones open on the console's touchpad, since a game is chosen from Spawn's
+  page with a pointer, with its keyboard and the gamepad a key away. A gamepad, a
+  phone's or one plugged in, is a gamepad to the page, up to four, in the layout
+  browsers call standard; Home is not passed on. The entry has no `keys`.
+- **Leaving.** Home held, or Esc held on a keyboard, as from any game with no page
+  for phones. Esc pressed is the page's: it lets go of a pointer a game holds.
+- **Not for children.** A console set for children leaves the tape out
+  (`"children": false`), as it does Steam Link: Spawn's games are made by its users.
+- **What it keeps.** `~/.config/console/stream.json`: an id the console made, and for
+  each Mac it was added to, its name, their key and where it was last. A factory
+  reset erases it with the rest of that folder, and leaves the player.
+- **When the network falls behind.** The console times each picture against the
+  Mac's clock and its log says, every five seconds, how many pictures a second came,
+  at what rate, and how long after the Mac took them (`[stream]` in
+  `~/console/console.log`). A quarter of a second behind, it tells the Mac, which
+  sends less.
+
+Seen, on 8 Dec 2026, and on no TV:
+
+- `stream_client.py` run by hand on the owner's Pi 5, over its 2.4 GHz Wi-Fi, with no
+  player: it found the Mac, was added by its code, and took 1920×1080 at 60 pictures
+  a second, 14 to 25 ms after the Mac took them for a quiet page and 29 to 87 ms at
+  12 Mbit/s, with one picture a quarter to four tenths of a second late in every five
+  seconds. A gamepad, a keyboard and a mouse made there as the console makes a
+  phone's (`vpad.py`) reached the page on the Mac, and the sound was given to `aplay`'s
+  silent device for the length of a run.
+- The player on a Mac (mpv 0.40, in a window), given the stream as the console gives
+  it: 60 frames a second, and the waiting words and the code in the menu's letters.
+- The tests: `python3 -m unittest dev.test_stream_client` in `pi/` (21 checks, against
+  a stand-in for the Mac: finding one in an answer from the network, what is kept,
+  a keyboard's, a mouse's and a gamepad's events, being added by a code, a stream
+  played to a file) and `sh pi/dev/test_stream.sh` (34 checks of the script, `run.sh`
+  and the entry, with stand-ins for sudo, apt and the player).
+
+Not checked:
+
+- The player on a console. mpv has not been installed on one, so the fetch from the
+  menu, the real apt's lines, the picture full screen under `cage`, whether a Pi's
+  own decoder is used, the frame rate and how late a picture is on the TV are all
+  unseen. Everything else here waits on this.
+- The tape started from the streaming row, sound out of a TV, a real phone or
+  controller, and Home held to leave.
+- A Pi 4, and a console on a cable. The Pi 5's Wi-Fi stalled as it does for Steam
+  Link, with its radio's power saving on; turning that off is untried.
+- A game of Spawn's played by a person: [desktop/mac/stream](../desktop/mac/stream/README.md#what-has-and-has-not-been-checked)
+  has what was seen of Spawn's site, and the rest of what is unchecked on the Mac.
+
 #### Adding a service
 
 Give it a folder in `pi/streaming/` with a `game.json` like YouTube's, a `run.sh` that
@@ -1421,7 +1501,8 @@ none has been tried.
 A service that is an app and not a page has a `run.sh` that starts it, a script of
 its own beside `setup-browser.sh` that fetches it, named in its `needs`, and a test of
 its own: Steam Link's are the pattern (`setup-steam-link.sh`,
-`pi/dev/test_steam_link.sh`).
+`pi/dev/test_steam_link.sh`). A service a computer draws is played as Spawn is
+(`stream_client.py`, whose Mac opens on whatever page it is told to).
 
 #### What has and has not been checked
 

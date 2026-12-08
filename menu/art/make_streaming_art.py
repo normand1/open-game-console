@@ -27,6 +27,7 @@ STRIPES = [(0xF2, 0x79, 0x6B), (0xD8, 0xA9, 0x3A), (0x34, 0xBD, 0xB5)]  # coral,
 LABELS = {
     "youtube": ("YouTube", "STREAMING"),
     "steam-link": ("Steam Link", "FROM A COMPUTER"),
+    "spawn": ("Spawn", "FROM A MAC"),
 }
 
 

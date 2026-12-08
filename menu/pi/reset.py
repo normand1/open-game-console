@@ -30,13 +30,15 @@ What goes:
     what Steam Link keeps (~/.local/share/Valve Corporation and
     ~/.config/Valve Corporation): the computers it is paired with, and its settings
     everything in ~/.config/console: the guide's mark, the time zone's, the screen's
-    size, the theme, the games played, the phones and the computers trusted
+    size, the theme, the games played, the phones and the computers trusted, and the
+    Macs it plays from (streaming/stream_client.py)
 
 What stays: the games that came with the console, the console itself, Godot, butler
 and its runtimes, the programs setup-gog.sh, setup-archive.sh, setup-portal.sh,
-streaming/setup-browser.sh and streaming/setup-steam-link.sh installed (ScummVM,
-DOSBox, innoextract, RetroArch, the web browser, Valve's Steam Link app in
-~/.local/share/SteamLink), and the hand tracker Motion Tracking's first game fetched
+streaming/setup-browser.sh, streaming/setup-steam-link.sh and streaming/setup-stream.sh
+installed (ScummVM, DOSBox, innoextract, RetroArch, the web browser, Valve's Steam
+Link app in ~/.local/share/SteamLink, the video player), and the hand tracker Motion
+Tracking's first game fetched
 (~/console-motion).
 
 CONSOLE_HOME stands in for the home folder and NMCLI for nmcli, for tests
