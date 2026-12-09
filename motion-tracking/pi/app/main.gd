@@ -1,6 +1,7 @@
 extends Control
 ## Motion tracking test: the camera's picture, with a box on every hand found in it, or
-## in its second mode strings to stretch between the hands and play (strings.gd).
+## in its second mode strings to stretch between the hands and play (strings.gd), or in
+## its third a player measured, for games to place their buttons by (calibrate.gd).
 ##
 ## The console's tracker does the looking: a program of its own, from the Open Game
 ## Console Motion library. It is started from here through that library's Godot addon
@@ -8,8 +9,10 @@ extends Control
 ## hands found in that frame, so a box is always drawn on the picture it was measured
 ## from.
 ##
-## There is nothing to press: holding a hand on the square in the corner changes the
-## mode. Nothing on the screen leaves, since a hand held there by chance would end the
+## There is nothing to press: holding a hand on a square in a corner changes the
+## mode. Calibrating follows a player's arms where the other two follow hands by their
+## fingers, so the tracker is started again on the way in and on the way out. Nothing
+## on the screen leaves, since a hand held there by chance would end the
 ## test: Home held on a gamepad does, the phone's or a real one, as in any game on the
 ## console (Esc on a keyboard too). Everything is drawn with rectangles, one shaded
 ## rectangle for the picture, and text, because the Pi's graphics driver is slow at
@@ -19,14 +22,20 @@ extends Control
 ## but for these:
 ##   --tracker=COMMAND the tracker to start, where it is not the console's own
 ##   --print-rates     write the panel's numbers to the log twice a second
-##   --mode=strings    start in the strings mode
+##   --mode=strings    start in the strings mode; --mode=calibrate in that one
 ##   --puppet          hands from a script (puppet.gd) in place of the tracker's, which
-##                     still runs and sends the picture; --puppet=alone starts no tracker
+##                     still runs and sends the picture; --puppet=alone starts no tracker.
+##                     In the calibrate mode the script is a made-up player (stand_in.gd),
+##                     kept in a file of its own and not among the console's players
+##   --build=child     the one build that player has: adult, child, tall or one
 
 # Named here, not with class_name: run with `godot --path` and never opened in the
 # editor, the project has no list of class names.
 const Strings := preload("res://strings.gd")
 const StringsScript := preload("res://puppet.gd")
+const Calibrate := preload("res://calibrate.gd")
+const StandIn := preload("res://stand_in.gd")
+const Profiles := preload("res://addons/console_motion/profiles.gd")
 const Tracker := preload("res://addons/console_motion/tracker.gd")
 const Picture := preload("res://addons/console_motion/picture.gd")
 const Hold := preload("res://addons/console_motion/hold.gd")
@@ -36,11 +45,13 @@ const PICTURE := Rect2(0, 0, 720, 540)
 const PANEL := Rect2(720, 0, 240, 540)
 const PANEL_TEXT := 736.0  # the left edge of the panel's text
 const MODE := Rect2(12, 12, 120, 120)  # the square that changes the mode
+const CALIBRATE := Rect2(588, 12, 120, 120)  # and, from the boxes, the one that calibrates
 const MODE_AFTER := 1.5
 const HINT_AFTER := 2.0  # seconds without a hand before the hint shows
 const QUIET_FOR := 0.5  # seconds without a frame before the last hands are forgotten
 const GIVE_UP_AFTER := 8.0  # seconds a problem stays up before going back to the menu
 const DIMMED := 0.62  # how bright the picture is behind the strings
+const SHADED := 0.8  # and behind a player being measured
 const PUPPET_LOOKS := 18.0  # looks a second from the puppet when no tracker sets the pace
 
 # The console's colours, from menu/pi/launcher/launcher.gd.
@@ -68,6 +79,7 @@ var _font: FontFile
 var _stage: Control
 var _picture: ColorRect
 var _strings: Strings
+var _calibrate: Calibrate
 var _overlay: Control
 
 var _tracker := Tracker.new()
@@ -75,8 +87,17 @@ var _camera := Picture.new()  # the camera's picture, for _picture to draw
 # The square that changes the mode. The hand that changed it must leave the square
 # before it counts again.
 var _mode_square := Hold.new(MODE, MODE_AFTER)
+var _calibrate_square := Hold.new(CALIBRATE, MODE_AFTER)
 
 var _mode := &"boxes"
+# How the tracker is started, each time it is: its command, what it is told, whether
+# its hands are a script's, and whether it is left out altogether.
+var _command := ""
+var _for_tracker := PackedStringArray()
+var _scripted := false
+var _alone := false
+var _build := ""
+var _restart_in := 0  # frames until the tracker is started again, for the new mode
 var _live := false  # frames have begun to arrive
 var _hands: Array = []  # the newest frame's, each a Tracker.Hand in screen pixels
 var _boxes: Array[Rect2] = []
@@ -135,39 +156,95 @@ func _ready() -> void:
 	_strings.visible = false
 	_stage.add_child(_strings)
 
+	_calibrate = Calibrate.new()
+	_calibrate.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_calibrate.area = PICTURE
+	_calibrate.write = _write
+	_calibrate.let_go = func() -> void: _tracker.let_go()
+	_calibrate.visible = false
+	_stage.add_child(_calibrate)
+
 	_overlay = Control.new()
 	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_overlay.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_overlay.draw.connect(_draw_overlay)
 	_stage.add_child(_overlay)
 
-	var command := ""
-	var for_tracker := PackedStringArray()
-	var alone := false
+	var mode := &"boxes"
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--tracker="):
-			command = argument.trim_prefix("--tracker=")
+			_command = argument.trim_prefix("--tracker=")
 		elif argument == "--print-rates":
 			_log_rates = true
-		elif argument == "--mode=strings":
-			_set_mode(&"strings")
+		elif argument == "--mode=strings" or argument == "--mode=calibrate":
+			mode = StringName(argument.trim_prefix("--mode="))
 		elif argument == "--puppet" or argument == "--puppet=alone":
 			# With the tracker running, its picture and its pace and the script's hands.
-			_tracker.puppet = StringsScript.hands()
-			_tracker.puppet_looks = PUPPET_LOOKS
-			alone = argument.ends_with("alone")
+			_scripted = true
+			_alone = argument.ends_with("alone")
+		elif argument.begins_with("--build="):
+			_build = argument.trim_prefix("--build=")
+			if not StandIn.BUILDS.has(_build):
+				print("[motion] no build called %s: %s" % [_build, ", ".join(StandIn.BUILDS.keys())])
+				_build = ""
 		else:
-			for_tracker.append(argument)
+			_for_tracker.append(argument)
+
+	# The players measured are kept with the console's settings, for its games. A
+	# script's made-up players are kept apart from them, and afresh each time.
+	var made_up := OS.get_cache_dir().path_join("motion-profiles-made-up.json")
+	if _scripted and FileAccess.file_exists(made_up):
+		DirAccess.remove_absolute(made_up)
+	_calibrate.profiles = Profiles.new(made_up if _scripted else "")
+	if not _calibrate.profiles.trouble.is_empty():
+		print("[motion] ", _calibrate.profiles.trouble)
 
 	print("[motion] screen ready %.1f s after starting" % (Time.get_ticks_msec() / 1000.0))
+	_set_mode(mode)
+	_restart_in = 0
+	_start_tracker()
+
+
+## Starts the tracker for the mode the screen is in, stopping the one that was running.
+## Boxes and strings follow hands by their fingers, and calibrating a player's arms.
+func _start_tracker() -> void:
+	_tracker.stop()
+	_tracker = Tracker.new()
 	_tracker.area = PICTURE  # hands then come in the pixels they are drawn at
-	if not alone:
-		var trouble := _tracker.start(for_tracker, command)
+	var arguments := _for_tracker.duplicate()
+	if _mode == &"calibrate":
+		var follows := false
+		for argument in arguments:
+			follows = follows or argument.begins_with("--follow")
+		if not follows:
+			arguments.append("--follow=arms")
+		if _scripted:
+			_tracker.puppet = StandIn.new(_calibrate.wanted, _build)
+			_tracker.puppet_looks = StandIn.LOOKS
+	elif _scripted:
+		_tracker.puppet = StringsScript.hands()
+		_tracker.puppet_looks = PUPPET_LOOKS
+	_live = false
+	_heard = ""
+	_words = "Starting the camera"
+	_hands = []
+	_boxes.clear()
+	if not _alone:
+		var trouble := _tracker.start(arguments, _command)
 		if not trouble.is_empty():
 			_fail(trouble)
+	_overlay.queue_redraw()
 
 
 func _process(delta: float) -> void:
+	if _restart_in > 0:
+		# A frame or two first, so that the words are up before the old tracker is
+		# waited for.
+		_restart_in -= 1
+		_overlay.queue_redraw()
+		if _restart_in == 0 and not _problem:
+			_start_tracker()
+		return
 	var frame := _tracker.take()
 	if not _tracker.problem.is_empty() and not _problem:
 		_fail(_tracker.problem)
@@ -182,7 +259,8 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 		return
 
-	var before := [_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count()]
+	var before := [_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count(),
+		_calibrate_square.held]
 	_since_frame += delta
 	if frame != null:
 		_show(frame)
@@ -193,17 +271,22 @@ func _process(delta: float) -> void:
 		_strings.feed(_hands)
 	_since_hand = 0.0 if not _boxes.is_empty() else _since_hand + delta
 
-	# In the strings mode a hand carrying a string's end presses nothing.
+	# In the strings mode a hand carrying a string's end presses nothing, and nor does
+	# the arm of somebody in the middle of being measured.
 	var spots: Array[Vector2] = []
 	if _mode == &"strings":
 		spots = _strings.idle_spots()
-	else:
+	elif _mode == &"boxes" or _calibrate.resting():
 		for box in _boxes:
 			spots.append(box.get_center())
-	# The square fills while a hand stays on it (hold.gd): a hand that slips off for a
+	if _mode == &"calibrate":
+		_calibrate.tick(Time.get_ticks_msec() / 1000.0)
+	# A square fills while a hand stays on it (hold.gd): a hand that slips off for a
 	# moment loses some of its time, not all of it.
 	if _mode_square.update(delta, spots):
-		_set_mode(&"boxes" if _mode == &"strings" else &"strings")
+		_set_mode(&"strings" if _mode == &"boxes" else &"boxes")
+	elif _mode == &"boxes" and _calibrate_square.update(delta, spots):
+		_set_mode(&"calibrate")
 
 	# Numbers that change thirty times a second cannot be read: show them twice a second.
 	_readout_wait -= delta
@@ -227,7 +310,8 @@ func _process(delta: float) -> void:
 	# thirty times a second at most, and each frame drawn between takes processor time
 	# from the tracker. (project.godot has low_processor_mode on for the same reason.)
 	if frame != null or before != [
-			_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count()]:
+			_boxes.size(), _since_hand > HINT_AFTER, _mode_square.held, _strings.count(),
+			_calibrate_square.held]:
 		_overlay.queue_redraw()
 
 
@@ -240,18 +324,29 @@ func _exit_tree() -> void:
 	_tracker.stop()  # and with it the camera
 
 
-## Boxes on the hands, or strings between them.
+## Boxes on the hands, strings between them, or a player measured.
 func _set_mode(mode: StringName) -> void:
+	# Into calibrating and out of it, the tracker follows something else.
+	if (mode == &"calibrate") != (_mode == &"calibrate"):
+		_restart_in = 2
+		_words = "Starting the camera"
+		_hands = []
+		_boxes.clear()
 	_mode = mode
 	_mode_square.wait()
+	_calibrate_square.wait()
 	_strings.visible = mode == &"strings" and not _problem
+	_calibrate.visible = mode == &"calibrate" and not _problem
 	if mode == &"strings":
 		# The hands now in view, so that the one on the square is known to be there
 		# still, and must leave it before the square counts again.
 		_strings.feed(_hands)
 	else:
 		_strings.hush()
-	_camera.material.set_shader_parameter(&"light", DIMMED if mode == &"strings" else 1.0)
+	if mode == &"calibrate":
+		_calibrate.begin(Time.get_ticks_msec() / 1000.0)
+	_camera.material.set_shader_parameter(&"light",
+		DIMMED if mode == &"strings" else SHADED if mode == &"calibrate" else 1.0)
 	print("[motion] mode: %s" % mode)
 	_overlay.queue_redraw()
 
@@ -265,6 +360,7 @@ func _fail(words: String) -> void:
 	_picture.visible = false
 	_strings.visible = false
 	_strings.hush()
+	_calibrate.visible = false
 	_hands = []
 	_boxes.clear()
 	_overlay.queue_redraw()
@@ -281,6 +377,8 @@ func _show(frame: Tracker.Frame) -> void:
 		_boxes.append(hand.box)
 	if _mode == &"strings":
 		_strings.feed(_hands)
+	elif _mode == &"calibrate":
+		_calibrate.feed(frame, Time.get_ticks_msec() / 1000.0)
 
 	if not _live:
 		print("[motion] first picture %.1f s after starting" % (Time.get_ticks_msec() / 1000.0))
@@ -306,9 +404,15 @@ func _draw_overlay() -> void:
 				_outline(seen, 3.0, BEZEL)
 
 	if _live:
-		_square(MODE, "BOXES" if _mode == &"strings" else "STRINGS", _mode_square.share())
+		# While somebody is being measured there is no square: an arm would find it.
+		if _mode != &"calibrate" or _calibrate.resting():
+			_square(MODE, "STRINGS" if _mode == &"boxes" else "BOXES", _mode_square.share())
+		if _mode == &"boxes":
+			_square(CALIBRATE, "CALIBRATE", _calibrate_square.share())
 		var hint := ""
-		if _since_hand > HINT_AFTER:
+		if _mode == &"calibrate":
+			pass  # it says what it wants itself, at the foot of the picture
+		elif _since_hand > HINT_AFTER:
 			hint = "Hold a hand up to the camera"
 		elif _mode == &"strings" and _strings.count() == 0:
 			hint = "Pinch with both hands, then pull them apart"
@@ -318,7 +422,8 @@ func _draw_overlay() -> void:
 			_write(_overlay, hint, Vector2(PICTURE.get_center().x, PICTURE.end.y - 21.0), 2, BONE, true)
 
 	_overlay.draw_rect(PANEL, FIELD)
-	_write(_overlay, "STRINGS" if _mode == &"strings" else "MOTION TEST", Vector2(PANEL_TEXT, 40), 2, BONE)
+	_write(_overlay, {&"strings": "STRINGS", &"calibrate": "CALIBRATE"}.get(_mode, "MOTION TEST"),
+		Vector2(PANEL_TEXT, 40), 2, BONE)
 	_overlay.draw_rect(Rect2(PANEL_TEXT, 54, PANEL.end.x - 16.0 - PANEL_TEXT, 2), FIELD_LIGHT)
 	if _mode == &"strings":
 		var y := 88.0
@@ -327,6 +432,9 @@ func _draw_overlay() -> void:
 				_write(_overlay, block[i], Vector2(PANEL_TEXT, y), 2, BONE if i == 0 else MIST)
 				y += 26.0
 			y += 8.0
+	elif _mode == &"calibrate":
+		if _live:
+			_calibrate.draw_panel(_overlay, PANEL_TEXT)
 	else:
 		_readout("HANDS IN VIEW", str(_shown_hands), 100)
 		_readout("LOOKS A SECOND", str(_shown_rate), 212)
