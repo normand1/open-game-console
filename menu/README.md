@@ -912,7 +912,9 @@ the screen: it sways to show itself, and turns once round every six seconds. The
 run back along the floor to either side. Left and right slide the row one place, and
 every cartridge turns once round as it goes. With seven games or more the row is a
 ring: left of the first game is the last. Under the floor are the chosen game's title,
-one line of its description, and its line of how it is played.
+one line of its description, and its line of how it is played. That is the list's
+first look. The Screen screen has another, a game shop to walk into, each game a box
+on its shelf ([The game shop](#the-game-shop)), worked the same way.
 
 - **Cartridges.** Up and down put the chosen game on another kind: Slab, Loaf, Pocket,
   Card or Disc. It turns once and comes round as the new kind, and is on it from then
@@ -1051,7 +1053,11 @@ when the power went is put back at the next start. `CONSOLE_MODE` is over the fi
 Games are told the margin in `CONSOLE_SAFE_AREA` (CLAUDE.md says how to use it). The
 third row is what the menu shows while it rests ([Screen savers](#screen-savers)): Dim
 logo, Bounce, Warp, Snake, Bricks, Maze, Dogfight, Town, or All seven, shuffled. OK on that row shows
-it now, until the next press. It is kept in `screen.json` too, as `"saver"`.
+it now, until the next press. It is kept in `screen.json` too, as `"saver"`. The
+fourth, Games list, is how the games are shown: Cartridges, the row above, or Game
+shop ([The game shop](#the-game-shop)). It changes as it is pressed, and the list is
+seen in it from its start when the screen closes: the shop is walked into. It is kept
+as `"list"`, and a console with none is on Cartridges.
 
 ![the Theme screen, in Midnight Grimoire](docs/theme.png)
 
@@ -1252,6 +1258,78 @@ Xbox 360 pad taken as player 2 after it had started, and Home back to the menu.
 A new row is a line in `MENU_ROWS` in `pi/launcher/launcher.gd` and its action in
 `_choose_row()`. `CONSOLE_MENU_TEST_ROWS=8` adds eight rows that do nothing, to see
 the list scroll.
+
+### The game shop
+
+![the shop's way in from the street, its doorway and aisle, the shelf, and a box opening as its game starts](docs/shop.png)
+
+The games list's other look, chosen on the Screen screen's fourth row. It does all the
+row of cartridges does, with the same keys, buttons and words, the same code for
+phones and the same remote; only what is drawn in 3D is another
+(`pi/launcher/shop.gd`, in place of `shelf.gd`). It is built in the theme's colours.
+The pictures are from a Mac (`pi/dev/shots.gd`), with the two entries this repo
+carries.
+
+- **Walking in.** As the games list first shows, the eye is in the street before the
+  shop: a sign that says GAMES, striped awnings, and the covers of the games listed
+  as posters in its windows. It walks up to the doors, which slide open, goes in
+  down the aisle between two long units of shelves, turns to face the one on its
+  left, and comes up to the chosen game. That takes 3.2 seconds, and up to a second
+  more for a game far along the shelf. Any press on the way sends the eye straight to
+  the shelf, in under half a second, and does what it would have done there. The
+  list's words come once the eye is at the shelf, and the system menu opened over the
+  walk puts it there at once.
+- **The shelf.** Each game is a box standing on the shelf with its cover to the front,
+  side by side in the list's order, each with a price tag on the shelf's edge. The
+  chosen one comes forward off the shelf and sways a little, its tag lit in the
+  accent colour. Left and right choose the next box, and the eye slides along the
+  shelf after it, leaning a little into the move. Right from the last game is the
+  first again, as on the row of cartridges, and the eye slides back along the shelf.
+  The rest of the unit, the shelf above, and the unit across the aisle (SALE) hold
+  the shop's own stock, spine out. Covers of the games listed also hang over the
+  counter and on the back wall.
+- **Boxes.** Up and down put the chosen game in another kind of box, as they put it on
+  another cartridge, and it spins round as the new one: Big box, Keep case, Pocket
+  case, Tin and Jewel case. Each is the cartridge of the same place in the list
+  (Slab, Loaf, Pocket, Card and Disc), kept in `shelf.json` as the cartridge is, so a
+  game keeps its choice in both looks. The footer says "Box:" and the kind. A
+  streaming service is in a video box, and stays in it.
+- **Starting a game.** The box comes off the shelf to the eye and its lid swings open
+  on what is inside: a disc printed with the game's cover, spinning up, a cartridge in
+  a Pocket case, a cassette in a video box. The eye goes in to it as the screen goes
+  black. It takes 1.35 seconds, against the deck's 1.05.
+- **Favourites** wear the star as a sticker on the box's corner.
+- The Theme screen's copy of the games list is the shop, standing still at the shelf.
+
+`godot --headless --path pi/launcher -s "$PWD/pi/dev/test_shop.gd"` tests it with no
+screen, in about a second: built for no games, one, four and forty, the walk in,
+a press while walking, the system menu and a new order over the walk, left and right
+to the end of forty games and back, a box turned into another kind, another theme,
+and a game started. At every frame the eye has to be in the street or the shop, come
+through the front only by the doorway and with the doors open, and keep clear of the
+shelves; at the end of each move the chosen game's box has to be in the middle of the
+picture (over 9,000 checks).
+
+Measured on the owner's Pi 5 at 1080p on its TV, on 9 Dec 2026, started from the menu
+as a game is (a copy of the menu with the shop chosen, run as an entry), with 19
+games, and timed without waiting for the screen (`CONSOLE_SHELF_TRACE=free`):
+
+| | The game shop | The row of cartridges, the same way |
+|---|---|---|
+| Frames a second | 112 to 116 at the shelf (8.6 to 8.9 ms), 104 to 108 over the walk in | 155 to 158 (6.3 to 6.7 ms) |
+| The graphics driver's buffers | 341 to 365 | 202 to 208 |
+| The menu's memory | 282 to 286 MB | 280 MB |
+| Processor | 14% of one core | 20% of one core |
+
+The shop fills the whole picture with walls, shelves and stock, where the cartridges
+stand on the colour the screen is cleared to, and a pixel costs about the same
+whatever is in it ([Known limits](#known-limits)). So it is drawn nearest first: the
+covers, the boxes, the shelves and their stock, the street and the shop's front, and
+the room last (`render_priority`), and the street is not drawn once the eye is inside.
+No Pi 4 has drawn it. There the row of cartridges took about 19 ms a frame, three
+times the Pi 5's; if the shop costs the Pi 4 what it costs the Pi 5 next to them, it
+would take about 26 ms there, under 40 frames a second. Nobody has seen it on a Pi 4,
+worked it from a phone, or seen it at 720p or with a margin on a TV.
 
 ### Streaming services
 
@@ -1909,7 +1987,12 @@ and the card (not measured). A game started while an upgrade runs is not stopped
 - **Menu layout.** The constants at the top of `pi/launcher/launcher.gd`, and for the
   row of cartridges those at the top of `pi/launcher/shelf.gd`: where the row and its
   floor are, how far apart and how far back the cartridges stand, how the chosen one
-  turns, and the timing of a game's start.
+  turns, and the timing of a game's start. For the game shop, those at the top of
+  `pi/launcher/shop.gd`: the shop's front, its room, the shelf, where the eye stands
+  and walks, and the timing of the walk and of a game's start.
+- **Boxes.** Each kind of box in the shop is a case in `_kind()` in
+  `pi/launcher/shop.gd`: its size, its colours, the bands on its front, the picture's
+  place, and what is inside.
 - **Cartridges.** Each design is a function in `pi/launcher/cartridges.gd` that builds
   it from boxes and outlines pushed out into slabs (`sculpt.gd`): its plastic, the face
   its cover goes on, its size, and the opening of the deck it drops into. A new design
@@ -2046,6 +2129,9 @@ pi/launcher/shelf.gd    the games list's row of cartridges, in 3D: where each st
 pi/launcher/cartridges.gd  the five designs a game can be shown on, the video tape a
                         streaming service is on, the deck each drops into, and a
                         favourite's star; sculpt.gd builds their shapes
+pi/launcher/shop.gd     the games list's other look, chosen on the Screen screen: a game
+                        shop walked into, each game a box on its shelf, and a game's
+                        start; dev/test_shop.gd tests it
 pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the list's
                         order, the Apps button, the search, the streaming services' row,
                         and which games Get Games installed; dev/test_library.gd tests it

@@ -9,7 +9,11 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
 - `menu/`: the console's own software. [menu/README.md](menu/README.md) covers adding a
   game (a folder in `~/games` with a `game.json`), the menu's controls, the games
   list's row of cartridges in 3D (favourites, a search, the console's own apps, and a
-  button that opens Get Games on the page of a game it installed), its second row
+  button that opens Get Games on the page of a game it installed), the list's other
+  look, chosen on the Screen screen: a game shop in 3D, walked into from the street,
+  each game a box on its shelf (`menu/pi/launcher/shop.gd`; the owner asked for it on
+  9 Dec 2026, and [The game shop](menu/README.md#the-game-shop) has what it costs on a
+  Pi 5 and that no Pi 4 has drawn it), its second row
   for streaming services (YouTube, on a video tape, played on its page for TVs in a
   browser the menu fetches the first time, and Steam Link, Valve's app for playing a
   computer's Steam games, fetched the same way: `menu/pi/streaming/`, and
