@@ -8,6 +8,10 @@ Renders the pictures in preview/ with Blender (4.x).
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
 STLs, the output folder, then optionally the names of the views to render (default: all).
 Set LOOP_DRAFT=1 for quick, rough pictures.
+
+The board is whichever reference board the assembled folder holds (`--assembled DIR
+--board 5` writes a Pi 5).  The side view, which shows the board's USB and Ethernet end,
+is written once for each board: side_pi4.png, side_pi5.png.  The other views show a Pi 4.
 """
 import os
 import sys
@@ -45,7 +49,7 @@ MATERIALS = {
 PREFIX_MATERIAL = [("hoop", "cream"), ("tray", "cream"), ("board", "cream"), ("strap", "orange"), ("backer", "orange"),
                    ("card", "charcoal"), ("pod", "charcoal"),
                    ("ref_fan", "rubber"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -145,7 +149,9 @@ def want(name):
 
 
 STRAPS = ["strap_1", "strap_2", "strap_3", "strap_4"]
-BACK_WALL = ["hoop_back", "board", "ref_raspberry_pi_4", "card", "ref_fan"] + STRAPS
+PI = next(ASSEMBLED.glob("ref_raspberry_pi_*.stl")).stem      # ref_raspberry_pi_4 or _5
+BOARD = "pi" + PI.rsplit("_", 1)[1]
+BACK_WALL = ["hoop_back", "board", PI, "card", "ref_fan"] + STRAPS
 ON_TRAY = ["tray", "ref_feet", "pod", "backer", "ref_power_button"]
 ALL = ON_TRAY + BACK_WALL + ["hoop_front", "ref_screws"]
 
@@ -172,7 +178,7 @@ if want("side"):
         load(ASSEMBLED, part)
     floor()
     camera((700, 0, 90), (0, 0, 74), lens=85)
-    render("side", back=False)
+    render(f"side_{BOARD}", back=False)
 
 if want("rear"):
     reset()
@@ -195,7 +201,7 @@ if want("exploded"):
     lift = {"ref_feet": (0, 0, -14), "tray": (0, 0, 0), "pod": (0, 0, 44), "backer": (0, -22, 44),
             "ref_power_button": (0, 0, 84),
             "hoop_front": (0, -85, 34), "hoop_back": (0, 40, 34), "board": (0, 40, 34),
-            "ref_raspberry_pi_4": (0, -8, 34), "card": (0, -52, 34), "ref_fan": (0, -52, 78)}
+            PI: (0, -8, 34), "card": (0, -52, 34), "ref_fan": (0, -52, 78)}
     for name in STRAPS:
         lift[name] = (0, 78, 34)
     for part, offset in lift.items():

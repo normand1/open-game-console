@@ -1,12 +1,18 @@
 """
 Renders the pictures in preview/ with Blender (4.x).
 
-    uv run grimoire_case.py --assembled /tmp/grimoire_assembled
+    uv run grimoire_case.py --assembled /tmp/grimoire_pi4
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
-        /tmp/grimoire_assembled stl preview [view ...]
+        /tmp/grimoire_pi4 stl preview [view ...]
+    uv run grimoire_case.py --assembled /tmp/grimoire_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/grimoire_pi5 stl preview --board 5
 
-Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
-STLs, the output folder, then optionally the names of the views to render (default: all).
+Arguments after `--`: the folder of assembled-position STLs (for the board given), the
+folder of print-orientation STLs, the output folder, then optionally `--board 5` (default
+4) and the names of the views to render.  The views that show the socket openings,
+which differ between the boards, are written as <view>_pi4.png or <view>_pi5.png; the
+others show the Pi 4's parts and are rendered only for board 4.
 """
 import sys
 from math import radians
@@ -17,7 +23,15 @@ from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
-ONLY = set(args[3:])
+rest = args[3:]
+BOARD = 4
+if "--board" in rest:
+    i = rest.index("--board")
+    BOARD = int(rest[i + 1])
+    rest = rest[:i] + rest[i + 2:]
+ONLY = set(rest)
+PI = f"ref_raspberry_pi_{BOARD}"
+PER_BOARD = {"assembled", "right", "inside", "underside"}   # views that show the openings
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -44,7 +58,7 @@ MATERIALS = {
 PREFIX_MATERIAL = [("base", "navy"), ("lid", "navy"), ("pages", "cream"), ("clasp", "gold"),
                    ("band", "gold"), ("star", "gold"), ("moon", "blue"), ("ref_fan", "black"),
                    ("ref_feet", "rubber"), ("ref_screws", "metal"), ("ref_power_button", "metal"),
-                   ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -128,12 +142,16 @@ def render(name):
     light((3.0, -4.0, 5.0), 260, 4.0)       # key
     light((-4.5, -2.0, 3.0), 70, 5.0)       # fill
     light((0.5, 4.0, 4.0), 90, 4.0)         # rim
+    if name in PER_BOARD:
+        name = f"{name}_pi{BOARD}"
     bpy.context.scene.render.filepath = str(OUT / f"{name}.png")
     bpy.ops.render.render(write_still=True)
 
 
 def want(name):
-    return not ONLY or name in ONLY
+    if ONLY:
+        return name in ONLY
+    return name in PER_BOARD or BOARD == 4
 
 
 
@@ -143,7 +161,7 @@ TRIM = [n for n in CASE if n.startswith(("band", "star", "moon"))]
 # hero view, same angle as the concept picture
 if want("assembled"):
     reset()
-    for part in CASE + ["ref_feet", "ref_raspberry_pi_4", "ref_fan"]:
+    for part in CASE + ["ref_feet", PI, "ref_fan"]:
         load(ASSEMBLED, part)
     floor()
     camera((190, -380, 240), (-6, -2, 17), lens=92)
@@ -151,7 +169,7 @@ if want("assembled"):
 
 if want("rear"):
     reset()
-    for part in CASE + ["ref_feet", "ref_power_button", "ref_raspberry_pi_4", "ref_fan"]:
+    for part in CASE + ["ref_feet", "ref_power_button", PI, "ref_fan"]:
         load(ASSEMBLED, part)
     floor()
     camera((-170, 380, 200), (-6, 0, 18), lens=92)
@@ -159,7 +177,7 @@ if want("rear"):
 
 if want("right"):
     reset()
-    for part in CASE + ["ref_feet", "ref_raspberry_pi_4", "ref_fan"]:
+    for part in CASE + ["ref_feet", PI, "ref_fan"]:
         load(ASSEMBLED, part)
     floor()
     camera((420, -150, 120), (0, 0, 18), lens=92)
@@ -167,7 +185,7 @@ if want("right"):
 
 if want("exploded"):
     reset()
-    lift = {"base": 0, "ref_feet": -16, "ref_screws": -30, "ref_raspberry_pi_4": 16,
+    lift = {"base": 0, "ref_feet": -16, "ref_screws": -30, PI: 16,
             "pages": 70, "ref_fan": 70, "ref_power_button": 70, "lid": 132, "clasp": 30}
     for part, dz in lift.items():
         load(ASSEMBLED, part, offset=(0, -75 if part == "clasp" else 0, dz))
@@ -181,7 +199,7 @@ if want("exploded"):
 if want("inside"):
     # the case with the lid off
     reset()
-    for part in ["base", "pages", "band_1", "band_2", "band_3", "ref_feet", "ref_raspberry_pi_4",
+    for part in ["base", "pages", "band_1", "band_2", "band_3", "ref_feet", PI,
                  "ref_fan", "ref_power_button"]:
         load(ASSEMBLED, part)
     floor()
@@ -191,7 +209,7 @@ if want("inside"):
 if want("underside"):
     # from below: the opening under the microSD card, beside the spine
     reset()
-    for part in CASE + ["ref_feet", "ref_screws", "ref_raspberry_pi_4", "ref_fan"]:
+    for part in CASE + ["ref_feet", "ref_screws", PI, "ref_fan"]:
         load(ASSEMBLED, part)
     light((-1.5, -2.0, -4.0), 220, 4.0)     # from below
     camera((-230, -250, -260), (-14, -2, 12), lens=88)
@@ -200,9 +218,9 @@ if want("underside"):
 if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
-    load(PRINT, "base", offset=(-62, 50, 0))
+    load(PRINT, f"base_pi{BOARD}", offset=(-62, 50, 0))
     load(PRINT, "lid", offset=(58, 50, 0))
-    load(PRINT, "pages", offset=(-62, -44, 0))
+    load(PRINT, f"pages_pi{BOARD}", offset=(-62, -44, 0))
     load(PRINT, "clasp", offset=(20, -30, 0))
     for i in range(3):
         load(PRINT, "band", offset=(56 + i * 18, -30, 0))

@@ -1,6 +1,8 @@
-# Cat Nap — Raspberry Pi 4 case under a sleeping cat
+# Cat Nap — Raspberry Pi 4 or 5 case under a sleeping cat
 
-113 L × 77 W × 72 H mm (plus feet). Four printed parts, none needs supports.
+113 L × 77 W × 72 H mm (plus feet). Four printed parts, none needs supports. The base
+and the shell are drawn once for a Raspberry Pi 4 Model B and once for a Raspberry
+Pi 5. The cat and the star fit both.
 
 ![assembled](preview/assembled.png)
 
@@ -13,13 +15,14 @@ no power button: the Pi starts when it is plugged in.
 
 | File | What it is |
 |---|---|
-| `3mf/plate_1_purple.3mf` | base and shell, in print orientation |
+| `3mf/plate_1_purple_pi4.3mf`, `plate_1_purple_pi5.3mf` | base and shell, in print orientation, for each board |
 | `3mf/plate_2_white.3mf` | the cat |
 | `3mf/plate_3_gold.3mf` | the star |
-| `stl/` | the same four parts one by one |
-| `step/catnap_assembly.step` | assembled CAD model of the base and shell with a reference Pi and fan, for Fusion / FreeCAD / Onshape. The cat and the star are not in it (see below) |
+| `stl/base_pi4.stl`, `shell_pi4.stl`, `base_pi5.stl`, `shell_pi5.stl` | the base and the shell for each board, one by one |
+| `stl/cat.stl`, `star.stl` | the cat and the star |
+| `step/catnap_assembly_pi4.step`, `catnap_assembly_pi5.step` | assembled CAD model of the base and shell with a reference Pi and fan, for Fusion / FreeCAD / Onshape, for each board. The cat and the star are not in it (see below) |
 | `catnap_case.py` | parametric source. `uv run catnap_case.py` regenerates everything above |
-| `preview/` | renders: assembled, front, rear, top, exploded, inside, print plates |
+| `preview/` | renders: assembled, front, top, exploded, print plates (the Pi 4 version), and from behind and inside for each board |
 
 The base and shell are drawn as solids, like the other cases. The cat and the star are
 not: each is a blend of rounded shapes turned into a mesh of triangles (70,000 for the
@@ -58,12 +61,13 @@ The shell has to be upside-down. Its socket openings run down to its lower edge,
 it stands its wall would start as separate pieces with bridges laid across them, which
 is how the Fossil Rib Cage's first shell failed. Upside-down it starts as one flat
 face 97 × 62 mm and the openings are open at the top. To try it on its own before the
-whole purple plate, import `stl/shell.stl` instead: 2 h 9 min, 52 g.
+whole purple plate, import `stl/shell_pi4.stl` (or `shell_pi5.stl`) instead: 2 h 9 min, 52 g.
 
 The cat's eyes and nose are grooves about 1 mm deep. In white plastic they show as
 shadow only. For the dark eyes of the picture, run a fine black paint pen along them.
 
-PETG is the safer choice next to a Pi 4, at least for the two purple parts.
+PETG is the safer choice next to a Pi, and more so a Pi 5, at least for the two purple
+parts.
 
 ## Hardware
 
@@ -172,11 +176,11 @@ the end instead.
 
 ## What differs from the concept picture
 
-- **It is the picture seen in a mirror.** On a Pi 4, with USB and Ethernet at the
+- **It is the picture seen in a mirror.** On a Pi 4 or a Pi 5, with USB and Ethernet at the
   right-hand end, USB-C and HDMI are along the near side. Built as pictured, the power
   and TV cables would leave from under the cat's face. Mirrored, they leave behind
   the cat, and USB and Ethernet are at its tail end, on the left as you face it.
-- **The back has sockets too**: USB-C, two HDMI and audio.
+- **The back has sockets too**: USB-C, two HDMI and, on a Pi 4, audio.
 - **The cushion's top is flat.** The shell prints standing on it. From its widest
   line the side rounds over until it leans 45°, then meets the top at an edge. The
   cat covers most of the top, and the star sits on the rest.
@@ -192,6 +196,10 @@ the end instead.
 - **A fan**, which the picture does not show.
 
 ## What has been checked
+
+This is the record for the Pi 4's parts, and for the cat and the star. The Pi 5's base
+and shell have a record of their own:
+[What has been checked for the Pi 5](#what-has-been-checked-for-the-pi-5).
 
 - **Nothing here has been printed.**
 - Both checks of [`../print_check.py`](../print_check.py)
@@ -264,6 +272,7 @@ the end instead.
 | `CAT_STEP`, `CAT_FACES` | 0.3 / 70,000 | how finely the cat is sampled, and how many triangles are kept |
 | `STAR_R`, `STAR_R_IN`, `STAR_H`, `STAR_TURN` | 10.5 / 5 / 6.4 / 12 | the star: tips, notches, height, and how far it is turned |
 | `M3_PILOT`, `PI_SCREW_PILOT` | 2.8 / 2.15 | self-tapping hole sizes |
+| `PI_BOARDS` | Pi 4 and Pi 5 | where each board's sockets, processor and microSD card are. The script writes a base and a shell for every board listed |
 
 Before printing a changed cat, look at it: a part of it that hangs out further than
 45° will not print, and nothing in the script stops you drawing one. Run
@@ -274,11 +283,26 @@ Before printing a changed cat, look at it: a part of it that hangs out further t
     uv run catnap_case.py --assembled /tmp/catnap_assembled
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
         /tmp/catnap_assembled stl preview
+    uv run catnap_case.py --assembled /tmp/catnap_assembled_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/catnap_assembled_pi5 stl preview
+
+The first draws every picture with a Pi 4. The second draws only the two that differ by
+board, `rear_pi5.png` and `inside_pi5.png`.
 
 ## Where the dimensions come from
 
 - Raspberry Pi 4 Model B: official mechanical drawing
   (<https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf>).
+- Raspberry Pi 5: official mechanical drawing
+  (<https://datasheets.raspberrypi.com/rpi5/raspberry-pi-5-mechanical-drawing.pdf>),
+  through the Arcade Wedge's figures ([`../arcade_wedge/arcade_wedge_case.py`](../arcade_wedge/arcade_wedge_case.py)):
+  Ethernet at 10.2, USB at 29.1 and 47, HDMI at 25.8 and 39.2. The drawing shows the
+  processor, the microSD card and the board's own power button without figures; they
+  were measured off the picture.
+- Raspberry Pi Active Cooler: its product brief
+  (<https://datasheets.raspberrypi.com/cooling/raspberry-pi-active-cooler-product-brief.pdf>),
+  63.5 × 42.5 mm and 13.7 mm tall.
 - Fan: CanaKit Raspberry Pi Fan product page (<https://www.canakit.com/raspberry-pi-fan.html>):
   30 × 30 mm. The thickness is the usual value for 30 mm fans, not a CanaKit figure.
 - The 11 mm allowed for an HDMI plug's moulding is a guess at what cables have, not a

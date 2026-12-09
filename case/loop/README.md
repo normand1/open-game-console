@@ -1,7 +1,7 @@
-# Open Loop — Raspberry Pi 4 case with no walls
+# Open Loop — Raspberry Pi 4 or 5 case with no walls
 
 129 W × 122 D × 149 H mm (plus feet). Eleven printed parts in three colours, none needs
-supports.
+supports. The same parts hold a Raspberry Pi 4 Model B or a Raspberry Pi 5.
 
 ![assembled](preview/assembled.png)
 
@@ -14,6 +14,63 @@ has no camera.
 Nothing covers the Pi, so every socket and the microSD card can be reached with the
 case assembled.
 
+## Pi 4 or Pi 5
+
+| Pi 4 | Pi 5 |
+|---|---|
+| ![a Pi 4 in the case, from its USB end](preview/side_pi4.png) | ![a Pi 5 in the case, from its USB end](preview/side_pi5.png) |
+
+Nothing in this case is cut for a socket. The Pi stands in the open, held by its four
+holes, and both boards have them in the same places. So a Pi 4 and a Pi 5 take the
+same printed parts and the same print plates. Only the STEP file, which has a board
+drawn in it, comes once for each.
+
+| | Pi 4 | Pi 5 |
+|---|---|---|
+| Right end, from the bottom | USB, USB, Ethernet | Ethernet, USB, USB |
+| Lower edge | USB-C, two micro-HDMI, audio | USB-C, two micro-HDMI. No audio socket |
+| Fan | 2 mm from the middle of the processor | 8.4 mm from it: a Pi 5's processor is 7.6 mm lower and 3.6 mm to the right. The card stays where it is: [Fan and button](#fan-and-button) |
+| Power button | header pins 5 and 6, and a line in `config.txt` | soldered to the board's J2 pads, with no setting: [Wiring](#wiring) |
+| Fan's black wire | pin 9 | pin 6 |
+| microSD card | stands 2.4 mm out to the left | 1.7 mm |
+| The board's own power button | none | at its left end, in the open. A press starts a Pi 5 that is plugged in: unplug it before taking the card out |
+| Printed | no | no |
+
+### What has been checked for the Pi 5
+
+**Nothing of this case has been printed, and no Pi 5 has been in it.** The Pi 5 is
+drawn with the figures the Arcade Wedge's Pi 5 version was drawn with
+([Pi 4 or Pi 5](../README.md#pi-4-or-pi-5)), from Raspberry Pi's mechanical drawing.
+Checked without one:
+
+- The printed parts did not change when the Pi 5 was added: every STL has every point
+  where it was, and the four plates hold the same parts in the same places. So
+  `print_check.py`, the scan for undersides and the slicer (under "What has been
+  checked") hold for both boards. `print_check.py` was run again and marks nothing.
+- In CAD, a Pi 5 with its microSD card, its own power button and its two camera
+  sockets touches no part. The nearest is the card's foot, 1.5 mm above the board's
+  upper edge, as with a Pi 4.
+- Plugs 45 mm long, each the size of its socket's face, in every USB, Ethernet, USB-C
+  and HDMI socket of either board: none touches the case. Each USB and Ethernet plug
+  is 4.6 mm from the back hoop's leg on both boards, and the HDMI plugs 7 mm from the
+  tray.
+- The microSD card drawn 60 mm out to the left passes 1.1 mm over the back hoop's leg,
+  as a Pi 4's does.
+- Jumper plugs on pins 4 and 6, and a 2-pin header with a plug on it at the J2 pads,
+  touch nothing. The J2 plug is 8.4 mm from the nearest part, the pegboard.
+- A fingertip 9 mm square has a clear way in from the left to the Pi 5's own power
+  button. The nearest part to the button is the pegboard, 9.5 mm away.
+
+Not checked:
+
+- Whether a real Pi 5 matches its drawing. Raspberry Pi calls the drawing's figures
+  approximate, and the drawing gives none for the processor, the microSD card or the
+  board's own button: they were measured off the picture.
+- How warm a Pi 5 runs here, with the fan 8.4 mm off its processor
+  ([A Pi 5 and heat](../README.md#a-pi-5-and-heat)).
+- The spacing of the J2 pads. The plug is drawn there as a block 5.8 × 3 mm and
+  16.5 mm tall.
+
 ## Files
 
 | File | What it is |
@@ -23,9 +80,9 @@ case assembled.
 | `3mf/plate_3_orange.3mf` | the four straps and the backer |
 | `3mf/plate_4_charcoal.3mf` | the card and the pod |
 | `stl/` | the same parts one by one (`strap.stl` is printed four times) |
-| `step/loop_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape |
+| `step/loop_assembly_pi4.step`, `loop_assembly_pi5.step` | assembled CAD model incl. a reference Pi 4 or Pi 5, fan and button, for Fusion / FreeCAD / Onshape |
 | `loop_case.py` | parametric source. `uv run loop_case.py` regenerates everything above |
-| `preview/` | renders: assembled, front, side, rear, top, exploded, print plates |
+| `preview/` | renders: assembled, front, side (with a Pi 4 and with a Pi 5), rear, top, exploded, print plates. The others show a Pi 4 |
 
 ## Printing
 
@@ -87,6 +144,7 @@ PLA is fine here: nothing encloses the Pi.
 | 4 | 12 mm stick-on rubber feet | recesses under the tray |
 | 1 | 12 mm momentary push button, panel mount (M12 thread) | in the top of the pod |
 | 1 | CanaKit Raspberry Pi Fan (RSP-FAN, 30 × 30 mm) | in the card |
+| 1 | **Pi 5 only:** 2-pin header | soldered to the board's J2 pads, for the power button's plug |
 
 That is 18 M3 × 8 and 4 M2.5 × 6. All screws thread straight into the plastic (pilot
 holes are sized for that). The button, fan and feet are the same ones the other cases
@@ -108,10 +166,11 @@ two taller tabs.
    the two ribs. Stand the pod on the tray's front right corner, over the two holes in
    the floor, heart to the front, the button's leads out through the notch at the back.
    Fit 2 M3 screws from underneath, and stick on the four feet.
-2. **Pi.** Lay the pegboard face up, the edge with two round holes in its row of
-   square ones away from you: that is its top. Screw the Pi to the four posts with USB
-   and Ethernet to the right, and USB-C and HDMI toward you. Only that way round does
-   the board stay inside the pegboard's edges.
+2. **Pi.** A Pi 5 gets its J2 header soldered on first (see "Wiring"). Lay the
+   pegboard face up, the edge with two round holes in its row of square ones away from
+   you: that is its top. Screw the Pi to the four posts with USB and Ethernet to the
+   right, and USB-C and HDMI toward you. Only that way round does the board stay inside
+   the pegboard's edges.
 3. **Fan.** Drop the fan into the card from its open side, label away from the card's
    holes, lead out of the open side. Press it past the two ridges until it sits on the
    pocket's floor.
@@ -129,9 +188,11 @@ two taller tabs.
    two tall tabs and against the ends of the struts. Fit 1 M3 screw down each strut
    from behind. Then fit 1 M3 screw through each tall tab: put the screw on the
    screwdriver and pass it through the large hole in the back leg.
-8. **Wires.** Plug the fan and the button onto the Pi's header (see "Wiring" below).
-   The button's leads can run along the tray, up behind the pegboard and forward
-   through any of its holes: a jumper plug passes through one.
+8. **Wires.** Plug the fan and the button onto the Pi (see "Wiring" below). On a Pi 4
+   the button goes on the header: its leads can run along the tray, up behind the
+   pegboard and forward through any of its holes (a jumper plug passes through one). On
+   a Pi 5 it goes on the J2 header at the board's lower edge: its leads run along the
+   tray and up beside the power cable.
 9. **Cables.** Power and HDMI hang down from the Pi's lower edge and leave under the
    pegboard, between the back legs. USB and Ethernet leave to the right, between the
    hoops.
@@ -142,19 +203,34 @@ To take the fan out, pull the jumper plugs off the header first: they stand in i
 
 ## Wiring
 
-As you face the Pi, the 40-pin header runs along its top edge. **Pin 1 is at its
-left-hand end** (the microSD end). The upper row, at the board's edge, holds the even
-pins, the lower row the odd ones.
+As you face the Pi, the 40-pin header runs along its top edge, on both boards. **Pin 1
+is at its left-hand end** (the microSD end). The upper row, at the board's edge, holds
+the even pins, the lower row the odd ones.
+
+On a Pi 4:
 
 - **Button → pins 5 and 6**: the third pair from the left, one above the other.
   Either wire on either pin.
 - **Fan red → pin 4 (5 V)**: upper row, second from the left.
-- **Fan black → pin 9 (ground)**: lower row, fifth from the left.
+- **Fan black → pin 9 (ground)**: lower row, fifth from the left. Pin 6, the usual
+  ground for this fan, is taken by the button.
+
+The Arcade Wedge's README has [the `dtoverlay=gpio-shutdown` line](../README.md#pi-4)
+the button needs and what to expect from it.
+
+On a Pi 5:
+
+- **Button → the J2 pads**, at the board's lower edge between the USB-C socket and the
+  HDMI socket beside it. Solder the 2-pin header to them before the Pi goes on the
+  pegboard and push the button's plug onto it, or solder the leads to the pads. Either
+  wire on either pad. No line in `config.txt` is needed: one press shuts the Pi down
+  cleanly and the next starts it. Not pins 5 and 6: a Pi 5 is not started from them.
+  The Arcade Wedge's README has [more on J2](../README.md#pi-5).
+- **Fan red → pin 4 (5 V)**: upper row, second from the left.
+- **Fan black → pin 6 (ground)**: upper row, third from the left, beside the red.
 
 Count carefully: the first two pins of the upper row (pins 2 and 4) carry 5 V. Bridging
 5 V to a GPIO pin can damage the Pi. The fan runs whenever the Pi has power.
-The Arcade Wedge's README has [the `dtoverlay=gpio-shutdown` line](../README.md#power-button)
-the button needs and what to expect from it.
 
 ## The frame
 
@@ -190,6 +266,14 @@ The fan sits in a pocket that is open at the top, between the card's front wall 
 three lips behind. Two ridges pinch its sides, and its own weight keeps it down. With
 its label toward the Pi it draws air in through 21 square holes in the card's front
 (3.4 cm²) and blows it onto the board from 12 mm in front of the processor.
+
+**A Pi 5.** The card is placed by a Pi 4's processor and stays there for a Pi 5, whose
+processor is lower on the board: the fan's middle is 8.4 mm from it, and the
+processor is still under the fan. No Pi 5's temperature has been measured in this
+case ([A Pi 5 and heat](../README.md#a-pi-5-and-heat)). Raspberry Pi's Active Cooler,
+13.7 mm tall over the board, does not fit under the card, whose back is 11 mm off the
+board: in CAD a block of the cooler's size runs 1.8 cm³ into the card. It fits with
+the card left off, as nothing else is in front of the Pi. So use one or the other.
 
 **Button.** It points straight up, so pressing it presses the case down onto the
 table. The heart on the front of its pod is 27 holes 1.8 mm square, with the orange
@@ -316,8 +400,9 @@ backer behind them.
 | `STRAP_ROWS`, `PIP_X`, `STUD_X` | 50, 122 / 32, 40 / 24 | the rows the straps are on, the holes their pips fill, the stud each is screwed to |
 | `PIP`, `PIP_H` | 3.7 / 2.6 | a pip's side, and how far it reaches into its hole |
 | `PI_X0`, `PI_Z0`, `PI_LIFT` | -44 / 56 / 11 | the Pi: its microSD end, its lower edge, and how far it stands off the pegboard |
+| `PI_BOARDS` | Pi 4 and Pi 5 | where each board's sockets, processor and microSD card are. Only the reference board and the STEP files follow them |
 | `FIT` | 0.25 | clearance between printed parts; raise it if your printer runs tight |
-| `FAN_T_MAX`, `FAN_GRIP`, `FAN_DROP` | 7.6 / 0.25 / 2 | thickest fan the card takes, how hard the ridges pinch, how far below the processor's middle the fan's is |
+| `FAN_T_MAX`, `FAN_GRIP`, `FAN_DROP` | 7.6 / 0.25 / 2 | thickest fan the card takes, how hard the ridges pinch, how far below a Pi 4's processor's middle the fan's is |
 | `CARD_D` | 23.5 | back of the card above the pegboard's face |
 | `FOOT_X`, `FOOT_Z`, `CARD_SCREWS` | see file | the card's foot, and the two pegboard holes its screws come through |
 | `VENT`, `VENT_PITCH` | 4 / 5.4 | the holes in the card's front |
@@ -335,6 +420,11 @@ go lower without the microSD card meeting the back hoop's leg. Run
     uv run loop_case.py --assembled /tmp/loop_assembled
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
         /tmp/loop_assembled stl preview
+    uv run loop_case.py --assembled /tmp/loop_assembled_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/loop_assembled_pi5 stl preview side
+
+The first draws every picture with a Pi 4, the second the side view with a Pi 5.
 
 ## Where the dimensions come from
 
@@ -343,6 +433,13 @@ go lower without the microSD card meeting the back hoop's leg. Run
   The display and camera connectors are drawn 5.5 mm tall, the usual figure for that
   kind of connector, not one taken from the drawing. The processor's middle is taken
   as 29.5 mm from the microSD end and 32.5 mm from the lower edge.
+- Raspberry Pi 5: official mechanical drawing
+  (<https://datasheets.raspberrypi.com/rpi5/raspberry-pi-5-mechanical-drawing.pdf>),
+  in the Arcade Wedge's figures ([Where the dimensions come from](../README.md#where-the-dimensions-come-from)).
+  The drawing shows the processor, the microSD card and the board's own power button
+  with no figures: they were measured off it. The Active Cooler is drawn as the
+  Arcade Wedge's check drew it, a block over the board from 0.3 to 63.8 mm along it
+  and 6.5 to 49 mm across, 13.7 mm tall.
 - Fan: CanaKit Raspberry Pi Fan product page (<https://www.canakit.com/raspberry-pi-fan.html>):
   30 × 30 mm. The thickness is the usual value for 30 mm fans, not a CanaKit figure.
 - Push button: a 15 mm rim 2 mm thick, a 14 mm nut and 27 mm behind the rim are the

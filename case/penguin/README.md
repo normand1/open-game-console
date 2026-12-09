@@ -15,14 +15,20 @@ notch under the handle. This case has no camera.
 
 | File | What it is |
 |---|---|
-| `3mf/plate_1_black.3mf` | body, base, fan plate and two eyes, in print orientation |
+| `3mf/plate_1_black_pi4.3mf` | body, base, fan plate and two eyes, in print orientation |
 | `3mf/plate_2_white.3mf` | the face and the marshmallow |
 | `3mf/plate_3_blue.3mf` | the handle |
 | `3mf/plate_4_gold.3mf` | the beak |
 | `stl/` | the same eight parts one by one |
-| `step/penguin_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape. The beak is not in it (see below) |
+| `step/penguin_assembly_pi4.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape. The beak is not in it (see below) |
 | `penguin_case.py` | parametric source. `uv run penguin_case.py` regenerates everything above |
 | `preview/` | renders: assembled, front, rear, top, exploded, inside, print plates, the card's notch |
+
+The base and the body are drawn for a Raspberry Pi 4 and again for a Raspberry Pi 5,
+so each of their files is there twice: `_pi4` and `_pi5` (`base`, `body`,
+`plate_1_black` and `penguin_assembly`). This README is the Pi 4's. What the Pi 5's
+differ in, and what has been checked of them, is not written here yet, and they have
+not been printed.
 
 Seven parts are drawn as solids, like the other cases. The beak is not: it is a rounded
 shape turned into a mesh of 16,000 triangles. A mesh goes into STL and 3MF files but not

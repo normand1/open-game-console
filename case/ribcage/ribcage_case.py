@@ -3,8 +3,8 @@
 # dependencies = ["build123d"]
 # ///
 """
-FOSSIL RIB CAGE - Raspberry Pi 4 Model B case: a purple body inside a skeleton
-(parametric CAD source).
+FOSSIL RIB CAGE - Raspberry Pi 4 Model B or Raspberry Pi 5 case: a purple body inside
+a skeleton (parametric CAD source).
 
 Regenerate every output file with:
 
@@ -18,6 +18,9 @@ Printed parts (all print without supports):
     cage     bone    skull, spine, six ribs, the two rails and a bar along each side that
                      ties the ribs together, in one piece
     button   orange  cap over the power button.  Printed face-down
+
+The two boards have their sockets in different places, so the shell is written once for
+each (shell_pi4, shell_pi5).  The base, the cage and the button fit both.
 
 Every part starts on the bed as one piece.  The shell's socket openings run down to its
 lower edge, so printed as it stands its wall would start as seven separate pieces, some
@@ -33,6 +36,7 @@ Coordinate frame of the assembled case (mm):
     Z  up, 0 = underside of the base
 """
 import sys
+from functools import cache
 from math import cos, radians, sin, sqrt
 from pathlib import Path
 
@@ -83,9 +87,26 @@ TOOTH_PITCH, TOOTH_H, TOOTH_N = 5.4, 6.5, 8
 TOOTH_GAP0, TOOTH_GAP1 = 2.4, 0.9   # gap between teeth at their tips / at their roots
 TOOTH_CUT = 1.8          # depth of the grooves between the teeth (less than SKULL_WALL: see make_skull)
 
-# ---- Raspberry Pi 4 Model B (official mechanical drawing) -------------------
+# ---- Raspberry Pi 4 Model B and Raspberry Pi 5 (official mechanical drawings) ---
+# Both boards are 85 x 56 mm with the same four holes.  Board coordinates, mm: x from
+# the microSD end along the USB-C / HDMI edge, y from that edge.  The figures are the
+# Arcade Wedge's (../arcade_wedge/arcade_wedge_case.py).
 PI_L, PI_W, PI_T = 85.0, 56.0, 1.5
 PI_HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)]   # 58 x 49
+# Where the two differ: socket centres, the height of a micro-HDMI socket, the middle
+# of the processor, the microSD card under the board (the middle of the card in y, and
+# how far its end stands out past the board's edge), and a Pi 5's own power button
+PI_BOARDS = {
+    4: {"name": "Raspberry Pi 4 Model B",
+        "usb": (9.0, 27.0), "eth": 45.75,                  # the +X end (y)
+        "usbc": 11.2, "hdmi": (26.0, 39.5), "hdmi_h": 3.0, "av": 54.0,   # the -Y side (x)
+        "soc": (29.25, 32.5), "sd": (28.0, 2.4), "button": None},
+    5: {"name": "Raspberry Pi 5",
+        "usb": (29.1, 47.0), "eth": 10.2,                  # Ethernet and USB change places
+        "usbc": 11.2, "hdmi": (25.8, 39.2), "hdmi_h": 3.4, "av": None,   # no audio socket
+        "soc": (33.1, 22.9), "sd": (27.7, 1.7),            # these three measured off the
+        "button": (-0.45, 3.0, 16.1, 20.8, 4.1)},          # drawing, which gives no figure:
+}                                                          # x0, x1, y0, y1, height of the button
 PI_USB_OVERHANG = 3.0    # USB / Ethernet shells past the PCB edge
 POST_H = 5.0             # standoff height under the PCB
 POST_D = 6.4
@@ -162,10 +183,14 @@ PI_Y0 = -(WS - WALL) + PORT_GAP
 PI_Z = FLOOR + POST_H                            # underside of the PCB
 PI_TOP = PI_Z + PI_T                             # top of the PCB (port heights are from here)
 
-# microSD card, in its socket under the board
-SD_X = PI_X0 - 2.4                               # the card's end
+# microSD card, in its socket under the board.  The slot and the floor that carries the
+# card are drawn for a Pi 4's, so that one base fits both boards: a Pi 5's card stands
+# out 1.7 mm, not 2.4, so the floor stops 3.7 mm short of its end, and the slot is the
+# same for it (its -Y side is held at the spring's tower for either card)
+SD_CARD_Y, SD_PROUD = PI_BOARDS[4]["sd"]
+SD_X = PI_X0 - SD_PROUD                          # the card's end
 SD_Z0 = PI_Z - SD_FLOOR                          # floor of the slot
-SD_Y0 = max(PI_Y0 + 28.0 - SD_SLOT_W / 2,        # the slot is centred on the card, but its -Y side
+SD_Y0 = max(PI_Y0 + SD_CARD_Y - SD_SLOT_W / 2,   # the slot is centred on the card, but its -Y side
             -SPRING_SPAN / 2)                    # is no further out than the fan spring's tower
 SD_Y1 = SD_Y0 + SD_SLOT_W
 SD_Z1 = SD_Z0 + SD_SLOT_H                        # top of the slot
@@ -300,35 +325,41 @@ def body_prism(off, x0, x1, z_bot=0.0):
 # ============================================================================
 # SHARED: socket openings, screw blocks
 # ============================================================================
-def port_cutters():
+def end_openings(pi):
+    """The three openings in the +X end as (centre, half-width, socket height), in board
+    y, from the -Y side: USB, USB, Ethernet on a Pi 4, Ethernet, USB, USB on a Pi 5."""
+    return sorted([(y, USB_HALF, 16.0) for y in pi["usb"]] + [(pi["eth"], ETH_HALF, 13.5)])
+
+
+def port_cutters(pi):
     """Every socket opening.  They run down to the shell's lower edge: the shell is
     lowered over a Pi that is already screwed down, and the base's rim closes them.
     Printed upside-down they are open at the top, so nothing bridges over them."""
     cuts = []
     zb = Z_SHELL0 - 1.0
     y0, y1 = -WS - 1.0, -(WS - WALL) + 1.0              # through the -Y wall
-    x, _ = pi_xy(11.2, 0)                               # USB-C power
+    x, _ = pi_xy(pi["usbc"], 0)                         # USB-C power
     cuts.append(box_between(x - 6.5, x + 6.5, y0, y1, zb, PI_TOP + 1.6 + 3.6))
-    for xp in (26.0, 39.5):                             # 2x micro-HDMI
+    for xp in pi["hdmi"]:                               # 2x micro-HDMI, 4 mm above their middle
         x, _ = pi_xy(xp, 0)
-        cuts.append(box_between(x - 5.8, x + 5.8, y0, y1, zb, PI_TOP + 1.5 + 4.0))
-    x, _ = pi_xy(54.0, 0)                               # 3.5 mm AV jack
-    cuts.append(box_between(x - 4.5, x + 4.5, y0, y1, zb, PI_TOP + 3.0))
-    cuts.append(cyl_y(x, PI_TOP + 3.0, 4.5, y0, y1))
+        cuts.append(box_between(x - 5.8, x + 5.8, y0, y1, zb, PI_TOP + pi["hdmi_h"] / 2 + 4.0))
+    if pi["av"] is not None:                            # 3.5 mm AV jack: a Pi 4 has one
+        x, _ = pi_xy(pi["av"], 0)
+        cuts.append(box_between(x - 4.5, x + 4.5, y0, y1, zb, PI_TOP + 3.0))
+        cuts.append(cyl_y(x, PI_TOP + 3.0, 4.5, y0, y1))
 
     x0, x1 = XS1 - WALL - 1.0, XS1 + 1.0                # through the +X end wall
-    for yp in (9.0, 27.0):                              # 2x dual USB-A
+    for yp, half, h in end_openings(pi):                # 2x dual USB-A (16 tall), Ethernet (13.5)
         _, y = pi_xy(0, yp)
-        cuts.append(box_between(x0, x1, y - USB_HALF, y + USB_HALF, zb, PI_TOP + 16.6))
-    _, y = pi_xy(0, 45.75)                              # Ethernet
-    cuts.append(box_between(x0, x1, y - ETH_HALF, y + ETH_HALF, zb, PI_TOP + 14.1))
+        cuts.append(box_between(x0, x1, y - half, y + half, zb, PI_TOP + (h + 0.6)))
     return cuts
 
 
-def usb_dividers():
+def usb_dividers(pi):
     """(y0, y1) of the two strips of wall left between the end sockets."""
     y = PI_Y0
-    return ((y + 9.0 + USB_HALF, y + 27.0 - USB_HALF), (y + 27.0 + USB_HALF, y + 45.75 - ETH_HALF))
+    ops = end_openings(pi)
+    return tuple((y + ya + ha, y + yb - hb) for (ya, ha, _), (yb, hb, _) in zip(ops, ops[1:]))
 
 
 def sd_slot(x0, x1, z0, grow=0.0):
@@ -366,6 +397,7 @@ def spring_z():
     return z_bump - 0.6 - SPRING_T, z_bump - 0.6, z_bump
 
 
+@cache   # the same for both boards
 def make_base():
     base = extrude(base_outline(), Z_RIM)
     chin = extrude(chin_sketch(), Z_CHIN)
@@ -422,7 +454,7 @@ def roof_vent_x():
     return [(RIB_X[i] + RIB_X[i + 1]) / 2 for i in range(len(RIB_X) - 1)]
 
 
-def make_shell():
+def make_shell(pi):
     outer = body_prism(0, XS0, XS1, Z_SHELL0)
     shell = outer - yz_prism(tent_inner_pts(Z_SHELL0 - 1), X_WALL, XS1 - WALL)
 
@@ -446,6 +478,12 @@ def make_shell():
     for s in (-1, 1):
         rail = box_between(X_WALL - 0.01, x_lip + FAN_RAIL_T, s * hw, s * (hw + FAN_RAIL_T), Z_SHELL0, z_top)
         rail += box_between(x_lip, x_lip + FAN_RAIL_T, s * (hw - FAN_LIP), s * (hw + FAN_RAIL_T), Z_SHELL0, z_top)
+        if s < 0 and pi["button"] is not None:
+            # a Pi 5's own power button stands past the board's edge 0.15 mm from this
+            # rail's lip, by the drawing.  Below the fan the lip only guides it in, so
+            # there it stops short of the button, 1 mm above it
+            rail -= box_between(x_lip - 0.01, x_lip + FAN_RAIL_T + 0.01, -hw, -(hw - FAN_LIP) + 0.01,
+                                Z_SHELL0 - 1.0, PI_TOP + pi["button"][4] + 1.0)
         shell += rail & outer
         g = FAN_GRIP
         shell += yz_prism([(s * hw, FAN_Z0 + 1.0 - g), (s * (hw - g), FAN_Z0 + 1.0), (s * (hw - g), FAN_Z1 - g),
@@ -459,10 +497,10 @@ def make_shell():
     xi = XS1 - WALL
     z0, z1 = PI_TOP + 0.6, PI_TOP + 16.6
     prof = [(xi + 0.3, z0), (xi - 3.0, z0), (xi - 3.0, z1), (xi + 0.3, z1 + 3.3)]
-    for ya, yb in usb_dividers():
+    for ya, yb in usb_dividers(pi):
         shell += xz_prism(prof, ya, yb)
 
-    for c in port_cutters():
+    for c in port_cutters(pi):
         shell -= c
 
     # the microSD card's way in, open at the lower edge like the socket openings, a little
@@ -551,6 +589,7 @@ def stations():
     return out
 
 
+@cache   # the same for both boards
 def make_cage():
     parts = [envelope_slab(XS0, XS0 + CRANIUM, ch0=0)]               # back of the skull
     parts += [envelope_slab(x - RIB_W / 2, x + RIB_W / 2, grow=RIB_PROUD) for x in RIB_X]
@@ -628,6 +667,7 @@ def make_cage():
 # ============================================================================
 # PART: BUTTON CAP
 # ============================================================================
+@cache   # the same for both boards
 def make_button_cap():
     """Six-sided cap that rests on the push button by a peg.  Its foot is wider than
     the socket's bore, so it goes in from underneath and cannot come out of the top."""
@@ -645,23 +685,33 @@ def make_button_cap():
 # ============================================================================
 # REFERENCE MODELS (fit checking and the preview only - not printed)
 # ============================================================================
-def make_pi():
+def make_pi(pi):
     def blk(x0, x1, y0, y1, z0, z1):          # box given in Pi board coordinates
         (cx0, cy0), (cx1, cy1) = pi_xy(x0, y0), pi_xy(x1, y1)
         return box_between(cx0, cx1, cy0, cy1, PI_TOP + z0, PI_TOP + z1)
     cx, cy = pi_xy(PI_L / 2, PI_W / 2)
     parts = [Pos(cx, cy, PI_Z) * extrude(RectangleRounded(PI_L, PI_W, 3.0), PI_T)]   # PCB
-    for yp in (9.0, 27.0):                                           # USB-A stacks
+    for yp in pi["usb"]:                                             # USB-A stacks
         parts.append(blk(PI_L - 14.4, PI_L + 3.0, yp - 6.6, yp + 6.6, 0, 16.0))
-    parts.append(blk(PI_L - 18.2, PI_L + 3.0, 45.75 - 8.0, 45.75 + 8.0, 0, 13.5))   # Ethernet
-    parts.append(blk(11.2 - 4.5, 11.2 + 4.5, -1.6, 6.0, 0, 3.2))    # USB-C
-    for xp in (26.0, 39.5):
-        parts.append(blk(xp - 3.3, xp + 3.3, -1.6, 6.0, 0, 3.0))    # micro-HDMI
-    parts.append(blk(54.0 - 3.0, 54.0 + 3.0, 0.0, 12.0, 0, 6.0))    # AV jack body
-    jx, jy = pi_xy(54.0, 0)
-    parts.append(cyl_y(jx, PI_TOP + 3.0, 3.0, jy - 2.7, jy))        # ... and its barrel
+    eth, usbc, av = pi["eth"], pi["usbc"], pi["av"]
+    parts.append(blk(PI_L - 18.2, PI_L + 3.0, eth - 8.0, eth + 8.0, 0, 13.5))     # Ethernet
+    parts.append(blk(usbc - 4.5, usbc + 4.5, -1.6, 6.0, 0, 3.2))    # USB-C
+    for xp in pi["hdmi"]:
+        parts.append(blk(xp - 3.3, xp + 3.3, -1.6, 6.0, 0, pi["hdmi_h"]))   # micro-HDMI
+    if av is not None:
+        parts.append(blk(av - 3.0, av + 3.0, 0.0, 12.0, 0, 6.0))    # AV jack body
+        jx, jy = pi_xy(av, 0)
+        parts.append(cyl_y(jx, PI_TOP + 3.0, 3.0, jy - 2.7, jy))    # ... and its barrel
+    else:                                                            # a Pi 5's two camera sockets
+        for xp in (48.7, 54.9):
+            parts.append(blk(xp - 1.6, xp + 1.6, 0.7, 16.2, 0, 4.1))
+    if pi["button"] is not None:                                     # and its power button, on the
+        bx0, bx1, by0, by1, bh = pi["button"]                        # microSD end (measured off the drawing)
+        parts.append(blk(0.4, bx1, by0, by1, 0, bh))
+        parts.append(blk(bx0, 0.4, 17.4, 19.5, 0.6, 2.7))
     parts.append(blk(7.2, 57.8, 50.0, 55.0, 0, 8.5))                # GPIO header
-    parts.append(blk(-2.4, 12.0, 22.0, 34.0, -PI_T - 1.5, -PI_T))   # microSD + card
+    sd_y, sd_out = pi["sd"]
+    parts.append(blk(-sd_out, 12.0, sd_y - 6.0, sd_y + 6.0, -PI_T - 1.5, -PI_T))   # microSD + card
     return union(parts)
 
 
@@ -693,8 +743,10 @@ def make_hardware():
 # ============================================================================
 # BUILD + EXPORT
 # ============================================================================
-def build():
-    return {"base": make_base(), "shell": make_shell(), "cage": make_cage(), "button": make_button_cap()}
+def build(model=4):
+    """Every part of the case for one board (4 or 5), where it sits in the assembled case."""
+    return {"base": make_base(), "shell": make_shell(PI_BOARDS[model]), "cage": make_cage(),
+            "button": make_button_cap()}
 
 
 def to_print_orientation(parts):
@@ -712,7 +764,10 @@ def to_print_orientation(parts):
 PURPLE, BONE, ORANGE = (0.29, 0.14, 0.28), (0.91, 0.86, 0.74), (0.90, 0.50, 0.18)
 COLORS = {"base": PURPLE, "shell": PURPLE, "cage": BONE, "button": ORANGE}
 
-# what goes on each plate: (part, copies).  One plate per filament colour.
+PER_BOARD = ("shell",)   # cut for one board; every other part fits both
+
+# what goes on each plate: (part, copies).  One plate per filament colour.  A plate that
+# holds a part cut for one board is written once for each, with _pi4 / _pi5 at the end
 PLATES = {
     "plate_1_purple": [("base", 1), ("shell", 1)],
     "plate_2_bone": [("cage", 1)],
@@ -758,8 +813,8 @@ def write_plate(path, printable, items):
     mesher.write(str(path))
 
 
-def reference_parts():
-    return [("ref_raspberry_pi_4", make_pi(), (0.1, 0.5, 0.2)),
+def reference_parts(model=4):
+    return [(f"ref_raspberry_pi_{model}", make_pi(PI_BOARDS[model]), (0.1, 0.5, 0.2)),
             ("ref_fan", make_fan(), (0.2, 0.2, 0.22)),
             ("ref_power_button", make_switch(), (0.75, 0.75, 0.78))]
 
@@ -769,39 +824,50 @@ def main():
     for sub in ("stl", "step", "3mf"):
         (out / sub).mkdir(exist_ok=True)
 
-    parts = build()
-    printable = to_print_orientation(parts)
+    for n, model in enumerate(PI_BOARDS):
+        tag = f"pi{model}"
+        parts = build(model)
+        printable = to_print_orientation(parts)
 
-    for name, shape in printable.items():
-        export_stl(shape, str(out / "stl" / f"{name}.stl"), tolerance=0.01, angular_tolerance=0.1)
-        bb = shape.bounding_box()
-        print(f"{name:8s} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:5.1f} mm  "
-              f"zmin={bb.min.Z:+.3f}  vol={shape.volume / 1000:6.2f} cm3  valid={shape.is_valid}")
+        # the shell once for each board, the other parts once
+        for name, shape in printable.items():
+            if name not in PER_BOARD and n > 0:
+                continue
+            fname = f"{name}_{tag}" if name in PER_BOARD else name
+            export_stl(shape, str(out / "stl" / f"{fname}.stl"), tolerance=0.01, angular_tolerance=0.1)
+            bb = shape.bounding_box()
+            print(f"{fname:9s} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:5.1f} mm  "
+                  f"zmin={bb.min.Z:+.3f}  vol={shape.volume / 1000:6.2f} cm3  valid={shape.is_valid}")
 
-    for plate, items in PLATES.items():
-        write_plate(out / "3mf" / f"{plate}.3mf", printable, items)
+        for plate, items in PLATES.items():
+            if any(name in PER_BOARD for name, _ in items):
+                write_plate(out / "3mf" / f"{plate}_{tag}.3mf", printable, items)
+            elif n == 0:
+                write_plate(out / "3mf" / f"{plate}.3mf", printable, items)
 
-    # assembled STEP (for Fusion / FreeCAD / Onshape) + reference parts
-    kids = []
-    for name, shape in parts.items():
-        shape.label = name
-        shape.color = Color(*COLORS[name])
-        kids.append(shape)
-    for name, shape, col in reference_parts():
-        shape.label = name
-        shape.color = Color(*col)
-        kids.append(shape)
-    export_step(Compound(children=kids, label="ribcage"), str(out / "step" / "ribcage_assembly.step"))
+        # assembled STEP (for Fusion / FreeCAD / Onshape) + reference parts
+        kids = []
+        for name, shape in parts.items():
+            shape.label = name
+            shape.color = Color(*COLORS[name])
+            kids.append(shape)
+        for name, shape, col in reference_parts(model):
+            shape.label = name
+            shape.color = Color(*col)
+            kids.append(shape)
+        export_step(Compound(children=kids, label=f"ribcage_{tag}"), str(out / "step" / f"ribcage_assembly_{tag}.step"))
     print("written to", out)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--assembled":
-        # assembled-position STLs for rendering: uv run ribcage_case.py --assembled DIR
+    if len(sys.argv) > 2 and sys.argv[1] == "--assembled":
+        # assembled-position STLs for rendering and the website:
+        #   uv run ribcage_case.py --assembled DIR [--board 4|5]
         dst = Path(sys.argv[2])
+        board = int(sys.argv[sys.argv.index("--board") + 1]) if "--board" in sys.argv else 4
         dst.mkdir(parents=True, exist_ok=True)
-        shapes = build()
-        for name, shape, _ in reference_parts():
+        shapes = build(board)
+        for name, shape, _ in reference_parts(board):
             shapes[name] = shape
         shapes["ref_feet"], shapes["ref_screws"] = make_hardware()
         for name, shape in shapes.items():

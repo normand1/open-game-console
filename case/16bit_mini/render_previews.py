@@ -5,8 +5,15 @@ Renders the pictures in preview/ with Blender (4.x).
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
         /tmp/mini16_assembled stl preview [view ...]
 
+    uv run mini16_case.py --assembled /tmp/mini16_assembled_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/mini16_assembled_pi5 stl preview --board 5
+
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
-STLs, the output folder, then optionally the names of the views to render (default: all).
+STLs, the output folder, then optionally the names of the views to render (default: all),
+and `--board 5` for the parts cut for a Raspberry Pi 5 (default 4).  The view from behind
+shows the sockets, which differ between the boards, so it is written as rear_pi4.png or
+rear_pi5.png.  Every other view shows the Pi 4's parts, and is rendered for board 4 only.
 """
 import sys
 from math import radians
@@ -16,8 +23,14 @@ import bpy
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
+BOARD = 4
+if "--board" in args:
+    i = args.index("--board")
+    BOARD = int(args[i + 1])
+    del args[i:i + 2]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
-ONLY = set(args[3:])
+ONLY = set(args[3:]) or ({"rear"} if BOARD != 4 else set())
+PI = f"ref_raspberry_pi_{BOARD}"                 # the reference board in the assembled STLs
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -45,7 +58,7 @@ PART_MATERIAL = {
     "front_panel_camera": "purple", "front_panel_blank": "purple",
     "inlay_ring": "lavender", "accent_left": "lavender", "accent_right": "lavender", "accent": "lavender",
     "ref_camera": "black", "ref_fan": "black", "ref_feet": "rubber", "ref_screws": "metal",
-    "ref_power_button": "metal", "ref_raspberry_pi_4": "pcb",
+    "ref_power_button": "metal", "ref_raspberry_pi_4": "pcb", "ref_raspberry_pi_5": "pcb",
 }
 
 
@@ -148,17 +161,18 @@ for name, panel, extra in (("with_camera", "front_panel_camera", ["ref_camera"])
         render(name)
 
 if want("rear"):
+    # the back and the left side: every socket, cut for this board
     reset()
-    for part in OUTER + ["front_panel_camera", "ref_camera", "ref_power_button", "ref_raspberry_pi_4"]:
+    for part in OUTER + ["front_panel_camera", "ref_camera", "ref_power_button", PI]:
         load(ASSEMBLED, part)
     floor()
     camera((-200, 340, 160), (0, 0, 28), lens=70)
-    render("rear")
+    render(f"rear_pi{BOARD}")
 
 if want("microsd"):
     # the right side: the opening for the microSD card, and the chute in to the card
     reset()
-    for part in OUTER + ["front_panel_blank", "ref_raspberry_pi_4"]:
+    for part in OUTER + ["front_panel_blank", PI]:
         load(ASSEMBLED, part)
     floor()
     camera((390, -60, 165), (38, 8, 30), lens=72)
@@ -166,7 +180,7 @@ if want("microsd"):
 
 if want("exploded"):
     reset()
-    lift = {"base": 0, "ref_feet": -18, "ref_screws": 0, "ref_raspberry_pi_4": 0,
+    lift = {"base": 0, "ref_feet": -18, "ref_screws": 0, PI: 0,
             "body": 62, "front_panel_camera": 62, "ref_camera": 62, "ref_power_button": 62,
             "top": 118, "ref_fan": 100, "inlay_ring": 82, "accent_left": 82, "accent_right": 82}
     push = {"front_panel_camera": -45, "ref_camera": -45, "ref_screws": -14}
@@ -189,8 +203,8 @@ if want("inside"):
 if want("print_plates"):
     # every printed part of the camera version, as it lies on the bed
     reset()
-    load(PRINT, "base", offset=(-62, 60, 0))
-    load(PRINT, "body", offset=(62, 60, 0))
+    load(PRINT, f"base_pi{BOARD}", mat="cream", offset=(-62, 60, 0))
+    load(PRINT, f"body_pi{BOARD}", mat="cream", offset=(62, 60, 0))
     load(PRINT, "top", offset=(-62, -32, 0))
     load(PRINT, "front_panel_camera", offset=(45, -30, 0))
     load(PRINT, "front_panel_blank", offset=(45, -82, 0))
