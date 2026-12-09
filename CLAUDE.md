@@ -15,7 +15,10 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   computer's Steam games, fetched the same way: `menu/pi/streaming/`, and
   [Streaming services](menu/README.md#streaming-services) for what is unchecked,
   which for YouTube is everything on a Pi), the
-  controller guide a new console starts with, the phone remote, the gamepad it serves phones for
+  controller guide a new console starts with, the question after it whether children
+  will use the console ([For children](menu/README.md#for-children): yes until answered,
+  and then YouTube Kids stands in for YouTube and Get Games' Internet Archive is
+  closed; the owner asked for it on 7 Dec 2026), the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
   the resting menu can show, a power button on header pins 5 and 6 (shut-down on a Pi 4,
@@ -23,7 +26,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   pressing keys and taking screenshots over SSH. [Updates](menu/README.md#updates) has
   how a release is made (the Release action on GitHub, `.github/workflows/release.yml`,
   from `menu/pi/VERSION` on main), who signs it, and the look for a newer one that a
-  console makes each time it starts, asking before it fetches. It also covers the opening run before the logo: how its
+  console makes each time it starts, asking before it fetches.
+  [Releasing](#releasing), below, has the steps Claude runs to make one. It also covers the opening run before the logo: how its
   pictures and sounds are made
   ([Change how it looks](menu/README.md#change-how-it-looks)), how to record it on the
   Mac ([Check it without standing at the TV](menu/README.md#check-it-without-standing-at-the-tv)),
@@ -41,7 +45,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   Willowbend is the Town screen saver's, painted in each season (`willowbend-spring.jpg`
   and so on, the same village to the pixel), and `willowbend-sprites/` the painted villagers
   its people are cut from (`menu/art/town/folk.py`; [Screen savers](menu/README.md#screen-savers)
-  has how it plays and what it costs).
+  has how it plays and what it costs, and [Changing Town](menu/README.md#changing-town)
+  what to know before changing it).
 - The motion library (Open Game Console Motion): `~/open-game-console-motion`, a repo
   of its own. What a game played with the hands is made with. It has the tracker
   (`console-motion`, a program a console keeps one copy of, in `~/console-motion`: the
@@ -119,6 +124,130 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   the camera's picture as a backdrop in the art's own colours (`garden.gdshader`).
   No person has played it, and it has run on no Pi 4 and no TV: its README has what
   was measured (a Pi 5, off-screen) and what is unchecked.
+- Brilliant Cut: `~/brilliant-cut`, a repo of its own. Precious stones are tossed up
+  in front of the player, turning in 3D, and a hand swiped through one cuts it into
+  sections that fall apart along the line the hand took (the owner's ask, 7 Dec 2026).
+  It is the pattern for solids cut as the game runs (`pi/app/solid.gd`: a convex solid
+  as a list of flat faces, split by a plane in a fraction of a millisecond on the Mac,
+  and `dev/check_solid.gd`, which checks every piece is closed), for 3D things over
+  the camera's picture (`stage.gd`: an orthographic camera, a pixel to a unit, with
+  the picture as a backdrop), for a faceted look worked out at the corners and not
+  for each pixel (`gem.gdshader`), and for a menu whose choices are things to strike.
+  `dev/scripted_tracker.py` plays a person in the tracker's own protocol, hands held
+  up and all, with no camera and no models. No person has played it, and it has run
+  on no Pi at all: its README has what was seen on the Mac and what is unchecked.
+- Maestro Meadow: `~/maestro-meadow`, a repo of its own. A conducting game for
+  children (the owner's ask, 7 Dec 2026): a band of five animals naps round the
+  player's picture, each at a place measured from the player's own shoulders, and a
+  wave at one wakes it to play its part of the song, or sends it back to sleep. Four
+  songs, five instruments each. It is the pattern for music whose parts are turned
+  on and off as it plays (`pi/app/sound.gd`: five files of one length, started
+  together with the mixer held and never stopped, so that a part that rests is only
+  turned down), for songs written as notes and played by instruments made of waves,
+  with a check that reads the files back (`dev/make_songs.py`, `dev/check_songs.py`),
+  for a cue read from a hand that stays or turns back, and not from one that passes
+  (`sight()` in `pi/app/game.gd`), and for cartoon characters drawn by a script
+  (`dev/make_art.py`). No person has played it and nobody has heard it: its README
+  has what was measured (a Pi 5, off-screen) and what is unchecked.
+- Giant's Keep: `~/giants-keep`, a repo of its own. A castle stands at the left of
+  the player's picture and small stick monsters run at it (the owner's ask,
+  7 Dec 2026): a hand brought down on one squashes it, one swing ending one monster,
+  any other fast hand only shoves it over, a slow hand that stays on one picks it
+  up, and a swing throws it at the others. Coins buy walls and weapons between
+  levels, the weapons fire by themselves, a hand kept on one lets off its barrage.
+  It is played on easy, medium, hard or impossible, chosen by a hand kept on a card,
+  with a board of the ten best games for each. It is the pattern for
+  telling a blow from a grab with no grip to read (by the hand's speed: `sight()` in
+  `pi/app/game.gd`), for a throw let go at the top of a swing (`_swing()`), for
+  framing the camera's picture on the player so that the ground and the cards are
+  within their reach (`_frame_picture()` in `main.gd`), for a shop of cards to keep
+  a hand on, for a board signed a letter at a time (`scores.gd`, and `_letters()` in
+  `main.gd`), for modes that are a few numbers each on one road of levels (`MODE`
+  and `threat_at()` in `game.gd`), and for setting how hard a game is with nobody at
+  the camera: whole games with no screen by a stand-in of a chosen skill, many at
+  once, with players who do not aim among them and any of the rules' numbers changed
+  for a run (`--sim`, `standin.gd`, `dev/balance.py`). The owner played its first
+  version on the TV (7 Dec 2026, ten levels, the castle untouched until the tenth)
+  and found it much too easy, with too many coins: on those rules a swing ended
+  every monster on its path, and a stand-in that only swept its arms about never
+  lost. The blows, coins, prices, levels and modes since are unplayed: its README
+  has what the games with no screen showed, what was measured (a Pi 5, off-screen:
+  62 frames a second) and what is unchecked, how hard each mode is among them.
+- Muddle Green: `~/muddle-green`, a repo of its own. Crazy golf for two, taking turns
+  in front of the camera, in 3D: seven holes through a village of wizards, cows,
+  chickens, pigs, a dog and a cat, the last in through the castle's gates (the owner's
+  ask, 7 Dec 2026). An arm held out to the side turns the aim, all the way round;
+  both hands held above the head set the stroke's strength by how far apart they are,
+  and bringing them down makes it. Each player makes a golfer first, with a phone as
+  a gamepad: the owner found poses too complex for that menu, the same day. It is the
+  pattern for a game two players take by turns at one camera (`tracker.let_go()` as
+  each is called, and both hands up as "go on" on every screen: `_hands_up()` in
+  `pi/app/main.gd`), for a measure read from the distance between two hands
+  (`pi/app/poses.gd`: taken from before the hands began to fall, and acted on only
+  once a hand is seen down), for a menu in a camera game worked from the console's
+  gamepad with the code for a phone on the screen (`_create()`, and `hud.gd`), for a
+  3D village built from numbers as the game starts (`village.gd`, `shapes.gd`:
+  34,370 triangles, unlit, lit at the corners), for rules that run with no screen
+  (`course.gd`, `--sim`), and for a made-up body that plays the whole game through
+  the tracker's own types (`actor.gd`, `--standin`), and for the player's own
+  figure on the screen with each pose's place drawn from the rule that reads it
+  (`out_shape()` in `poses.gd`, `_mirror()` in `hud.gd`). The owner played it once
+  on the TV (7 Dec 2026) and found two faults: a hand inside the square drawn for an
+  arm out was not read as out, the square being drawn wider than its rule, and the
+  aim turned much too fast. Both are mended and unplayed since: its README has
+  them, what was measured (a Pi 5, off-screen: 62 frames a second) and what is
+  unchecked, hands close together overhead through the real tracker among them.
+- Spiralwood (a working title): `~/spiralwood`, a repo of its own. A turn-based
+  strategy game for four wizards with hands of cards, for iOS and for the console
+  from one project (the owner's design and ask, 7 Dec 2026). On the console the TV
+  keeps the map and each phone is its player's hand and controls; on a phone or a
+  tablet everything is on its screen. It is the pattern for a game whose phones hold
+  what the TV must not show (`game/net/couch.gd`: each phone is sent only its own
+  hand, and presses count only on its own turn), for one set of presses fed by a
+  phone, a finger, a gamepad and a keyboard alike (`game/play/turn_control.gd`), for
+  rules with no screen that the computer's players and the tests both drive
+  (`game/core/`, `tests/sim.gd`), for a page tried in Chromium and WebKit as two
+  phones (`tools/try_phones.py`), for card faces made from two drawn frames
+  (`tools/make_cards.py`), for cards handled as cards under a finger
+  (`game/view/hand_view.gd`: picked up, bent in upright strips and sprung flat,
+  carried to the table to play or to a discard pile to throw away, and held up as
+  large as the screen on a tap), for a view a pinch and a drag move, beside one
+  finger that plays (`game/play/play.gd`'s `_gui_input`, and the camera in
+  `game/view/table.gd`), for a move proposed by a touch, drawn as a path, and made
+  only when approved (`route` in `game/play/turn_control.gd`, `_draw_route()` in
+  `table.gd`), and for scripted fingers that check all of it with nobody at the
+  screen (`--do` in `game/main.gd`). The owner played its first build on their
+  iPhone (7 Dec 2026) and asked for those, for the computer's turns to take no
+  time, and for a rival's health and crystals to be off the screen; then, of the
+  build with them, that the cards stood too close to the bottom of the phone (a
+  hand stands on the safe area's bottom line, not on the glass: a phone's home bar
+  and its edge swipes are below it). All built the same evening, on that phone and
+  on the Pi 5; asked how the last build plays in the hand, the owner answered
+  that it feels right (8 Dec 2026). The console's page carries cards the
+  same way since: it is the pattern for things picked up and carried on a phone's
+  page with pointer events (`game/pad/index.html`: one capture on the stage, a
+  finger's place turned into the page's own when the phone is upright, a card that
+  must travel before a zone takes it, a hand laid out inside the room a notch
+  takes), for a TV's view that goes to whoever's turn it is and is stepped from
+  their phone (`zoom_step()` in `table.gd`), and for a phone page played in iOS
+  Safari itself, in a simulator, with real touches (`tools/try_safari.sh`: below,
+  under On this Mac). No real phone has opened that page: its README has what was
+  checked (a Mac, an iPhone simulator's Safari, and a Pi 5 started from the menu
+  on its own screen with a browser as its phone: 60 frames a second) and what is
+  not, and its `docs/RULES.md` which rules were in the design and which were
+  filled in. The owner found too few cards in it (8 Dec 2026), and 14 kinds became
+  49 the same day: six more creatures, thirteen spells any wizard can learn, four
+  of each wizard's own, and a painting for each in every deck it is in. It is the
+  pattern for a deck that grows through a match from a book of three offers bought
+  with crystals (`book_page()` and `learn()` in `game/core/match.gd`: the same book
+  for the same seed, and each phone sent only its own), for card pictures painted
+  by a model inside a drawn frame (`tools/make_cards.py`: its README has the three
+  things that went wrong, a prompt cut at 77 tokens among them), and for setting
+  cards' numbers with nobody playing: whole matches between the computer's wizards
+  with the wizards moved round the corners (`tests/sim.gd --rotate`, and `--with`
+  to try a number before it is written), 1,600 at a time, since one run does not
+  tell a lead under three points in a hundred. Nobody has played with the new
+  cards: its README has what the matches showed and which choices were filled in.
 - Block Blaster: the owner's iPhone game, a first-person blaster on a block island, in a
   repo of its own. On the TV (`--couch --lite`) up to four phones play it in split
   screen. It is the pattern for a 3D game on the Pi, and for 3D split screen (a
@@ -213,7 +342,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   with no phone at hand:
   [What has been checked](phone-cover/README.md#what-has-been-checked).
 - `os-image/`: the SD card image. `os-image/build.sh` makes it from this repo with
-  pi-gen in Docker on this Mac, in about ten minutes: Raspberry Pi OS Lite with the
+  pi-gen in Docker, on GitHub by the Image action (pi-gen under four minutes) or on
+  this Mac (about half an hour): Raspberry Pi OS Lite with the
   menu, Godot, Get Games, butler and its runtimes, SDL2 for games that link it, and no
   key, network, sign-in or `guide-seen`. `build.sh --dev` adds this Mac's SSH key and turns SSH on. Its
   [README](os-image/README.md) has the parts it fetches into `os-image/parts/`
@@ -234,7 +364,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     action (`.github/workflows/image.yml`) builds, checks and publishes one on one of
     GitHub's arm64 machines, so that a build takes nothing of this Mac: the owner
     asked for that on 6 Dec 2026. Every image up to 0.3.8 was built on this Mac.
-    [The published image](os-image/README.md#the-published-image) has how one is made.
+    [The published image](os-image/README.md#the-published-image) has how one is made,
+    and [Releasing](#releasing) the steps Claude runs.
   - Only Get Games is on it. Its owner has started one Pi from the first published
     image, `image-0.3.4` (reported 5 Dec 2026), and it has no SSH to look at that Pi
     over:
@@ -290,7 +421,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     without GOG's leave ([GOG](store/README.md#gog) has why, and what has and has not
     been checked: a real account has signed in, and a DOS game from it played on the TV).
   - Internet Archive: the MS-DOS games of its software library, searched from a phone
-    and played in DOSBox. Off until a console's owner turns it on:
+    and played in DOSBox. Off until a console's owner turns it on, and closed, turned
+    on or not, on a console set for children (`closed_for()` in `main.py`):
     most are under copyright, and the Archive grants access for research
     ([Internet Archive](store/README.md#internet-archive)). Its adult games are left
     out of every list and search, and not installed: the owner asked for that on
@@ -384,6 +516,113 @@ stays in its history. Keep each commit fit for a stranger to read:
   secret of the repo on GitHub (`RELEASE_SIGNING_KEY`), for releases only: the owner
   chose that on 29 Nov 2026, so that an action can publish a release
   ([Updates](menu/README.md#updates)).
+
+## A new feature starts in a worktree
+
+When the owner asks for a new feature, Claude builds it in a git worktree on a branch
+of its own, and merges it into main when it is finished, unasked (the owner's word,
+7 Dec 2026). A fix, a doc and a release are done on main.
+
+1. From the repo's root, `git worktree add .claude/worktrees/NAME -b worktree-NAME
+   main`. Do all of the feature's work there, and commit it there.
+2. A worktree has nothing git ignores: `backlog/` and `menu/games/` are in the main
+   checkout alone, so read them there.
+3. Finished is all four: what was asked for works, the tests of all that changed pass
+   (step 1 of [A version](#a-version) names them), the docs say what changed, and
+   every change is committed on the branch.
+4. In the worktree, `git merge main`, and run the tests again if that brought
+   anything. Then in the main checkout, `git merge --ff-only worktree-NAME`. Other
+   sessions leave uncommitted work there, and git refuses a merge that would change a
+   file of theirs: stop, leave their files as they are, and tell the owner which.
+5. Once main has the work, `git worktree remove .claude/worktrees/NAME` and
+   `git branch -d worktree-NAME`.
+
+The merge is into main on this Mac. Pushing main publishes it, and waits for the
+owner to ask or for a release.
+
+## Releasing
+
+Claude starts the releases (the owner's word, 7 Dec 2026): when the owner asks for
+one, Claude runs every step below, start to end, checks each, and says what it saw.
+None is started unasked. Three things go out, each on its own:
+
+- **A version** of the console's software, `vX.Y.Z`: what every console looks for as
+  it starts, and asks before it takes.
+- **An image**, `image-X.Y.Z`: the card the website's `/install` page offers. It
+  carries a released version, so it comes after one. One is worth making when a new
+  card would differ for a new owner (the first start, what is on the card), or when
+  asked.
+- **The list of Motion Tracking's games**, when one of them has a new release:
+  [Publishing it](feeds/README.md#the-consoles-own-list), signed with the Mac's key.
+
+### A version
+
+1. Commit what is to go out, staging only your own hunks: other sessions leave
+   uncommitted work in the same files, often in this one and the READMEs. A file less
+   another's hunks is staged without touching it with `git hash-object -w` and
+   `git update-index --cacheinfo`. Then run the tests of all that changed since the
+   last release: the store's (`python3 -m unittest discover -s dev` in `store/`,
+   which checks `tested-games/` and `feeds/` too), the menu's `pi/dev/test_*.py`,
+   `test_release.sh`, `test_streaming.sh` and its Godot checks
+   (`godot --headless --path pi/launcher -s "$PWD/pi/dev/test_guide.gd"` and the
+   others). Another session's branch or worktree holding work main has not got is
+   the owner's to merge, or not: ask
+   ([your own feature's](#a-new-feature-starts-in-a-worktree) you merge yourself).
+2. Raise `menu/pi/VERSION` (its last number, unless the owner says otherwise) in a
+   commit of its own, "Menu: version X.Y.Z", and push main.
+3. `gh workflow run release.yml`, and wait for it (`gh run list --workflow
+   release.yml`): under a minute. It refuses a version released already or not above
+   the newest, tests, signs with its own key, publishes `vX.Y.Z` as the latest
+   release, and looks for it where the consoles look.
+4. Take it as a console would: a copy of the last release in a scratch home
+   (`git archive vPREVIOUS menu/pi store/pi store/index`, laid out as `console/` and
+   `games/get-games/` with `index/` in it), then
+   `CONSOLE_HOME=HOME python3 HOME/console/update.py check`, `fetch` and `apply`.
+   What it then holds must be `menu/pi`, `store/pi` and `store/index`, file for file.
+5. Add it to the list of releases in [Updates](menu/README.md#updates): what it
+   brought, how long the action took, how it was checked, and "Not yet taken by a
+   console". Commit "Updates: X.Y.Z released", and push.
+
+A console takes it at its next start, when somebody answers its question: nothing is
+sent to one. wizardbox and the owner's Pi 5 are consoles like any other, left to ask
+unless the owner says to update one.
+
+### An image
+
+1. Release the version first. The Image action stops when the console's files on
+   main differ from those of `vX.Y.Z`.
+2. `gh workflow run image.yml`: about ten minutes, on one of GitHub's arm64 machines,
+   none of it on this Mac. It builds with `build.sh` (which ends with `check.sh`),
+   packs, checks with `same-as-release.sh` that the image holds the release file for
+   file, writes the notes with `image-notes.sh`, publishes `image-X.Y.Z` (never the
+   latest), and fetches it back. `-f publish=false` builds and checks only: the way
+   to try a change to the image's stages.
+3. Read the notes (`gh release view image-X.Y.Z`). What is new is the subject of each
+   commit that changed the card: rewrite a terse one for a new owner, and add a change
+   to Godot, Box64 or Mesa by hand, which the list leaves out
+   (`gh release edit image-X.Y.Z --notes-file FILE`).
+4. The website, `~/Open Game Console Web`, which has no commits: first check that
+   nothing else there changed since its last deploy (`npx wrangler deployments list`,
+   then the files' times), and say so if something did. Put the lines the run's
+   summary gives in `public/install/image.js`, and the same version, file name, size
+   and sum on `public/install/index.html`. `npm test`, then `npm run deploy`, with
+   Node 24 first (`export PATH="$HOME/.nvm/versions/node/v24.13.0/bin:$PATH"`).
+   Check that `https://opengameconsole.org/download` sends a browser to the new file,
+   and that the file downloaded from there has the release's sha256.
+5. Name it in the root README (the file under "Download the image", and its release's
+   link), in [The published image](os-image/README.md#the-published-image) with what
+   was checked, and in this file's `os-image/` entry. Commit "Image: X.Y.Z published",
+   and push.
+
+### Never
+
+- Make a release the latest that is not a version's: a console reads its manifest
+  from `releases/latest`. A part's release and an image's are made with
+  `--latest=false`, and `gh release view` names the newest version after.
+- Release a version twice, or move a tag: raise the version.
+- Move, copy or replace the signing keys, or put a private key in a file anywhere.
+- Expect a new or changed workflow to run before its file is on main: GitHub runs
+  `workflow_dispatch` from the default branch.
 
 ## The machine
 
@@ -628,7 +867,13 @@ real hand, 108 buffers:
   Give each place a wide way in and a wider way out, cast a moment after an arm
   arrives, and repeat while it stays, so that the same thing can be done fast. A real
   arm at full stretch puts its fist 2.1 to 2.8 shoulder widths from its shoulder,
-  through the tracker's model; the addon's made-up figure stops at 1.7.
+  through the tracker's model; the addon's made-up figure stops at 1.7. A player
+  does not hold one at full stretch: the owner's, held out in Muddle Green with the
+  elbow bent, had its fist about 1.2 from the shoulder, and a rule that began at 1.5
+  missed it over and over (7 Dec 2026). Begin a place out to the side well inside a
+  straight arm's reach, and where the screen shows the place, draw it from the rule
+  itself. What an arm held out sets going should start slowly: an aim that turned 80
+  degrees a second 1.3 s after the arm went out was much too fast for the owner.
 - A pose can hold something for the next one to let go: in The Hollow Bell, until
   6 Dec 2026, both hands up charged, and the places the arms came to next chose the
   spell. Take an arm's place
@@ -787,8 +1032,11 @@ sudo dmesg | grep -i "out of memory"                   # what killed it, if anyt
   add `--wait` to wait for the new one, then press Backspace to skip the opening run
   (on the games list it only undoes a search or the Apps button). `motion-tracking/dev/ontv.sh` is the pattern.
 - A console that has never closed the controller guide opens on it, and the first
-  scripted presses turn its pages. wizardbox has closed it. On a new card, run
-  `mkdir -p ~/.config/console && touch ~/.config/console/guide-seen` first.
+  scripted presses turn its pages. wizardbox has closed it. Then it asks once whether
+  children will use it, and so does a console updated from a version that did not
+  (wizardbox too, the first time it starts with it). On a new card, run
+  `mkdir -p ~/.config/console && touch ~/.config/console/guide-seen` and write
+  `{"children": true}` to `~/.config/console/children.json` first.
 - Xwayland is installed (the third-party games need it), so `cage` sets `DISPLAY`.
   Start Godot with `--display-driver wayland`, as the menu's entries do, or it picks
   X11.
@@ -801,6 +1049,18 @@ sudo dmesg | grep -i "out of memory"                   # what killed it, if anyt
 - Check a phone page in WebKit as well as Chrome: iPhones are WebKit whatever the
   browser's name. Playwright's WebKit cannot reach the Pi from here, so drive the page
   against a game on the Mac with WebKit, and against the Pi with Chrome.
+- Playwright's WebKit is not an iPhone's Safari, and its mouse is not a finger. A
+  page that is dragged on, pinched or laid out round a notch is worth playing in a
+  simulator's own Safari with touches made by XCTest: Spiralwood's
+  `tools/try_safari.sh` is the pattern (one UI test, its project made by xcodegen,
+  the page's words and pictures found by their names, the game's own log saying
+  what reached it). The first run there (7 Dec 2026) found three faults both
+  Playwright browsers had passed: a pinch in is Safari's own, for its row of tabs,
+  whatever the page refuses, so give a page buttons and not a pinch; on its side
+  the page's own size takes in the room it leaves for the notch, which a layout
+  worked out from that size must take off; and a phone turned does not lay the
+  page out again by itself. A page left open in the simulator's Safari joins the
+  next game started on the Mac: close Safari there (`xcrun simctl terminate`).
 - When Chrome and Python cannot reach the Pi either (`No route to host`, while `curl`
   and `ssh` can: macOS gives the local network to the app that started them), tunnel:
   `ssh -N -L 18080:127.0.0.1:8080 pi@wizardbox.local`, then `http://localhost:18080`.
