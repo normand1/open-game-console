@@ -1,12 +1,18 @@
 """
 Renders the pictures in preview/ with Blender (4.x).
 
-    uv run dart_case.py --assembled /tmp/dart_assembled
+    uv run dart_case.py --assembled /tmp/dart_pi4
+    uv run dart_case.py --assembled /tmp/dart_pi5 --board 5
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
-        /tmp/dart_assembled stl preview [view ...]
+        /tmp/dart_pi4 stl preview [view ...]
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/dart_pi5 stl preview --board 5
 
-Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
-STLs, the output folder, then optionally the names of the views to render (default: all).
+Arguments after `--`: the folder of assembled-position STLs (written for the board), the
+folder of print-orientation STLs, the output folder, `--board 5` for a Pi 5 (default 4),
+then optionally the names of the views to render.  The views that show the sockets
+(PER_BOARD) are written as rear_pi4.png, rear_pi5.png and so on; the others show the
+Pi 4's case.  With no views named, a Pi 4 renders every view and a Pi 5 only those.
 """
 import sys
 from math import radians
@@ -17,7 +23,13 @@ from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
-ONLY = set(args[3:])
+BOARD = 4
+if "--board" in args:
+    i = args.index("--board")
+    BOARD = int(args[i + 1])
+    del args[i:i + 2]
+PER_BOARD = ("side", "rear")             # the views in which the board's sockets show
+ONLY = set(args[3:]) or (set(PER_BOARD) if BOARD != 4 else set())
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -44,7 +56,7 @@ MATERIALS = {
 PREFIX_MATERIAL = [("base", "purple"), ("block", "purple"), ("nose", "purple"), ("plate", "purple"),
                    ("stripe", "cream"), ("swoosh", "gold"), ("louvre", "black"), ("cap", "blue"),
                    ("ref_fan", "rubber"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -134,6 +146,8 @@ def render(name):
     light((3.0, -4.0, 5.0), 260, 4.0)       # key
     light((-4.5, -2.0, 3.0), 70, 5.0)       # fill
     light((0.5, 4.0, 4.0), 90, 4.0)         # rim
+    if name in PER_BOARD:
+        name = f"{name}_pi{BOARD}"
     bpy.context.scene.render.filepath = str(OUT / f"{name}.png")
     bpy.ops.render.render(write_still=True)
 
@@ -146,7 +160,8 @@ def want(name):
 STRIPES = ["stripe_a", "stripe_b", "stripe_c", "stripe_d"]
 NOSE = ["nose", "stripe_c", "stripe_d", "swoosh", "cap", "plate", "ref_power_button"]
 BLOCK = ["block", "stripe_a", "stripe_b"]
-ON_BASE = ["base", "ref_feet", "ref_raspberry_pi_4", "ref_fan", "louvre_r", "louvre_l"]
+PI = f"ref_raspberry_pi_{BOARD}"
+ON_BASE = ["base", "ref_feet", PI, "ref_fan", "louvre_r", "louvre_l"]
 ALL = ON_BASE + NOSE + BLOCK
 
 # hero view: about the concept picture's angle, seen in a mirror
@@ -184,7 +199,7 @@ if want("top"):
 
 if want("exploded"):
     reset()
-    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), "ref_raspberry_pi_4": (0, 0, 20), "ref_fan": (0, 0, 34),
+    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), PI: (0, 0, 20), "ref_fan": (0, 0, 34),
             "louvre_r": (30, 0, 14), "louvre_l": (-30, 0, 14),
             "plate": (0, 0, 52), "ref_power_button": (0, 0, 52), "nose": (0, 0, 84), "swoosh": (34, 10, 84),
             "cap": (0, 0, 112), "stripe_c": (0, 0, 106), "stripe_d": (0, 0, 106),
@@ -220,9 +235,9 @@ if want("inside"):
 if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
-    load(PRINT, "base", offset=(-40, 106, 0))
+    load(PRINT, f"base_pi{BOARD}", offset=(-40, 106, 0))
     load(PRINT, "nose", offset=(-80, -10, 0))
-    load(PRINT, "block", offset=(72, -4, 0))
+    load(PRINT, f"block_pi{BOARD}", offset=(72, -4, 0))
     load(PRINT, "plate", offset=(150, 74, 0))
     load(PRINT, "cap", offset=(150, 112, 0))
     for i, name in enumerate(("stripe_c", "stripe_d", "stripe_a", "stripe_b")):

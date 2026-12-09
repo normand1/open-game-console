@@ -16,7 +16,8 @@ It opens on a choice of where to get games from:
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
   less its adult games: its most played, an A to Z of them all, and a search from a
   phone, played in DOSBox. Off until a
-  console's owner turns it on, from a phone ("Internet Archive", below).
+  console's owner turns it on, from a phone ("Internet Archive", below), and closed
+  on a console set for children.
 
 A player picks a source and then a game on their phone (or the TV's keys), it
 downloads, and it joins the menu. No game from any source is on the console's image:
@@ -267,6 +268,16 @@ phones, so that is where either is turned on:
 `main.py` makes an `Offer` of each source `config.json` has not turned on. Nothing on
 a phone turns a source off again: the script's `--off` does, and so does a factory
 reset.
+
+A source can also be **closed**: an `Offer` with words in `closed`, which `/api/state`
+sends with it. It is listed where an off one is, marked **Closed: this console is set
+for children.** on a phone and **Closed for children** on the TV; tapped, its sheet
+says why and has no button, and `POST /api/turn-on` is refused with the same words.
+`main.py` closes the Internet Archive while the console is set for children, whatever
+`config.json` says (`closed_for()`, from the menu's `~/.config/console/children.json`,
+read as the store starts: [For children](../menu/README.md#for-children)). Games
+installed from it before stay in the menu and play; Get Games cannot list or remove
+them while it is closed, since the source is not open.
 
 How far it has got comes from the script's own lines, which `main.py` reads as they
 are printed and `hub.py`'s `Stages` makes sense of. An off source in `/api/state`'s
@@ -682,8 +693,12 @@ sh ~/games/get-games/setup-archive.sh --off
   title is filed by (next). **Search**: a phone's words, each matched against titles
   (`advancedsearch.php`; only letters, digits and spaces reach it), the 60 most
   downloaded matches. **Installed**. Pictures are the Archive's tile for each game
-  (`/services/img/ID`), fetched when a screen first shows one. Every game is badged Not
-  tested.
+  (`/services/img/ID`), fetched when a screen first shows one. A game in the index of
+  tested games, by its identifier (an `archive` entry: [The index of tested
+  games](#the-index-of-tested-games)), carries the badge its tests earn on this
+  console wherever it is listed, and its own line of controls on the card and in the
+  menu; five were added on 2026-12-07 (DOOM, Duke Nukem 3D, Tomb Raider, Aladdin and
+  Wolfenstein 3D, from the tests below). Every other game is badged Not tested.
 - **A to Z.** The whole collection as a directory, which the console's owner asked for
   on 2026-12-06: 27 choices, A to Z and # (a title that begins with a digit or a
   letter of another alphabet), each with how many games it holds. S had 1,021 that
@@ -747,6 +762,10 @@ sh ~/games/get-games/setup-archive.sh --off
 
   It goes by marks and words, so it misses an adult game whose record and title say
   nothing: one found so goes in `ADULT_IDS`, and `FILTER` beside it goes up by one.
+  That is one reason a console set for children has none of it: it is **closed**
+  there, turned on or not, and says why ("A source that is off", above). A console is
+  set for children until somebody answers No in the menu
+  ([For children](../menu/README.md#for-children)).
   It also leaves out a few games for a mark that is the Archive's, not the console's
   ("Hobbit, The" of 1983 is a spoof marked Adult). A game installed before
   2026-12-06 stays under Installed, to play or remove; removed, it cannot be had again.
@@ -1354,6 +1373,7 @@ tried on. As `build.py` writes it:
 | `itch.game` | The game's number: `"id"` in `<the game's page>/data.json`. |
 | `itch.file` | The name of the file that was tested. A game whose file is no longer on itch.io under that name is refused, with "changed since it was tested". Change it to a newer file's name, and consoles that have the game offer the update. |
 | `itch.size`, `itch.upload` | Optional. The file's size in bytes and itch.io's number for it. Give them once known: they pin the entry to that exact file, and the size lets a full card refuse before itch.io is asked. The store's log prints both at each install, with the size unpacked. |
+| `archive.id` | In place of `itch`, for a game from the Internet Archive: its item's identifier (`msdos_DOOM_1993`, from `archive.org/details/ID`). Such an entry has a `title`, an optional `controls` line and `tested_on`, and nothing else: the source installs and starts the game as it does any other, and gives it its badge and that line. A console from before 2026-12-07 leaves the entry out, with `"itch" is missing` in its log. |
 | `portmaster.port`, `.url`, `.md5`, `.size` | In place of `itch`, for a port from PortMaster: its name in PortMaster's list (its zip's, without `.zip`), and the download that was tested, from PortMaster's releases on GitHub, with its MD5 and size as the list gave them. The store installs that download, from the list's current address while PortMaster still has it, else from the release it came in. |
 | `run.program` | The program to start, inside the installed folder (for a port, inside the ports folder: `SRB2/lsdlsrb2`). |
 | `run.dir`, `run.args` | A port's only: the folder to start in (default: the program's), and the words it is started with. In them and in `run.env`, `{dir}` is that folder and `{home}` the home folder. |

@@ -25,10 +25,29 @@ extends RefCounted
 ##     func _exit_tree() -> void:
 ##         tracker.stop()                              # stops the camera too
 ##
+## With --follow=arms a frame has its players too, each a whole figure of seventeen
+## points with its own two fists. With --players=2 there is a player in each half of
+## the picture, and they are looked at by turns: a frame has the one it looked at.
+##
+##             for player in frame.players:
+##                 ...                                 # player.side, player.head(), player.fists
+##
+## In a room with more people than players, the figure nearest the middle may be
+## somebody watching. Add --pick=hands-up and the tracker follows nobody until they
+## have held both hands up for a moment, and then that body alone. Meanwhile the frames
+## have no fists, and the one holding their hands up comes as a player who is not
+## followed yet, to show them that they have been seen:
+##
+##                 if not player.followed():
+##                     ...                             # player.picked, 0 to 1: how nearly they are
+##
+## let_go() has the tracker forget its player, for the next to hold their hands up:
+## call it as a new game begins.
+##
 ## Named with preload, not class_name: a game run with `godot --path` and never opened
 ## in the editor has no list of class names.
 
-const VERSION := "0.1.0"
+const VERSION := "0.3.0"
 const PROTOCOL := 1  # the messages read here: docs/protocol.md in the library
 
 ## Where setup.sh puts the tracker on a console, under the home folder.
@@ -40,7 +59,39 @@ const HAND_BYTES := 196
 const FRAME := 1
 const WORDS := 2
 const LAST_WORDS := 3
+const PLAYERS := 4
 const POINTS := 21
+const PLAYER_BYTES := 212  # what is read of every player
+const PLAYER_BYTES_PICKED := 216  # since tracker 0.3.0: and how far they are picked
+const JOINTS := 17
+
+## A player's seventeen points. Right and left are the player's own, which in the
+## mirrored picture are the right and left of the screen too.
+const NOSE := 0
+const RIGHT_EYE := 1
+const LEFT_EYE := 2
+const RIGHT_EAR := 3
+const LEFT_EAR := 4
+const RIGHT_SHOULDER := 5
+const LEFT_SHOULDER := 6
+const RIGHT_ELBOW := 7
+const LEFT_ELBOW := 8
+const RIGHT_WRIST := 9
+const LEFT_WRIST := 10
+const RIGHT_HIP := 11
+const LEFT_HIP := 12
+const RIGHT_KNEE := 13
+const LEFT_KNEE := 14
+const RIGHT_ANKLE := 15
+const LEFT_ANKLE := 16
+## Pairs of those points to join, to draw a figure.
+const BODY_BONES: Array[int] = [
+	RIGHT_SHOULDER, LEFT_SHOULDER, RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_ELBOW, RIGHT_WRIST,
+	LEFT_SHOULDER, LEFT_ELBOW, LEFT_ELBOW, LEFT_WRIST,
+	RIGHT_SHOULDER, RIGHT_HIP, LEFT_SHOULDER, LEFT_HIP, RIGHT_HIP, LEFT_HIP,
+	RIGHT_HIP, RIGHT_KNEE, RIGHT_KNEE, RIGHT_ANKLE, LEFT_HIP, LEFT_KNEE, LEFT_KNEE, LEFT_ANKLE]
+## A point the model was less sure of than this is a guess: has() says.
+const POINT_SURE := 0.2
 
 
 ## One hand in a frame, or with --follow=arms one fist.
@@ -69,6 +120,128 @@ class Hand:
 		return points[2]
 
 
+## One player's whole figure, found with --follow=arms.
+class Player:
+	## 0 for the only player, or with two the one on the left of the picture; 1 for the
+	## one on the right.
+	var side := 0
+	var score := 0.0  ## 0 to 1, how sure the model is that a player is there
+	var points := PackedVector2Array()  ## the seventeen points, NOSE to LEFT_ANKLE
+	var sure := PackedFloat32Array()  ## 0 to 1 for each point, how sure the model is of it
+	## This player's fists in this frame: none, one or two. Their ids are 1 and 2 on
+	## side 0, 3 and 4 on side 1, the right arm first.
+	var fists: Array[Hand] = []
+	## 1 for a player who is followed. With --pick=hands-up, less for somebody who is
+	## holding both hands up and is not followed yet: 0 as their hands go up, nearly 1
+	## as they are about to be. They have no fists until then.
+	var picked := 1.0
+
+	## Whether this is a player the tracker follows, and not somebody still holding
+	## their hands up to be one.
+	func followed() -> bool:
+		return picked >= 1.0
+
+	## Whether a point was found, and is not a guess. Knees and ankles are often out
+	## of the picture.
+	func has(point: int) -> bool:
+		return sure[point] >= POINT_SURE
+
+	func head() -> Vector2:
+		return points[NOSE]
+
+	## The middle of the two shoulders: where a player is, for most games.
+	func shoulders() -> Vector2:
+		return (points[RIGHT_SHOULDER] + points[LEFT_SHOULDER]) / 2.0
+
+	## From one shoulder to the other: a measure of how big the player is on the
+	## screen, to size and to space things by.
+	func across() -> float:
+		return points[RIGHT_SHOULDER].distance_to(points[LEFT_SHOULDER])
+
+	func hips() -> Vector2:
+		return (points[RIGHT_HIP] + points[LEFT_HIP]) / 2.0
+
+	## A made-up player standing square to the camera, for a test, a stand-in or a
+	## script: the middle of their shoulders at `at_shoulders`, `width` from one
+	## shoulder to the other, and a fist at each of the two places, with arms bent to
+	## reach them. All in the same pixels, x to the right and y down. Every point is
+	## there and sure.
+	##
+	## `build` makes them another shape, in shoulder-widths: "head" (the nose above
+	## the shoulders, 0.62 left out), "trunk" (the hips below them, 1.4), "upper" and
+	## "fore" (the two halves of an arm, 0.8 and 0.7). An arm too short to reach its
+	## fist's place is stretched, unless "stretch" is false: its fist then stops where
+	## a real arm would, at full stretch on the way there.
+	static func standing(player_side: int, at_shoulders: Vector2, width: float, right_fist: Vector2,
+			left_fist: Vector2, build := {}) -> Player:
+		var player := Player.new()
+		player.side = player_side
+		player.score = 0.9
+		player.points.resize(JOINTS)
+		player.sure.resize(JOINTS)
+		player.sure.fill(0.9)
+		# A figure in shoulder-widths, from the middle of the shoulders.
+		var head: float = build.get("head", 0.62)
+		var trunk: float = build.get("trunk", 1.4)
+		player.points[NOSE] = at_shoulders + Vector2(0, -head) * width
+		player.points[RIGHT_EYE] = at_shoulders + Vector2(0.09, -head - 0.1) * width
+		player.points[LEFT_EYE] = at_shoulders + Vector2(-0.09, -head - 0.1) * width
+		player.points[RIGHT_EAR] = at_shoulders + Vector2(0.2, -head - 0.04) * width
+		player.points[LEFT_EAR] = at_shoulders + Vector2(-0.2, -head - 0.04) * width
+		player.points[RIGHT_SHOULDER] = at_shoulders + Vector2(0.5, 0) * width
+		player.points[LEFT_SHOULDER] = at_shoulders + Vector2(-0.5, 0) * width
+		player.points[RIGHT_HIP] = at_shoulders + Vector2(0.32, trunk) * width
+		player.points[LEFT_HIP] = at_shoulders + Vector2(-0.32, trunk) * width
+		player.points[RIGHT_KNEE] = at_shoulders + Vector2(0.34, trunk + 1.1) * width
+		player.points[LEFT_KNEE] = at_shoulders + Vector2(-0.34, trunk + 1.1) * width
+		player.points[RIGHT_ANKLE] = at_shoulders + Vector2(0.36, trunk + 2.15) * width
+		player.points[LEFT_ANKLE] = at_shoulders + Vector2(-0.36, trunk + 2.15) * width
+		var fists := [right_fist, left_fist]
+		for arm in 2:
+			var shoulder := player.points[RIGHT_SHOULDER + arm]
+			var fist: Vector2 = fists[arm]
+			# The upper arm is 0.8 of a shoulder-width and the forearm 0.7, and the
+			# fist's middle is 0.3 of the forearm beyond the wrist, as the tracker
+			# puts it. An arm too short to reach is stretched, or its fist stops short.
+			var upper: float = build.get("upper", 0.8) * width
+			var lower: float = build.get("fore", 0.7) * 1.3 * width
+			if not build.get("stretch", true) and shoulder.distance_to(fist) > upper + lower:
+				fist = shoulder + (fist - shoulder).normalized() * (upper + lower)
+			var reach := maxf(shoulder.distance_to(fist), 0.001)
+			var stretch := maxf(reach / (upper + lower), 1.0)
+			upper *= stretch
+			lower *= stretch
+			reach = maxf(reach, absf(upper - lower))
+			var along := (reach * reach + upper * upper - lower * lower) / (2.0 * reach)
+			var off := sqrt(maxf(upper * upper - along * along, 0.0))
+			var way := (fist - shoulder).normalized() if fist != shoulder else Vector2.DOWN
+			var across_way := Vector2(-way.y, way.x)
+			# Of the two ways an elbow can bend, the one that hangs lower and
+			# further out from the body.
+			var out := 0.75 if arm == 0 else -0.75
+			var elbow := shoulder + way * along + across_way * off
+			var other := shoulder + way * along - across_way * off
+			if other.y + out * other.x > elbow.y + out * elbow.x:
+				elbow = other
+			var wrist := elbow + (fist - elbow) / 1.3
+			player.points[RIGHT_ELBOW + arm] = elbow
+			player.points[RIGHT_WRIST + arm] = wrist
+			var hand := Hand.new()
+			hand.id = 1 + 2 * player_side + arm
+			hand.score = 0.9
+			hand.right = 1.0 if arm == 0 else 0.0
+			hand.arm = true
+			var half := 0.225 * width
+			hand.box = Rect2(fist - Vector2(half, half), Vector2(2.0 * half, 2.0 * half))
+			hand.points.resize(POINTS)
+			hand.points.fill(fist)
+			hand.points[0] = wrist
+			hand.points[1] = elbow
+			hand.points[2] = shoulder
+			player.fists.append(hand)
+		return player
+
+
 ## One look at the camera: the picture, and the hands found in that very picture.
 class Frame:
 	var number := 0  ## the camera's count of frames; a gap is a frame passed over
@@ -78,6 +251,10 @@ class Frame:
 	## YUV 4:2:0 (picture.gd shows it), or empty with --no-picture and from a puppet alone.
 	var picture := PackedByteArray()
 	var hands: Array[Hand] = []
+	## With --follow=arms, the players looked at and found in this frame, each with
+	## those of `hands` that are theirs. With two players that is one of them, by
+	## turns: a player not in this frame was not looked at in it.
+	var players: Array[Player] = []
 	var spent := 0.0  ## milliseconds the tracker took over this frame's hands
 	var rate := 0.0  ## frames a second the tracker is sending
 
@@ -92,9 +269,10 @@ var problem := ""
 var words := ""
 var rate := 0.0  ## frames a second it is sending
 var spent := 0.0  ## milliseconds it took over the last frame's hands
-## Hands from a script in place of the tracker's (puppet.gd), to test with nobody
-## there. With the tracker started, its picture and its pace are kept. Without it,
-## frames with no picture come `puppet_looks` times a second.
+## Hands from a script in place of the tracker's (puppet.gd), or players
+## (figures.gd), to test with nobody there. With the tracker started, its picture and
+## its pace are kept. Without it, frames with no picture come `puppet_looks` times a
+## second.
 var puppet: RefCounted
 var puppet_looks := 18.0
 
@@ -106,6 +284,7 @@ var _logger: Thread
 # Written by the reader thread, taken by take().
 var _mutex := Mutex.new()
 var _newest := {}
+var _found := {}  # the newest message of players, for the frame that follows it
 var _said: Array[Dictionary] = []
 var _ended := false
 var _puppet_from := -1.0
@@ -180,6 +359,19 @@ func take() -> Frame:
 	return frame
 
 
+## With --pick=hands-up: has the tracker forget the player it follows, so that somebody
+## must hold both hands up again, the same player or another. Call it as a new game
+## begins. With two players, `side` 0 or 1 forgets that one alone.
+func let_go(side := -1) -> void:
+	if puppet != null and puppet.has_method("let_go"):
+		puppet.let_go(side)
+	if _pid <= 0 or _pipe == null:
+		return
+	# A line of words down the tracker's standard input.
+	_pipe.store_string("pick\n" if side < 0 else "pick %d\n" % side)
+	_pipe.flush()
+
+
 ## Stops the tracker, and with it the camera. Call it as the game closes, from
 ## _exit_tree: nothing here does it for a game that forgets. (The tracker then stops by
 ## itself at the first frame it cannot send, once the game's process has gone.)
@@ -231,6 +423,33 @@ func _decode(message: Dictionary) -> Frame:
 		hand.arm = frame.arms
 		_place(hand)
 		frame.hands.append(hand)
+
+	var found: Dictionary = message.get("players", {})
+	if not found.is_empty():
+		records = found.records
+		count = found.header[5]
+		@warning_ignore("integer_division")
+		each = maxi(records.size() / maxi(count, 1), PLAYER_BYTES)
+		for i in count:
+			var at := i * each
+			if at + PLAYER_BYTES > records.size():
+				break
+			var player := Player.new()
+			player.side = records.decode_u32(at)
+			player.score = records.decode_float(at + 4)
+			player.points.resize(JOINTS)
+			player.sure.resize(JOINTS)
+			for j in JOINTS:
+				player.points[j] = area.position + area.size * Vector2(
+					records.decode_float(at + 8 + 12 * j), records.decode_float(at + 12 + 12 * j))
+				player.sure[j] = records.decode_float(at + 16 + 12 * j)
+			if each >= PLAYER_BYTES_PICKED:  # a tracker before 0.3.0 sends only players it follows
+				player.picked = records.decode_float(at + PLAYER_BYTES)
+			for hand in frame.hands:
+				@warning_ignore("integer_division")
+				if (hand.id - 1) / 2 == player.side:
+					player.fists.append(hand)
+			frame.players.append(player)
 	return frame
 
 
@@ -259,11 +478,22 @@ func _with_puppet(frame: Frame) -> Frame:
 	elif frame == null:
 		return null
 	var hands: Array[Hand] = []
-	hands.assign(puppet.hands(now - _puppet_from))
+	var players: Array[Player] = []
+	var figures := puppet.has_method("players")
+	if figures:
+		# Made-up players: the hands are their fists.
+		players.assign(puppet.players(now - _puppet_from))
+		for player in players:
+			for j in player.points.size():
+				player.points[j] = area.position + player.points[j] * area.size
+			hands.append_array(player.fists)
+	else:
+		hands.assign(puppet.hands(now - _puppet_from))
 	for hand in hands:
 		_place(hand)
 	frame.hands = hands
-	frame.arms = false
+	frame.players = players
+	frame.arms = figures
 	return frame
 
 
@@ -282,6 +512,12 @@ func _read_messages() -> void:
 		_mutex.lock()
 		if header[4] == FRAME:
 			_newest = {"header": header, "hands": first, "picture": second}
+			# The players found in a frame are sent just before it.
+			if not _found.is_empty() and _found.header.decode_u32(8) == header.decode_u32(8):
+				_newest["players"] = _found
+			_found = {}
+		elif header[4] == PLAYERS:
+			_found = {"header": header, "records": first}
 		elif header[4] == WORDS or header[4] == LAST_WORDS:
 			_said.append({"words": first.get_string_from_utf8(), "last": header[4] == LAST_WORDS})
 		# Any other kind is from a later tracker: passed over.

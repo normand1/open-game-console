@@ -43,7 +43,7 @@ top -H -b -n 2 -d 4 -w 120 | awk '/^top/{n++} n==2' | grep -E "godot|console-mo|
     awk '{printf "   %-10s %5s%%\n", $12, $9}'
 echo "memory: screen $(awk '/VmRSS/{print int($2/1024)}' /proc/$screen/status 2>/dev/null) MB," \
      "tracker $(awk '/VmRSS/{print int($2/1024)}' /proc/$tracker/status 2>/dev/null) MB"
-echo "driver: $(sudo cat /sys/kernel/debug/dri/fec00000.v3d/bo_stats | tr -s ' \n' ' ')"
+echo "driver: $(sudo sh -c 'cat /sys/kernel/debug/dri/*.v3d/bo_stats' | tr -s ' \n' ' ')"
 WAYLAND_DISPLAY=$display grim $shot 2>/dev/null && echo "screenshot: $shot"
 sleep 3
 

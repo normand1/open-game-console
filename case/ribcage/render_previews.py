@@ -7,6 +7,10 @@ Renders the pictures in preview/ with Blender (4.x).
 
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
 STLs, the output folder, then optionally the names of the views to render (default: all).
+
+The board is the one the assembled folder holds (`--board 5` there for a Pi 5).  The rear
+view shows the sockets, so it is written once for each board: rear_pi4.png, rear_pi5.png.
+Every other view is of the Pi 4 version.
 """
 import sys
 from math import radians
@@ -18,6 +22,8 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
 ONLY = set(args[3:])
+BOARD = next(int(p.stem[-1]) for p in ASSEMBLED.glob("ref_raspberry_pi_*.stl"))
+PI = f"ref_raspberry_pi_{BOARD}"
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -42,7 +48,7 @@ MATERIALS = {
 }
 PREFIX_MATERIAL = [("base", "purple"), ("shell", "purple"), ("cage", "bone"), ("button", "orange"),
                    ("ref_fan", "black"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -136,7 +142,7 @@ def want(name):
 
 
 CASE = ["base", "shell", "cage", "button"]
-INSIDE = ["ref_raspberry_pi_4", "ref_fan", "ref_power_button"]
+INSIDE = [PI, "ref_fan", "ref_power_button"]
 
 # hero view, same angle as the concept picture
 if want("assembled"):
@@ -156,12 +162,13 @@ if want("front"):
     render("front")
 
 if want("rear"):
+    # from the corner where the USB end meets the side with USB-C and HDMI: every socket
     reset()
     for part in CASE + ["ref_feet"] + INSIDE:
         load(ASSEMBLED, part)
     floor()
-    camera((330, 330, 230), (-8, 0, 30), lens=85)
-    render("rear")
+    camera((380, -300, 210), (4, 0, 22), lens=85)
+    render(f"rear_pi{BOARD}")
 
 if want("top"):
     reset()
@@ -173,7 +180,7 @@ if want("top"):
 
 if want("exploded"):
     reset()
-    lift = {"base": 0, "ref_feet": -16, "ref_raspberry_pi_4": 14, "shell": 70, "ref_fan": 70,
+    lift = {"base": 0, "ref_feet": -16, PI: 14, "shell": 70, "ref_fan": 70,
             "ref_power_button": 76, "cage": 140, "button": 162}
     for part, dz in lift.items():
         load(ASSEMBLED, part, offset=(0, 0, dz))
@@ -184,7 +191,7 @@ if want("exploded"):
 if want("inside"):
     # the base with the Pi on it, and the shell turned over beside it with the fan in its rails
     reset()
-    for part in ["base", "ref_feet", "ref_raspberry_pi_4"]:
+    for part in ["base", "ref_feet", PI]:
         load(ASSEMBLED, part, offset=(0, -48, 0))
     turned = [load(ASSEMBLED, part) for part in ("shell", "ref_fan")]
     for obj in turned:
@@ -202,7 +209,7 @@ if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
     load(PRINT, "base", offset=(-68, 48, 0))
-    load(PRINT, "shell", offset=(62, 48, 0))
+    load(PRINT, f"shell_pi{BOARD}", mat="purple", offset=(62, 48, 0))
     load(PRINT, "cage", offset=(-60, -48, 0))
     load(PRINT, "button", offset=(40, -40, 0))
     floor(0)

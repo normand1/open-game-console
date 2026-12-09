@@ -1,0 +1,15 @@
+{
+  "title": "YouTube Kids",
+  "description": "YouTube Kids' own site. A parent sets it up once, from a phone's touchpad.",
+  "info": "A phone's touchpad. Hold Home to leave",
+  "input": ["mouse", "pad", "keyboard"],
+  "keys": {"dup": "up", "ddown": "down", "dleft": "left", "dright": "right", "a": "enter", "b": "esc", "x": "tab", "y": "space"},
+  "streaming": true,
+  "needs": {
+    "program": "chromium",
+    "what": "a web browser",
+    "about": "Chromium, from Raspberry Pi OS's own archive: about 180 MB to download.",
+    "setup": "sh ../setup-browser.sh"
+  },
+  "command": "sh run.sh"
+}

@@ -12,7 +12,9 @@ extends RefCounted
 ##
 ## Two things narrow the games, and neither is kept: the Apps button (only what came
 ## with the console: a game.json with "app": true), and a search by name. A search
-## finds a streaming service too, from either row.
+## finds a streaming service too, from either row. A console set for children
+## (children.gd) lists nothing whose game.json says "children": false, in either row
+## or in a search: YouTube says so.
 ##
 ## The order: the games, then the streaming services. In each, favourites first, then
 ## the rest: the one played last, then those never played in title order. Get Games is
@@ -23,6 +25,7 @@ extends RefCounted
 
 const Guide := preload("res://guide.gd")
 const Cartridges := preload("res://cartridges.gd")
+const ForChildren := preload("res://children.gd")
 
 const LONGEST_QUERY := 24
 
@@ -32,6 +35,8 @@ var apps_only := false
 var streaming := false
 ## What is being searched for: games whose title has every word of it are listed.
 var query := ""
+## The console is set for children: what is not for them is never listed.
+var children := ForChildren.on()
 
 var _favourites := {}  # id -> true
 var _designs := {}  # id -> a design's id
@@ -105,11 +110,14 @@ func before(a: Dictionary, b: Dictionary, played: Dictionary, store: String) -> 
 
 ## Which of `games` are listed now, as their places in it: the row that is on the
 ## screen (the games, or the streaming services), less what the Apps button and the
-## search leave out. A search of the games finds the streaming services too.
+## search leave out, and on a console set for children what is not for them. A search
+## of the games finds the streaming services too.
 func shown(games: Array[Dictionary]) -> Array[int]:
 	var places: Array[int] = []
 	var searching := not query.strip_edges().is_empty()
 	for i in games.size():
+		if children and games[i].get("children", true) == false:
+			continue
 		var service: bool = games[i].get("streaming", false)
 		if streaming:
 			if not service:

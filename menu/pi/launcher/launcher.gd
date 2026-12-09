@@ -20,6 +20,7 @@ const Shop := preload("res://shop.gd")
 const Cartridges := preload("res://cartridges.gd")
 const Computers := preload("res://computers.gd")
 const Fetch := preload("res://fetch.gd")
+const ForChildren := preload("res://children.gd")
 ## The console's game menu.
 ##
 ## Shows one cartridge per folder in the games directory, in a row (shelf.gd), or one
@@ -33,7 +34,11 @@ const Fetch := preload("res://fetch.gd")
 ## animation.
 ##
 ## The first time a console is switched on, the controller guide (guide.gd) comes
-## before the menu. --guide shows it whatever has gone before, --no-guide never.
+## before the menu. --guide shows it whatever has gone before, --no-guide never. After
+## it, and at the first start of a console that has never been asked, comes the
+## question of whether children use the console (children.gd): "For children" in the
+## system menu asks it again, --children opens it at the start, and --no-guide leaves
+## it unasked too.
 ## "Wi-Fi" in the system menu opens the Wi-Fi screen (wifi.gd); --wifi opens it at the
 ## start, for checking it. "Theme" opens the Theme screen (theme.gd), which changes the
 ## colours everything is drawn in; --theme opens it at the start.
@@ -263,6 +268,7 @@ const MENU_ROWS := [
 	{"name": "Theme", "action": "theme"},
 	{"name": "Sound", "action": "sound"},
 	{"name": "Camera", "action": "camera", "shows": "camera"},
+	{"name": "For children", "action": "children"},
 	{"name": "Make a game", "action": "make"},
 	{"name": "Send from a computer", "action": "computer"},
 	{"name": "About", "action": "about"},
@@ -313,7 +319,7 @@ const LICENCE_CHARS := 80  # characters a line, about the band's width in the sm
 ## and the skill for the agent (skills/open-game-console in the console's repo, served by
 ## the website). In its QR code, and on the phones as a link.
 const MAKE_ADDRESS := "https://opengameconsole.org/make-a-game"
-const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit"]
+const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit", "children"]
 const CODE_TRIES := 5  # wrong codes before that phone must wait
 const CODE_WAIT := 60.0  # seconds it waits
 const MENU_ROW := 24.0
@@ -388,6 +394,7 @@ var _update_looks := 0  # looks begun
 var _update_wait := 0.0  # seconds until the next
 var _usb: RefCounted  # the USB screen (usb.gd), while it is showing
 var _camera: RefCounted  # the Camera screen (camera.gd), while it is showing
+var _children: RefCounted  # the question of whether children use the console (children.gd), while it shows
 var _fetch: RefCounted  # what an entry needs fetched before it starts (fetch.gd), while that is asked or done
 var _fetch_open := false  # its screen shows. A fetch goes on with the screen put away
 var _row_chosen := {}  # the game last chosen in each row of the list: false the games, true the streaming services
@@ -501,6 +508,8 @@ func _ready() -> void:
 
 	var select := ""
 	var guide_wanted := not Guide.seen()
+	var setup_wanted := true  # the first start's questions, if they are still to ask
+	var children_wanted := false
 	var wifi_wanted := false
 	var about_wanted := false
 	var make_wanted := false
@@ -518,6 +527,9 @@ func _ready() -> void:
 			guide_wanted = true
 		elif arg == "--no-guide":
 			guide_wanted = false
+			setup_wanted = false
+		elif arg == "--children":
+			children_wanted = true
 		elif arg == "--wifi":
 			wifi_wanted = true
 		elif arg == "--about":
@@ -664,7 +676,9 @@ func _ready() -> void:
 	)
 	RenderingServer.set_default_clear_color(FIELD)
 	if guide_wanted:
-		_open_guide(true)
+		_open_guide(true)  # and the question about children after it (_close_guide)
+	elif children_wanted:
+		_open_children(not ForChildren.asked())
 	elif wifi_wanted:
 		_open_wifi()
 	elif about_wanted:
@@ -673,6 +687,10 @@ func _ready() -> void:
 		_open_make()
 	elif theme_wanted:
 		_open_theme()
+	elif setup_wanted and not ForChildren.asked():
+		# A console that had no such question before it was updated is asked at its
+		# first start since, rather than finding YouTube gone with nothing said.
+		_open_children(true)
 	_power_check = About.new(false)
 	if (_blips or sound_wanted) and _sound == null:
 		_sound = IntroSound.new()
@@ -778,6 +796,8 @@ func _load_game(folder: String, dir: String, service: bool) -> bool:
 		# A program it cannot start without, and how that is fetched (fetch.gd), or {}.
 		"needs": {},
 		"wanted": false,  # that program is not on the console yet
+		# false: not for children, and not listed on a console set for them (library.gd).
+		"children": true,
 	}
 	var cover := "cover.png"
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
@@ -788,6 +808,7 @@ func _load_game(folder: String, dir: String, service: bool) -> bool:
 		game.command = str(data.get("command", ""))
 		game.app = game.app or data.get("app") == true
 		game.streaming = service or data.get("streaming") == true
+		game.children = not (data.get("children") is bool and not data.children)
 		if data.get("keys") is Dictionary:
 			game.keys = data["keys"]
 		game.store = Library.from_store(folder, data.get("store"))
@@ -839,7 +860,7 @@ func _write_order() -> void:
 	for row: Array in [[ORDER_FILE, false], [STREAMING_ORDER_FILE, true]]:
 		var lines := PackedStringArray()
 		for game in _games:
-			if game.streaming == row[1]:
+			if game.streaming == row[1] and not (_library.children and game.children == false):
 				lines.append(game.id)
 		var path := folder.path_join(row[0])
 		var file := FileAccess.open(path + ".part", FileAccess.WRITE)
@@ -1079,6 +1100,9 @@ func _tell_phones() -> void:
 	elif _camera != null:
 		var words: Array = _camera.phone_words()
 		_remote.show(words[0], words[1])
+	elif _children != null:
+		var words: Array = _children.phone_words()
+		_remote.show(words[0], words[1])
 	elif _fetch_open:
 		var words: Array = _fetch.phone_words()
 		_remote.show(words[0], words[1])
@@ -1139,6 +1163,26 @@ func _close_guide() -> void:
 	Guide.mark_seen()
 	_guide = null
 	_guide_for_hotspot = false
+	if not ForChildren.asked():  # a new console's last question
+		_open_children(true)
+
+
+## The question of whether children use the console. `asking`: it came up by itself.
+func _open_children(asking: bool) -> void:
+	_warm_letters()
+	_children = ForChildren.new(asking)
+
+
+## The answer is kept (children.gd): the list leaves out, or lists again, what is not
+## for children.
+func _close_children() -> void:
+	_children = null
+	var now := ForChildren.on()
+	print("[menu] for children: %s" % ("yes" if now else "no"))
+	if now != _library.children:
+		_library.children = now
+		_restock()
+		_write_order()
 
 
 func _open_wifi() -> void:
@@ -1423,6 +1467,9 @@ func _press(what: String) -> void:
 	elif _camera != null:
 		if _camera.press(what):
 			_camera = null
+	elif _children != null:
+		if _children.press(what):
+			_close_children()
 	elif _theme != null:
 		var closing: bool = _theme.press(what)
 		if _theme.changed:
@@ -1748,7 +1795,7 @@ func _restful() -> bool:
 	return _intro < 0.0 and _guide == null and _wifi == null and _about == null and not _make_open and _update == null \
 		and _usb == null and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
 		and not _screen_open and _theme == null and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0 \
-		and not _fetch_open
+		and not _fetch_open and _children == null
 
 
 ## The TV showing something else, or off (tv_remote.py and cec_watch.py leave
@@ -1895,6 +1942,9 @@ func _choose_row(row: Dictionary) -> void:
 			if _camera == null:
 				_warm_letters()
 				_camera = Camera.new()
+		"children":
+			_menu_open = false
+			_open_children(false)
 		"usb":
 			_menu_open = false
 			if _usb == null:
@@ -1939,6 +1989,8 @@ func _choose_row(row: Dictionary) -> void:
 ## What a row says, with its setting where it has one: on the TV beside it, and on
 ## the phones after it.
 func _row_value(row: Dictionary) -> String:
+	if row.action == "children":
+		return "Yes" if _library.children else "No"
 	if row.action == "ssh":
 		if _ssh_wait > 0.0:
 			return "Turning off" if _ssh == "on" else "Turning on"
@@ -2346,7 +2398,7 @@ func _list_showing() -> bool:
 	return not _resting and _pad_setup == null and _licences.is_empty() and not _sound_open \
 		and _bluetooth == null and _guide == null and _wifi == null and _about == null and not _make_open \
 		and not _screen_open and _reset_step == 0 and _update == null and _usb == null \
-		and _camera == null and _theme == null and not _fetch_open \
+		and _camera == null and _theme == null and not _fetch_open and _children == null \
 		and (_intro < 0.0 or _intro - _logo_at >= GROW_AT + GROW_FOR)
 
 
@@ -2704,6 +2756,8 @@ func _draw_screen() -> void:
 		_draw_usb(bleed)
 	elif _camera != null:
 		_draw_camera(bleed)
+	elif _children != null:
+		_draw_children(bleed, band)
 	elif _theme != null:
 		_draw_theme(bleed)
 	elif _fetch_open:
@@ -3392,6 +3446,11 @@ func _watch_network(delta: float) -> void:
 			if answer.get("why") == "raised":
 				if _wifi != null:  # left open with no network, and nobody to press anything
 					_close_wifi()
+				if _children != null and _children.asking:
+					# It came up by itself, and a console with no network and only phones
+					# could not answer it: the guide joins a phone first, and asks it
+					# again as it closes.
+					_children = null
 				if _guide == null and _nothing_open():
 					if _resting:
 						_wake()
@@ -3726,6 +3785,34 @@ func _draw_sound(bleed: Rect2) -> void:
 	var x := _hint(24.0, [UP, DOWN], "Choose")
 	x = _hint(x, [LEFT, RIGHT], "Change")
 	_hint(x, [_button("back")], "Done")
+
+
+# ------------------------------------------------------------ the For children screen
+
+## The question, Yes and No under it, and what the one chosen does. Asked by itself,
+## it says where to change the answer later.
+func _draw_children(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, _children.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	for i in 2:
+		var top := GUIDE_BAND_TOP + 40.0 + i * 30.0
+		var colour := BONE
+		if i == _children.row:
+			_box(240.0, top - 19.0, 160.0, 26.0, BONE)
+			colour = SHELL
+		_text(_small, SMALL, "Yes" if i == ForChildren.YES else "No", 320.0, top, colour, 0)
+	var lines := _wrap(_children.does(), 460.0, 3)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 116.0 + i * TEXT_LINE, MIST, 0)
+	if _children.asking:
+		_text(_small, SMALL, "Menu, then For children, changes it at any time.", 320.0,
+			GUIDE_BAND_TOP + 186.0, BONE, 0)
+	var x := _hint(24.0, [UP, DOWN], "Yes or no")
+	x = _hint(x, [_button("accept")], "Done")
+	if not _children.asking:
+		_hint(x, [_button("back")], "Leave it as it was")
 
 
 # ------------------------------------------------------------------ the Theme screen
@@ -4140,7 +4227,7 @@ func _draw_camera(bleed: Rect2) -> void:
 func _nothing_open() -> bool:
 	return _guide == null and _wifi == null and _about == null and not _make_open and _update == null and not _screen_open \
 		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
-		and not _searching and _intro < 0.0 and _leaving < 0.0 and not _fetch_open
+		and not _searching and _intro < 0.0 and _leaving < 0.0 and not _fetch_open and _children == null
 
 
 ## The USB disks plugged in now (sda, sdb...), from the kernel's list.

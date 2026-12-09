@@ -51,6 +51,8 @@ the screen name the buttons of whichever was last pressed. Closing the guide wri
 `~/.config/console/guide-seen`, and the console goes straight to its menu from then
 on. To see the guide again, choose **Controllers** in the system menu, or delete that
 file and restart. An image made from a Pi that has been set up must not carry the file.
+After the guide comes one question, whether children will use the console
+([For children](#for-children)).
 
 The remote stays on after the guide, so the menu needs nothing plugged in:
 
@@ -78,6 +80,54 @@ The remote stays on after the guide, so the menu needs nothing plugged in:
   at the same address until the remote answers there, and opens it. Two phones on
   Wizard Siege were back on the remote 4.7 to 5.2 seconds after Exit, with no reload.
   The menu loading takes about 3 of those seconds.
+
+### For children
+
+![The question, as a console asks it at a start](docs/children.png)
+
+The console asks whether children will use it, and the answer changes what it offers.
+It is Yes until somebody says otherwise, and a console set for children:
+
+- **Leaves YouTube out of the streaming services**, and has **YouTube Kids** there
+  ([Streaming services](#streaming-services)). Any entry whose `game.json` says
+  `"children": false` is left out the same way, of both rows and of a search
+  (`library.gd`): YouTube's says so.
+- **Closes the Internet Archive in Get Games.** It is listed as closed, saying why,
+  and nothing turns it on, whatever `~/store/config.json` says: the Archive keeps its
+  games for research, and some are made for adults
+  ([store/README.md](../store/README.md#internet-archive)). Games installed from it
+  before stay in the menu and play. GOG, a player's own account of games bought, is
+  left as it is.
+
+The question comes once by itself: on a new console, after the controller guide, and
+at the first start of a console updated from a version that had no such question,
+rather than YouTube going with nothing said. It opens on Yes. OK keeps the answer
+chosen, and Back what was set before, which on a console never asked is Yes. Either
+way it is answered, and not asked again. **For children** in the system menu asks it
+again at any time, opening on the answer kept; a phone the console does not trust yet
+types the TV's code first, as for Wi-Fi. The games list changes at once, and Get Games
+reads the answer each time it starts.
+
+The answer is in `~/.config/console/children.json` (`{"children": false}` for No),
+which `launcher/children.gd` reads, and Get Games' `main.py` too. A file that cannot
+be read leaves the console set for children, and so does a factory reset, which
+erases it: the question then comes again. `--children` opens the screen at the start,
+and `--no-guide` leaves the question unasked along with the guide. A console with no
+network and nothing but phones cannot answer it, since phones need the network: if the
+console raises its own Wi-Fi while the question waits, the question gives way to the
+guide, and comes again as the guide closes.
+
+It is a choice, not a lock: anyone at the console with a controller can change it, as
+they can every setting a keyboard or a gamepad reaches.
+
+Checked, on the Mac only, 7 Dec 2026: `godot --headless --path pi/launcher -s
+"$PWD/pi/dev/test_children.gd"` (45 checks: the answer kept and read, the presses,
+files that say little, and the list with and without children), and the store's tests
+of a closed source. In Godot (`dev/shots.gd`): the question at a start, No, both tapes
+in the streaming row, For children from the system menu, Yes, and YouTube gone from
+the row and from a search, with no restart. Get Games' page in WebKit and Chrome and
+its TV screen, with the Internet Archive closed. Not yet on a Pi, a TV or a real
+phone.
 
 ### Which controllers work
 
@@ -351,6 +401,13 @@ phone's controller's buttons; the top strip keeps Gamepads, Keyboard and Home.
   Turn, Drop, Next (1), Faster (6) and Enter. The keys were seen moving its pieces on
   wizardbox's TV (pressed with `press.py`), and the layout pressed each in Chrome and
   WebKit through `--fake --layout`; no phone has played it.
+- **YouTube remote** for the streaming service YouTube (`pi/gamepads/youtube.json`,
+  for `youtube`, its folder's name, and marked `first`): a D-pad, OK (Enter), Back
+  (Esc), Play/Pause (Space), Rewind (J) and Forward (L), the keys YouTube's page for
+  TVs was seen to act on ([Streaming services](#streaming-services)). Each control
+  pressed its key in Chrome and WebKit at an iPhone's size, sideways and upright,
+  through `--fake --layout`, and the page opened on it unasked; the keys were pressed
+  on the page itself from the Mac's Chrome. No phone, console or TV yet.
 
 Checked: `dev/test_custom_gamepads.py` (every layout in the index, a layout's mistakes
 refused with words, a game getting only its own, the pad host sending them and its
@@ -628,6 +685,7 @@ Give the game its own folder in `~/games` on the Pi with a `game.json` in it:
 | `cover` | Image file name, `cover.png` if left out. Any size; the middle square is used, as the label of the game's cartridge. A game with no cover has its initial for a label. |
 | `app` | `true` for something that comes with the console and is not a game: the camera test, Get Games. The Apps button lists only these. Optional. |
 | `streaming` | `true` for a streaming service: it is in the list's other row, on a video tape ([Streaming services](#streaming-services)). Optional. |
+| `children` | `false` for an entry not made for children: on a console set for children it is in neither row of the list and no search ([For children](#for-children)). YouTube's says so. Optional. |
 | `needs` | A program the entry cannot start without, and how the console fetches it: `{"program": "chromium", "what": "a web browser", "about": "One line for the screen that asks.", "setup": "sh ../setup-browser.sh"}`. While `program` is not on the console (a name looked for along `PATH`, or a whole path, `~/` for the home folder's), OK opens a screen that says what is needed, and fetches it with `setup`, a command run by `sh` in the entry's folder ([The browser](#the-browser) has what such a command says). Only `program` is required. Optional. |
 
 | `input` | The game is played with |
@@ -1120,6 +1178,10 @@ and one theme stepped to: 272 buffers with it open, the copy drawn in the theme 
 show. Not yet seen on a real phone, nor the gamepad page or Get Games in a theme on the
 Pi.
 
+**For children** asks the first start's question again: whether children will use the
+console, which leaves out YouTube and closes the Internet Archive
+([For children](#for-children)). Its row says the answer kept.
+
 **Factory reset** puts the console back as a new card would be, for one that is sold on
 or handed back. It asks twice: OK to go on, then OK held for three seconds while a bar
 fills (letting go starts it over; Back leaves). Then `session.py` runs `pi/reset.py`,
@@ -1148,7 +1210,8 @@ The games the console came with, Godot, butler, the runtimes, and the programs
 `setup-gog.sh`, `setup-archive.sh`, `setup-portal.sh` and
 `streaming/setup-browser.sh` installed (RetroArch among them, with its gamepad
 profiles, and the web browser) stay. The menu then starts as on a new
-console: the opening, then the controller guide. `python3 pi/reset.py --dry-run` lists
+console: the opening, then the controller guide, then the question whether children
+will use it. `python3 pi/reset.py --dry-run` lists
 it all and deletes nothing, and `python3 pi/dev/test_reset.py` runs a whole reset
 against a made-up home (5 tests). The phone's remote tells the menu when a button is
 let go, for the hold.
@@ -1167,7 +1230,7 @@ trusted from then on, with nothing to type, when it first says hello (`remote.gd
 of the TV pairs no one else; it is never sent to phones, and the page takes it out of
 the address bar at once. A phone that came another way (the address typed, or a link)
 types a code instead, the first time it needs to. Wi-Fi,
-Screen, Factory reset, Restart, Shut down, SSH and Exit to terminal, chosen from a
+Screen, For children, Factory reset, Restart, Shut down, SSH and Exit to terminal, chosen from a
 phone the console does not trust yet, put a four-digit code on the TV and ask only
 that phone to type it. The right code trusts that phone from then on: its page keeps a
 token in the browser, and the menu keeps the trusted tokens in
@@ -1345,21 +1408,35 @@ games' order (favourites, then the one played last, then by title), a search fin
 by name from either row, and the Apps button lists none. The row of games spreads to
 the widest thing on it, so tapes stand further apart than cartridges do.
 
-The console carries two services: **YouTube**, a page played in a browser, in
-`pi/streaming/youtube/`, and **Steam Link**, an app, in `pi/streaming/steam-link/`
-([Steam Link](#steam-link), below): each a `game.json`, a `run.sh` and the label of its
-tape. A release and `deploy.sh` carry the folders with the rest of `pi/`, so they need
-no entry in `~/games`; a folder of the same name there takes one's place.
-Pictures and tests name another folder, or none, in `CONSOLE_STREAMING_DIR`.
+The console carries three services: **YouTube** and **YouTube Kids**, pages played
+in a browser, in `pi/streaming/youtube/` and `pi/streaming/youtube-kids/`, and **Steam
+Link**, an app, in `pi/streaming/steam-link/` ([Steam Link](#steam-link), below): each
+a `game.json`, a `run.sh` and the label of its tape. On a console set for children the row has YouTube
+Kids alone ([For children](#for-children)). A release and `deploy.sh` carry the
+folders with the rest of `pi/`, so they need no entry in `~/games`; a folder of the
+same name there takes one's place. Pictures and tests name another folder, or none, in
+`CONSOLE_STREAMING_DIR`.
 
 - **What it opens.** YouTube's own page for TVs, `https://www.youtube.com/tv`, in
   Chromium: full screen, with no address bar, no tabs and no way to another page
   (`pi/streaming/browser.sh`).
-- **How it is worked.** With the arrows, OK and Back, which is all that page takes.
-  The entry's `keys` give them to a phone's gamepad and to a controller plugged in
-  (the D-pad, A for OK, B for Back), a keyboard has them already (Enter and Esc), and
-  the TV's remote sends its arrows and OK as a keyboard's. Home held on a gamepad
+- **How it is worked.** With the arrows, OK and Back, and in a video Play/Pause,
+  Rewind and Forward. Phones open on **YouTube remote** (`pi/gamepads/youtube.json`,
+  a [custom gamepad](#custom-gamepads) marked `first`), with nothing to choose: the
+  D-pad, OK, Back, Play/Pause, Rewind and Forward. Gamepads on the phone still offers
+  the standard one. The entry's `keys` give the arrows, OK and Back to that and to a
+  controller plugged in (the D-pad, A for OK, B for Back), a keyboard has them already,
+  and the TV's remote sends its arrows and OK as a keyboard's. Home held on a gamepad
   leaves, as from any game with no page of its own for phones.
+- **The keys the page takes.** Its own table of keys (in its script, 7 Dec 2026)
+  names a TV remote's, and these from a keyboard did what the remote's do, in Chrome
+  saying it was on Linux aarch64: the arrows, Enter, Esc and Backspace (back: from a
+  video to Home, from Home to its side menu), Space (play and pause, both ways), and
+  J and L. The first press of J or L pauses and shows the bar, each one after moves
+  it 10 seconds back or on, and Enter or Space plays on from there, as the Rewind and
+  Forward of a TV's remote do. K only pauses; S and G, which the table names Search
+  and Home, did nothing. Its media keys (Play/Pause, Rewind, Fast forward, Next) work
+  too, and the console's virtual keyboard has none of them.
 - **Signing in.** The page shows a code, and a QR code, to sign in from a phone, and
   under "More options" a way to watch as a guest. The console asks for no password
   and keeps none. The browser keeps the sign-in, in a profile for each service
@@ -1371,6 +1448,31 @@ Pictures and tests name another folder, or none, in `CONSOLE_STREAMING_DIR`.
 - **A browser the console stopped.** Home ends the browser as it ends a game, and
   Chromium would open the next time on "Restore pages?". `browser.sh` puts the
   profile's mark of a clean exit right before each start.
+
+**YouTube Kids** opens its own site, `https://www.youtubekids.com/`. YouTube has no
+page for TVs for it any more: `https://www.youtube.com/tv/kids` says "YouTube Kids has
+moved", into profiles in the YouTube app (seen 7 Dec 2026).
+
+- **How it is worked.** The site is made for computers, and worked with a pointer:
+  phones open on the touchpad (its `input` names `mouse` first), with the keyboard a
+  key away for a parent's year of birth and a sign-in. On its first pages the arrows
+  do nothing, and Tab and Enter step through the buttons and press one: X and A on
+  the gamepad. Its `keys` give the arrows, B for Esc and Y for Space as well, for
+  pages not yet seen.
+- **Setting it up.** The site asks who is there, a child or a parent; a parent gives
+  the year they were born, and may sign in or go on without. The browser keeps what
+  they chose in the service's own profile.
+- **Kept to its own pages.** Its one link out, "Learn more", opens `kids.youtube.com`,
+  which sends a browser on to YouTube's own site. So its `run.sh` names the hosts its
+  pages may be on, after the address (`sh ../browser.sh ID URL HOST...`):
+  `youtubekids.com`, and Google's sign-in, `accounts.google.com` and
+  `accounts.youtube.com`, each with its subdomains. A page anywhere else, in the
+  window or a new one, is refused, and Home held leaves it. `browser.sh` writes an
+  extension into the service's profile at each start (`keep-in/`) with one rule for
+  Chromium's declarativeNetRequest, which blocks every whole page but those hosts', and
+  starts the browser with it and no other. The page still fetches what it needs from
+  anywhere: pictures, video, and the player's own calls, some of them to
+  `www.youtube.com`. Only whole pages are refused.
 
 #### The browser
 
@@ -1453,7 +1555,8 @@ It is the one service that is an app and not a page, so it needs no browser.
   says "Capture Failed" over a black picture.
 - **What it keeps.** The pairing and its settings, in `~/.local/share/Valve
   Corporation` and `~/.config/Valve Corporation`. A factory reset erases both and
-  leaves the app, as it leaves the browser.
+  leaves the app, as it leaves the browser. A console set for children leaves Steam
+  Link out (`"children": false`): it streams whatever is on the computer.
 
 Seen:
 
@@ -1517,9 +1620,17 @@ Seen on a Mac, on 6 Dec 2026, and on no Pi and no TV:
   and started it again after it was killed with the profile's mark put right.
 - The tests: `test_library.gd` (above), `godot --headless --path pi/launcher -s
   "$PWD/pi/dev/test_fetch.gd"` (47 checks: what `needs` may say, the lines a command
-  says, a fetch that works and three that do not), `sh pi/dev/test_streaming.sh` (41
+  says, a fetch that works and three that do not), `sh pi/dev/test_streaming.sh` (60
   checks of the two scripts and each service's entry, with stand-ins for sudo, apt and
-  the browser) and `test_reset.py`.
+  the browser, among them the extension that keeps YouTube Kids in) and
+  `test_reset.py`.
+- YouTube Kids, on 7 Dec 2026, from the Mac's Chrome saying it was on "Linux aarch64",
+  at 1080p: its first pages (a child or a parent, a welcome, a parent's year of birth)
+  with a pointer, Tab and Enter. With the extension `run.sh` has `browser.sh` write,
+  in Chrome for Testing (which takes `--load-extension` as Chromium does): YouTube Kids
+  loaded with none of its own requests failing, and its sign-in opened Google's page in
+  a new window; "Learn more", `www.youtube.com`, `m.youtube.com`, Google's search and
+  Google's help pages were refused.
 
 Not checked:
 
@@ -1535,6 +1646,13 @@ Not checked:
 - Whether YouTube minds. Its page for TVs is made for TVs and boxes YouTube has
   approved, and it is YouTube's to change or to close to a browser at any time. The
   console borrows no approved device's name to get it.
+- A parent's set-up of YouTube Kids past the year of birth, a sign-in, and a video
+  played there, with or without the extension. The player's own calls are not pages,
+  so the extension should leave them be, but no video has been played to see.
+- That Raspberry Pi OS's Chromium takes `--load-extension`. Google's branded Chrome
+  stopped taking it in version 137, behind a feature (`DisableLoadExtensionCommandLineSwitch`)
+  that `browser.sh` turns off in case a build has it on. Not yet tried on a console:
+  without it, YouTube Kids would play with nothing to keep it in.
 
 ### Send from a computer
 
@@ -2080,6 +2198,7 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   pixels in it (the glass; its frame is wood), into `lights.png`. `--check=DIR` also
   writes every frame, large, and the walking grid over the painting. What they do
   through the day, and when each event comes, is `town.gd`.
+  [Changing Town](#changing-town) has what to know before changing any of it.
 - **Sounds.** Footsteps on each world's ground, each world's own sound, a rush of air
   for each dive, the landing, the box rising and its start-up chime, then the name's
   blips, the button and the panel flooding. All are made from waves and noise by
@@ -2087,6 +2206,81 @@ and the card (not measured). A game started while an upgrade runs is not stopped
   `cues()` in `opening.gd` (the run) and `_intro_cues()` in `launcher.gd` (the logo).
   Only the intro is heard: `session.py` starts the menu with sound for it, and silent
   afterwards.
+
+### Changing Town
+
+What to know before changing the Town saver, learned while making its lit windows and
+its seasons:
+
+- **Shared across seasons, or a season's own.** The four paintings line up to the
+  pixel, so `town_map.py` serves them all: the ground people may stand on, the doors,
+  the seats, the chimneys, the windows, the lantern, and each front part's foot. A
+  painting added or painted again has to line up too. Lay it over summer's first: if
+  anything has moved, the map is wrong for it. A season's own are its painting, its
+  masks (`art/town/masks/<season>/`), its front parts, its water and its wheel. The
+  lit windows are summer's alone: `make.py` finds their glass in summer's painting,
+  where none is painted lit, cuts it by summer's masks, and puts it in one
+  `lights.png` for all four. A season whose windows are painted otherwise (frost,
+  other panes) needs lights of its own.
+- **Remaking the pictures.** First `cut.py --season=<season>`, if a painting or a cut
+  changed. Look over its `--check` pictures. Then `make.py`, then `moving.py`, which
+  reads the masks too. Then `test_savers.gd`. A cut takes the Mac about half a minute
+  a part (`HF_HUB_OFFLINE=1` once the model is downloaded).
+- **A season's cuts go wrong where its painting differs.** Every season is cut from
+  the same boxes and points, so a basket of different produce or a bare tree comes out
+  wrong. Look over every season's check pictures, not only the season you meant to
+  change. Cut from summer's points, the first stall basket's produce was missing in
+  all three new seasons, autumn's second basket of apples too, and bits of path came
+  away with the bridge's wall. `SEASON_CUTS` in `cut.py` gives a season a part's
+  whole cut in place of the shared one: `_baskets()` and `_ARCH` are the pattern.
+  SAM cuts a tree with no leaves as one blob, which would hide everyone behind it.
+  `"bare": True` keeps only its bark, the snow lying on it and its dark lines
+  (`bare()`).
+- **Water is told by its colour.** In winter the ice along the banks is paler than
+  the water and would be carried down the river with it. `moving.py` takes only the
+  darker blue there (`ICY`), and the white of foam only in the boxes of `FOAM`. A
+  painting with other water needs its own rule. Look at its frames with
+  `town_shot.gd --count`. Winter has no wheel: its wheel is painted with snow, which
+  turning would leave behind. Without a `wheel` in a season's `moving.json`, the
+  painted wheel stands still.
+- **What changes with the season, in `town.gd`.**
+  - `_ambient()`: the snow, the leaves (`AUTUMN_LEAVES`), the petals, the butterflies,
+    the fireflies and winter's extra smoke.
+  - `SEASON_DAYS`, `TURN_AT`, `TURN`, `BAND` and `BAND_STEPS` at the top.
+  - Anything that should change as the new season reaches the screen reads
+    `_season_now()`, not `_season`, which moves on only when the turn ends.
+  - `begin()` picks the first season from the month: December to February is winter.
+- **The turn's cost.** Town at 30 frames a second leaves the Pi about 4 ms of each
+  frame. Fading the whole painting into the next would be another draw over the whole
+  screen, about 9 ms. So the turn draws only its band twice, `BAND` rows in
+  `BAND_STEPS` strips. 160 rows in 10 strips holds 30 frames a second; 240 in 16
+  dropped to 29 while the band was all on screen. Measure on the TV again before
+  widening it.
+- **Memory.** Through a turn both seasons' pictures are held: 176 MB of the driver's
+  buffers, against 130 to 150 MB for one season. A season's folder is 2.2 to 2.7 MB,
+  most of it the painting (WebP at quality 92). Bigger paintings or a fifth season add
+  to both.
+- **Reading the next season.** It is read the evening before, on a `WorkerThreadPool`
+  task. Each picture is then made into a texture on the main thread, one a frame
+  (each takes the Pi a few milliseconds). The task's function captures only locals,
+  never the saver: the menu may let the saver go while it reads, and
+  `_notification(NOTIFICATION_PREDELETE)` waits for the task. If a season's pictures
+  cannot be read, `_stuck` is set, and that season stays on screen.
+- **Clear pixels keep a colour.** Every Town picture is drawn with linear filtering,
+  so a clear pixel is blended into its neighbours. Give a clear pixel at the edge of
+  any new picture its neighbour's colour, as `make.py` does for the front parts. Left
+  black, it draws a dark line round the shape.
+- **Checking a turn.** `CONSOLE_TOWN=none@50@summer@turn` with `town_shot.gd
+  --after=8 --count=20 --every=2` takes pictures through it. The turn waits for the
+  thread's read, so on a Mac the first picture or two after 58 seconds may still show
+  summer. That is the wait, not a fault.
+- **Checking on the TV.** Run `pi/dev/saver_bench.gd` from the menu as a game: a
+  folder in `~/games` whose `game.json` command runs it. `session.py` runs that
+  command through a shell, so it can begin with `CONSOLE_TOWN=…`. wizardbox has a
+  script that does this, `~/staging-town/town_ontv.sh`. It restarts the menu, so look
+  before taking the screen, and delete the folder afterwards.
+- **Not yet checked.** Nobody has watched a turn on the TV, or the seasons over hours.
+  `docs/town.png` is from before the seasons, in summer.
 
 ## What is where
 
@@ -2135,12 +2329,16 @@ pi/launcher/shop.gd     the games list's other look, chosen on the Screen screen
 pi/launcher/library.gd  favourites and each game's cartridge (shelf.json), the list's
                         order, the Apps button, the search, the streaming services' row,
                         and which games Get Games installed; dev/test_library.gd tests it
+pi/launcher/children.gd whether children use the console (children.json), and the
+                        screen that asks (launcher.gd draws it); dev/test_children.gd
+                        tests it
 pi/launcher/fetch.gd    the screen that fetches a program an entry needs before it can
                         start (a streaming service's browser): its state and words
                         (launcher.gd draws them); dev/test_fetch.gd tests it
 pi/streaming/           the streaming services the console carries, a folder each
-                        (youtube/), browser.sh, which starts the browser on a service's
-                        page, and setup-browser.sh, which fetches the browser;
+                        (youtube/, youtube-kids/), browser.sh, which starts the browser
+                        on a service's page, kept to its hosts if it names them, and
+                        setup-browser.sh, which fetches the browser;
                         dev/test_streaming.sh tests the scripts
 art/make_streaming_art.py  draws each service's label, the cover.png in its folder
 pi/launcher/theme.gd    the themes, the colours made from them, theme.json, and the Theme

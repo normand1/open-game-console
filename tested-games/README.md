@@ -18,7 +18,7 @@ phone, and on the TV, each game then carries one of four badges:
 | Certified | Tested on a board of this console's generation, with no more memory than it has | A Pi 4 with 1, 2, 4 or 8 GB, a Pi 400, a Compute Module 4 |
 | Should run | Tested only on an earlier generation, with no more memory | A Pi 5 or Pi 500 |
 | Unknown | Tested only on a newer generation, or with more memory than this console has | A Pi 3, or a Pi 4 with 512 MB |
-| Not tested | Not on this list: one of the player's own itch.io games, installed anyway | |
+| Not tested | Not on this list: one of the player's own itch.io games, installed anyway, or any other game from PortMaster, GOG or the Internet Archive | |
 
 The generations: the Pi 3 family (3 B, 3 B+, 3 A+, Zero 2 W, Compute Module 3 and 3+),
 the Pi 4 family (4 B, 400, Compute Module 4), and the Pi 5 family (5, 500, Compute
@@ -101,6 +101,21 @@ place of `[itch]`, and no `free` (every port is free to download).
 
 A tested port is listed as its tests, not as itself: two files may name one port, for
 two games in it (Freedoom: Phase 1 and Phase 2 both start PortMaster's Doom Engines).
+
+**A game from the Internet Archive** (Get Games' Internet Archive source, its MS-DOS
+games) has an `[archive]` table, and nothing more than a `title`, an optional
+`controls` line and its tests: the source downloads it and starts it in the console's
+DOSBox as it does every game, and gives it the badge its tests earn.
+`doom-1993.toml` is the example to copy, and its name is the source's own id for the
+game.
+
+| Field | |
+|---|---|
+| `[archive]` `id` | The item's identifier on the Internet Archive: `archive.org/details/<id>` is its page (`msdos_DOOM_1993`) |
+| `controls` | Optional: what the phone's gamepad does in it, in at most 80 letters, for the card and the menu. Its keys are DOS's: A Ctrl, B Alt, X Space, Y Shift, Start Enter, Select Esc. Left out, the card says those |
+
+Test it as installed from Get Games, with the console's own settings: the DOSBox from
+Debian, and the source's settings file left as it wrote it.
 
 **A game made for the console** (a folder with its own `game.json`, such as the games
 played with the camera) is not listed here. It goes in a list of games, a feed, which

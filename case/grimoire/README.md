@@ -11,14 +11,20 @@ separately and pressed in, so no print changes colour part-way. This case has no
 
 | File | What it is |
 |---|---|
-| `3mf/plate_1_navy.3mf` | base (bottom cover + spine) and lid (top cover), in print orientation |
-| `3mf/plate_2_cream.3mf` | the page block |
+| `3mf/plate_1_navy_pi4.3mf` | base (bottom cover + spine) and lid (top cover), in print orientation |
+| `3mf/plate_2_cream_pi4.3mf` | the page block |
 | `3mf/plate_3_gold.3mf` | clasp, 3 spine bands, 4 big stars, 2 small stars |
 | `3mf/plate_4_pale_blue.3mf` | the 5 moons |
 | `stl/` | the same parts one by one. `band` is printed 3 times, `star_big` 4, `star_small`, `moon_half` and `moon_crescent` twice each |
-| `step/grimoire_assembly.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape |
+| `step/grimoire_assembly_pi4.step` | assembled CAD model incl. a reference Pi, fan and button, for Fusion / FreeCAD / Onshape |
 | `grimoire_case.py` | parametric source. `uv run grimoire_case.py` regenerates everything above |
 | `preview/` | renders: assembled, rear, right side, top, inside, underside, exploded, print plates |
+
+The base and the page block are drawn for a Raspberry Pi 4 and again for a Raspberry
+Pi 5, so each of their files is there twice: `_pi4` and `_pi5` (`base`, `pages`,
+`plate_1_navy`, `plate_2_cream` and `grimoire_assembly`). This README is the Pi 4's.
+What the Pi 5's differ in, and what has been checked of them, is not written here yet,
+and they have not been printed.
 
 ## Printing
 

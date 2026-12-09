@@ -1,12 +1,15 @@
 """
 Renders the pictures in preview/ with Blender (4.x).
 
-    uv run penguin_case.py --assembled /tmp/penguin_assembled
+    uv run penguin_case.py --assembled /tmp/penguin_assembled_pi4 --board 4
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
-        /tmp/penguin_assembled stl preview [view ...]
+        /tmp/penguin_assembled_pi4 stl preview [view ...]
 
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
 STLs, the output folder, then optionally the names of the views to render (default: all).
+The board is the one whose reference model is in the first folder.  The views in
+PER_BOARD are written once for each board (rear_pi4.png, rear_pi5.png); the others show
+whichever board was given, and are drawn from the Pi 4's.
 """
 import sys
 from math import radians
@@ -19,6 +22,9 @@ args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
 ONLY = set(args[3:])
 S = 0.01                                   # 1 Blender unit = 100 mm
+BOARD = next(n for n in (4, 5) if (ASSEMBLED / f"ref_raspberry_pi_{n}.stl").exists())
+PI = f"ref_raspberry_pi_{BOARD}"
+PER_BOARD = {"rear", "inside"}             # views that show what differs between the boards
 
 
 def lin(hexcol):
@@ -44,7 +50,7 @@ MATERIALS = {
 PREFIX_MATERIAL = [("base", "black"), ("body", "black"), ("plate", "black"), ("eye", "black"),
                    ("face", "white"), ("mallow", "white"), ("handle", "blue"), ("beak", "gold"),
                    ("ref_fan", "rubber"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb"), ("ref_sd_card", "card")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi", "pcb"), ("ref_sd_card", "card")]
 
 
 def part_material(name):
@@ -134,18 +140,20 @@ def render(name):
     light((3.0, -4.0, 5.0), 260, 4.0)       # key
     light((-4.5, -2.0, 3.0), 70, 5.0)       # fill
     light((0.5, 4.0, 4.0), 90, 4.0)         # rim
+    if name in PER_BOARD:
+        name = f"{name}_pi{BOARD}"
     bpy.context.scene.render.filepath = str(OUT / f"{name}.png")
     bpy.ops.render.render(write_still=True)
 
 
 def want(name):
-    return not ONLY or name in ONLY
+    return not ONLY or name in ONLY or f"{name}_pi{BOARD}" in ONLY
 
 
 
 FACE = ["face", "eye", "eye_2", "beak"]
 CASE = ["base", "body", "handle", "mallow"] + FACE
-INSIDE = ["ref_raspberry_pi_4", "ref_sd_card", "ref_fan", "ref_power_button", "plate"]
+INSIDE = [PI, "ref_sd_card", "ref_fan", "ref_power_button", "plate"]
 
 # hero view: about the concept picture's angle
 if want("assembled"):
@@ -193,7 +201,7 @@ if want("top"):
 if want("exploded"):
     reset()
     up = 92
-    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), "ref_raspberry_pi_4": (0, 0, 22), "ref_sd_card": (0, 0, 22),
+    lift = {"ref_feet": (0, 0, -16), "base": (0, 0, 0), PI: (0, 0, 22), "ref_sd_card": (0, 0, 22),
             "plate": (0, 0, 24),
             "ref_fan": (0, 0, 28), "body": (0, 0, up), "ref_power_button": (20, -21, up), "handle": (-34, 0, up),
             "face": (0, 34, up), "eye": (0, 52, up), "eye_2": (0, 52, up), "beak": (0, 68, up), "mallow": (0, 0, up + 26)}
@@ -207,7 +215,7 @@ if want("inside"):
     # the base with the Pi on it; the body turned over with the fan in its chamber; the
     # plate that goes on under the fan
     reset()
-    for part in ["base", "ref_feet", "ref_raspberry_pi_4", "ref_sd_card"]:
+    for part in ["base", "ref_feet", PI, "ref_sd_card"]:
         load(ASSEMBLED, part, offset=(-68, -30, 0))
     turned = [load(ASSEMBLED, part) for part in ("body", "ref_fan", "ref_power_button")]
     for obj in turned:
@@ -228,8 +236,8 @@ if want("inside"):
 if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
-    load(PRINT, "body", offset=(-66, 72, 0))
-    load(PRINT, "base", offset=(58, 72, 0))
+    load(PRINT, f"body_pi{BOARD}", offset=(-66, 72, 0), mat="black")
+    load(PRINT, f"base_pi{BOARD}", offset=(58, 72, 0), mat="black")
     load(PRINT, "plate", offset=(-92, -40, 0))
     load(PRINT, "eye", offset=(-48, -34, 0))
     load(PRINT, "eye", offset=(-48, -50, 0), as_name="eye_copy")
