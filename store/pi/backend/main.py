@@ -4,7 +4,10 @@ PortMaster, Motion Tracking (games made for the console from lists of them, most
 with the camera: motion.py), and GOG and
 the Internet Archive where config.json turns them on (gog.py and archive.py say why
 they are off). A console's owner turns either on from a phone,
-in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh).
+in the choice of sources, or with its script (setup-gog.sh, setup-archive.sh). On a
+console set for children (the menu's For children, which keeps its answer in
+~/.config/console/children.json) the Internet Archive is closed: listed, saying why,
+and not to be turned on, whatever config.json says.
 
 The menu starts this like any game (see ../game.json), and it has the machine to itself
 while it runs. Started from the menu's Store page button on an installed game, it opens
@@ -45,6 +48,8 @@ What it reads from the environment (the menu sets none of these but GODOT):
     STORE_ARCHIVE    "1" for the Internet Archive's (its "archive")  off
     STORE_SETUP      a program run in place of the script that turns   the script
                      one of those on, with the script's name (tests)
+    CONSOLE_STATE_DIR  where the menu keeps its settings, children.json  ~/.config/console
+                     among them
     CONSOLE_SHOW     the installed game to open on: its folder's   none: the choice of
                      name in the games folder. The menu sets it     sources
                      for the Store page button (session.py)
@@ -117,6 +122,28 @@ USER_AGENT = f"open-game-console-store/{VERSION}"
 # download, on a slow network.
 SETUP_LONGEST = 900
 SETUP_SAID, SETUP_SAID_FAILED = 6, 30  # the lines of its output the log keeps
+# What the phone says of the Internet Archive on a console set for children.
+CLOSED_FOR_CHILDREN = ("Closed while this console is set for children: its games are kept for research, "
+                       "and some are made for adults. On the TV, Menu, then For children, changes that.")
+
+
+def for_children() -> bool:
+    """Whether the console is set for children, as the menu's For children screen keeps
+    it (menu/pi/launcher/children.gd): yes, unless children.json says false. A console
+    never asked, and a file that cannot be read, are set for children."""
+    folder = Path(os.environ.get("CONSOLE_STATE_DIR") or Path.home() / ".config/console")
+    try:
+        said = json.loads((folder / "children.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    return not (isinstance(said, dict) and said.get("children") is False)
+
+
+def closed_for(source_id: str, children: bool) -> str:
+    """Why a source that can be off is closed on this console, or "" when it is not: the
+    Internet Archive is, on a console set for children. GOG is the owner's own account
+    of games they bought, and stays as it is."""
+    return CLOSED_FOR_CHILDREN if children and source_id == archive.Archive.id else ""
 
 
 def published_index() -> str:
@@ -280,14 +307,19 @@ def main() -> int:
                                keep_free=keep_free, card=card, console=console, address=address)
 
     # GOG and the Internet Archive are off until the console's owner turns them on:
-    # from a phone (hub.Offer), or with the script each has, which does the same.
+    # from a phone (hub.Offer), or with the script each has, which does the same. On a
+    # console set for children the Internet Archive is closed, turned on or not.
+    children = for_children()
     offers = []
     for kind, key, env, script, make in ((gog.Gog, "gog", "STORE_GOG", "setup-gog.sh", make_gog),
                                          (archive.Archive, "archive", "STORE_ARCHIVE", "setup-archive.sh", make_archive)):
-        if config.get(key) is True or os.environ.get(env) == "1":
+        closed = closed_for(kind.id, children)
+        if not closed and (config.get(key) is True or os.environ.get(env) == "1"):
             sources.append(make())
         else:
-            offers.append(Offer(kind.id, kind.title, kind.about, kind.terms, make=make,
+            if closed:
+                log(f"{kind.id}: closed, as this console is set for children")
+            offers.append(Offer(kind.id, kind.title, kind.about, kind.terms, make=make, closed=closed,
                                 setup=lambda tell, script=script: run_setup(HERE.parent / script, home, log, tell)))
     hub = Hub(sources, console=console, address=address, free_space=store._free, log=log, offers=offers,
               hardware=catalogue.hardware_words(store.hardware["board"], store.hardware["memory"])

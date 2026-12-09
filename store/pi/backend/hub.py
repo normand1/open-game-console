@@ -43,7 +43,9 @@ lock (`card`), which main.py hands to each.
 A source can be off on a console (GOG and the Internet Archive are, until its owner
 says otherwise): an Offer stands for it in the choice of sources, saying what turning
 it on means, and a phone the TV's code has trusted turns it on (turn_on). The source
-then joins the others as it is, with nothing closed or started again.
+then joins the others as it is, with nothing closed or started again. An Offer may be
+closed instead, with words that say why (the Internet Archive is, on a console set for
+children): it is listed with them, and nothing turns it on.
 
 The hub also holds what belongs to Get Games as a whole: the secret in the TV's code
 that trusts a phone, and the player's wish to go back to the menu, or to play a game
@@ -81,12 +83,18 @@ class Offer:
     programs it runs games with, and writes the choice down for the next start); it
     returns "" when that worked, else words for the phone. Meanwhile it calls `tell`
     with how far it has got (Stages.shown()), as often as that changes. `make()` then
-    returns the source."""
+    returns the source.
+
+    `closed`, when it is not "", says why the source cannot be turned on at all on this
+    console, and how that would change: the phone shows it in place of the terms and
+    the button."""
 
     def __init__(self, id: str, title: str, about: str, terms: list[str],
-                 setup: Callable[[Callable[[Optional[dict]], None]], str], make: Callable[[], object]) -> None:
+                 setup: Callable[[Callable[[Optional[dict]], None]], str], make: Callable[[], object],
+                 closed: str = "") -> None:
         self.id, self.title, self.about, self.terms = id, title, about, list(terms)
         self.setup, self.make = setup, make
+        self.closed = closed
         self.busy = False  # being turned on now
         self.said = ""  # what went wrong the last time, for the phone that asked
         self.progress: Optional[dict] = None  # how far turning it on has got, while busy
@@ -263,7 +271,9 @@ class Hub:
             offer = self.offers.get(source_id) if isinstance(source_id, str) else None
             source = self.sources.get(source_id) if isinstance(source_id, str) else None
         if offer is not None:
-            return self._not_shown(f"{title} is from {offer.title}, which is off on this console.", folder)
+            return self._not_shown(f"{title} is from {offer.title}, which is "
+                                   + ("closed while this console is set for children." if offer.closed
+                                      else "off on this console."), folder)
         try:
             if source is None or source.entry(game_id).name != folder.name:
                 raise Refused("")
@@ -350,7 +360,8 @@ class Hub:
         """The sources, in order, as the choice shows them. One that is off says so
         ("off": true), with what turning it on means ("terms"), whether that is being
         done now ("busy"), how far that has got ("progress": Stages.shown(), or null
-        before its script has said) and what went wrong the last time ("said")."""
+        before its script has said) and what went wrong the last time ("said"). One that
+        cannot be turned on says why in "closed", which is "" for the rest."""
         with self._lock:
             offers = dict(self.offers)
         out = []
@@ -358,6 +369,7 @@ class Hub:
             offer = offers.get(source_id)
             if offer is not None:
                 out.append({"id": offer.id, "title": offer.title, "about": offer.about, "off": True,
+                            "closed": offer.closed,
                             "terms": offer.terms, "busy": offer.busy, "said": offer.said, "installed": 0,
                             "progress": dict(offer.progress) if offer.busy and offer.progress else None})
                 continue
@@ -375,6 +387,8 @@ class Hub:
                 if isinstance(source_id, str) and source_id in self.sources:
                     return
                 raise Refused("There is no such place to get games from.")
+            if offer.closed:
+                raise Refused(offer.closed)
             if not self._opened:
                 raise Refused("Get Games is still opening. Try again in a moment.")
             if offer.busy:

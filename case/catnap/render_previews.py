@@ -4,9 +4,15 @@ Renders the pictures in preview/ with Blender (4.x).
     uv run catnap_case.py --assembled /tmp/catnap_assembled
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
         /tmp/catnap_assembled stl preview [view ...]
+    uv run catnap_case.py --assembled /tmp/catnap_assembled_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/catnap_assembled_pi5 stl preview
 
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
 STLs, the output folder, then optionally the names of the views to render (default: all).
+The board is the one the assembled folder holds.  The views that show its sockets (rear,
+inside) are written once for each board, as rear_pi4.png, rear_pi5.png and so on; the
+others are drawn for a Pi 4 only, and not at all from a Pi 5's folder.
 """
 import sys
 from math import radians
@@ -18,6 +24,9 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
 ONLY = set(args[3:])
+BOARD = 5 if (ASSEMBLED / "ref_raspberry_pi_5.stl").exists() else 4
+PI = f"ref_raspberry_pi_{BOARD}"
+PER_BOARD = ("rear", "inside")         # views whose sockets differ between the boards
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -42,7 +51,7 @@ MATERIALS = {
 }
 PREFIX_MATERIAL = [("base", "purple"), ("shell", "purple"), ("cat", "white"), ("star", "gold"),
                    ("ref_fan", "black"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -131,12 +140,18 @@ def render(name):
 
 
 def want(name):
-    return not ONLY or name in ONLY
+    if name in PER_BOARD:
+        return not ONLY or name in ONLY or f"{name}_pi{BOARD}" in ONLY
+    return BOARD == 4 and (not ONLY or name in ONLY)
+
+
+def out_name(name):
+    return f"{name}_pi{BOARD}" if name in PER_BOARD else name
 
 
 
 CASE = ["base", "shell", "cat", "star"]
-INSIDE = ["ref_raspberry_pi_4", "ref_fan"]
+INSIDE = [PI, "ref_fan"]
 
 # hero view: the concept picture's angle, seen in a mirror (see the README)
 if want("assembled"):
@@ -156,12 +171,13 @@ if want("front"):
     render("front")
 
 if want("rear"):
+    # from the corner where the USB end meets the back: every socket opening in sight
     reset()
     for part in CASE + ["ref_feet"] + INSIDE:
         load(ASSEMBLED, part)
     floor()
-    camera((-300, -350, 210), (0, 0, 30), lens=85)
-    render("rear")
+    camera((330, -330, 210), (2, 0, 28), lens=85)
+    render(out_name("rear"))
 
 if want("top"):
     reset()
@@ -173,7 +189,7 @@ if want("top"):
 
 if want("exploded"):
     reset()
-    lift = {"base": 0, "ref_feet": -16, "ref_raspberry_pi_4": 16, "shell": 64, "ref_fan": 64, "ref_screws": 64,
+    lift = {"base": 0, "ref_feet": -16, PI: 16, "shell": 64, "ref_fan": 64, "ref_screws": 64,
             "star": 100, "cat": 112}
     for part, dz in lift.items():
         load(ASSEMBLED, part, offset=(0, 0, dz))
@@ -184,7 +200,7 @@ if want("exploded"):
 if want("inside"):
     # the base with the Pi on it, and the shell turned over beside it with the fan in its channels
     reset()
-    for part in ["base", "ref_feet", "ref_raspberry_pi_4"]:
+    for part in ["base", "ref_feet", PI]:
         load(ASSEMBLED, part, offset=(0, -46, 0))
     turned = [load(ASSEMBLED, part) for part in ("shell", "ref_fan")]
     for obj in turned:
@@ -196,13 +212,13 @@ if want("inside"):
         obj.location.z = -3.5 * S - low
     floor()
     camera((-150, -300, 330), (0, 0, 12), lens=58)
-    render("inside")
+    render(out_name("inside"))
 
 if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
-    load(PRINT, "base", offset=(-62, 44, 0))
-    load(PRINT, "shell", offset=(62, 44, 0))
+    load(PRINT, "base_pi4", mat="purple", offset=(-62, 44, 0))
+    load(PRINT, "shell_pi4", mat="purple", offset=(62, 44, 0))
     load(PRINT, "cat", offset=(-50, -46, 0))
     load(PRINT, "star", offset=(40, -40, 0))
     floor(0)

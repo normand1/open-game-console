@@ -1,6 +1,8 @@
-# 16-Bit Mini — Raspberry Pi 4 case, with or without the camera
+# 16-Bit Mini — Raspberry Pi 4 or 5 case, with or without the camera
 
-115 W × 100 D × 66 H mm (plus feet). Every part prints without supports.
+115 W × 100 D × 66 H mm (plus feet). Every part prints without supports. The base and
+the body are drawn once for a Raspberry Pi 4 Model B and once for a Raspberry Pi 5;
+every other part fits both.
 
 | With camera | Without camera |
 |---|---|
@@ -10,18 +12,82 @@ The two versions are the same case with a different front panel. Print the cream
 lavender plates once, then the purple panel you want. The panel slides out, so a case
 printed without the camera can get one later by printing the other panel.
 
+## Pi 4 or Pi 5
+
+| Pi 4 | Pi 5 |
+|---|---|
+| ![the Pi 4 case from behind](preview/rear_pi4.png) | ![the Pi 5 case from behind](preview/rear_pi5.png) |
+
+The two boards are the same size and have the same four holes, so what holds the
+board is the same. Their sockets are in different places, and so, by 0.3 mm, is the
+microSD card. The two bases and the two bodies differ by that alone: plate 1 is
+printed for your board, and plates 2 and 3 fit both. The Pi 5's figures are the ones
+the Arcade Wedge's Pi 5 version was drawn with
+([Pi 4 or Pi 5](../README.md#pi-4-or-pi-5)).
+
+| | Pi 4 | Pi 5 |
+|---|---|---|
+| Left side, from the back | USB, USB, Ethernet | Ethernet, USB, USB |
+| Back | USB-C, two micro-HDMI, audio | USB-C, two micro-HDMI (0.2 and 0.3 mm nearer the USB-C, their openings 0.4 mm taller, as the sockets are). No audio socket, so no hole |
+| Slots in the floor | under the processor | under the processor, which is 10 mm nearer the back and 4 mm further left |
+| Power button | header pins 5 and 6, and a line in `config.txt` | soldered to the board's J2 pads, with no setting: [Power button](#power-button) |
+| Camera's ribbon | the camera's own, 15 pins at both ends | a Standard-Mini cable, 15 pins to 22: [Hardware](#hardware) |
+| Fan's wires | pins 4 and 9 | pins 4 and 6: [Fan](#fan) |
+| microSD card | its end 23.6 mm in from the right side | 24.3 mm in, as it stands out 1.7 mm past the board, not 2.4: [The microSD card](#the-microsd-card) |
+| Files | `base_pi4`, `body_pi4`, `plate_1_cream_pi4` | `base_pi5`, `body_pi5`, `plate_1_cream_pi5` |
+
+### What has been checked for the Pi 5
+
+**The Pi 5's base and body have not been printed, and no Pi 5 has been in the case.**
+Checked without either:
+
+- The Pi 4's parts did not change when the Pi 5's were added: every STL has every
+  point where it was.
+- In CAD, a Pi 5 drawn from Raspberry Pi's mechanical drawing, with its card, its own
+  power button and its two camera sockets, touches no printed part. The Pi still lies
+  down a few millimetres forward and slides back onto its posts, and the body still
+  lowers onto the base, with nothing touching.
+- Each socket has the room in its opening that the Pi 4's has: 0.9 mm each side of a
+  USB stack, 0.4 mm each side of the Ethernet socket, 0.6 mm above both, 2.5 mm all
+  round a micro-HDMI socket. The walls left between the openings on the left side are
+  2.9 and 3.0 mm (2.85 and 3.0 on the Pi 4's), and on the back 1.8 and 2.3 mm (1.9
+  and 2.5).
+- `case/print_check.py` marks nothing on either part. The narrowest piece it finds in
+  the Pi 5's base is the wall between the two HDMI openings, 1.8 × 2.4 mm and 8.4 mm
+  tall (1.9 × 2.4 and 8.0 on the Pi 4's).
+- No new overhangs: the faces of the Pi 5's body that hang have the same area as the
+  Pi 4's, and its base has 17 mm² less (no audio hole).
+- Bambu Studio 2.9 slices the Pi 5's plate 1 with no warning: 3 h 26 min and 125 g,
+  as the Pi 4's.
+- Finger-shaped rods 16 × 14, 18 × 15 and 19 × 16 mm still reach the card's end,
+  touching neither the case nor the Pi.
+
+Not checked:
+
+- Whether the sockets of a real Pi 5 meet their openings. Raspberry Pi calls its
+  drawing's figures approximate.
+- The processor's place, which the drawing shows but gives no figure for. It was
+  measured off the picture, and only the slots in the floor follow it.
+- The places of the microSD card and the board's own power button, which the drawing
+  also shows without figures. They were measured off the picture too, and only the
+  chute follows them.
+- A plug on a header at J2, 0.4 mm from the back wall: [Power button](#power-button).
+- How warm a Pi 5 runs in this case: [Fan](#fan).
+- The run of the Standard-Mini cable. In a straight line the camera's socket is 70 mm
+  from the nearer of the Pi 5's two.
+
 ## Files
 
 | File | What it is |
 |---|---|
-| `3mf/plate_1_cream.3mf` | base, body and top, in print orientation (both versions) |
+| `3mf/plate_1_cream_pi4.3mf`, `plate_1_cream_pi5.3mf` | base, body and top, in print orientation (both versions), for each board |
 | `3mf/plate_2_lavender.3mf` | deck outline and the two shoulder blocks (both versions) |
 | `3mf/plate_3_purple_with_camera.3mf` | front panel with the lens hole and snap-in camera mount |
 | `3mf/plate_3_purple_no_camera.3mf` | plain front panel |
-| `stl/` | the same parts one by one. `accent.stl` is printed twice |
-| `step/mini16_with_camera.step`, `mini16_no_camera.step` | assembled CAD models incl. a reference Pi, camera, fan and button, for Fusion / FreeCAD / Onshape |
+| `stl/` | the same parts one by one: `base_pi4.stl`, `body_pi4.stl`, `base_pi5.stl` and `body_pi5.stl` for each board, the rest for both. `accent.stl` is printed twice |
+| `step/mini16_with_camera_pi4.step`, `mini16_no_camera_pi4.step`, and the same with `_pi5` | assembled CAD models incl. a reference Pi, camera, fan and button, for Fusion / FreeCAD / Onshape, for each board |
 | `mini16_case.py` | parametric source. `uv run mini16_case.py` regenerates everything above |
-| `preview/` | renders: both versions, rear, exploded, inside, the microSD opening, print plates |
+| `preview/` | renders: both versions, rear (for each board), exploded, inside, the microSD opening, print plates. All but the rear show the Pi 4's parts |
 
 ## Printing
 
@@ -36,7 +102,7 @@ One plate per filament colour, so nothing changes colour mid-print.
 
 Times and weights are Bambu Studio 2.9's own estimates for the P2S, 0.4 mm nozzle,
 "0.20mm Standard" with 3 walls, Bambu PLA Basic. PETG HF came out within ten minutes
-of these.
+of these. Plate 1 comes to the same time and weight for either board.
 
 In Bambu Studio, for each plate:
 
@@ -62,8 +128,8 @@ The deck, the top, the panel face and the outline all print against the plate, s
 surfaces you look at get the plate's finish. On the textured plate that is an even
 matte grain.
 
-PETG is the safer choice next to a Pi 4, and tougher for the snap arms. PLA works if
-the case is not in the sun.
+PETG is the safer choice next to a Pi, and more so a Pi 5, which has more heat to
+lose; it is tougher for the snap arms too. PLA works if the case is not in the sun.
 
 ## Hardware
 
@@ -76,10 +142,13 @@ the case is not in the sun.
 | 4 | 12 mm stick-on rubber feet | recesses under the base |
 | 1 | 12 mm momentary push button, panel mount (M12 thread) | power button, back of the body |
 | 1 | CanaKit Raspberry Pi Fan (RSP-FAN, 30 × 30 mm) | under the top vents |
+| 1 | **Pi 5 only:** Raspberry Pi Camera Cable, Standard-Mini, 200 mm | with the camera: camera → Pi. A Pi 5's camera sockets are the small 22-pin kind. A Pi 4's ribbon, with 15 pins at both ends, does not fit them |
+| 1 | **Pi 5 only:** 2-pin header | soldered to the board's J2 pads, for the power button's plug |
 
 All screws thread straight into the plastic (pilot holes are sized for that). The
 button, fan, feet and camera are the same ones the Arcade Wedge case uses; its
-[README](../README.md) has the button and fan wiring.
+[README](../README.md) has the button and fan wiring. A Pi 5 wants Raspberry Pi's
+27 W supply ([Hardware](../README.md#hardware)).
 
 ## Assembly
 
@@ -99,13 +168,21 @@ button, fan, feet and camera are the same ones the Arcade Wedge case uses; its
    camera. The panel's bevelled edge is its top.
 6. Turn the body over. Slide the panel into the two rails behind the front window,
    bevelled edge first, smooth face toward the window, until it stops.
-7. Lay the Pi flat on the four posts in the base, a few mm forward of the holes, with
+7. A Pi 5 gets its J2 header soldered on first ([Power button](#power-button)). Lay
+   the Pi flat on the four posts in the base, a few mm forward of the holes, with
    USB and Ethernet over the low part of the left wall and the microSD card's end
-   toward the chute on the right. Slide it back until USB-C, HDMI and the audio jack
-   sit in their openings, then fit the 4 Pi screws. The card can go in now or later.
-8. Plug the ribbon into the Pi's CAMERA connector, the button's plug onto header pins
-   5 and 6, and the fan's two wires onto pins 4 and 9. Keep the ribbon's slack away
-   from the fan, and every wire out of the chute.
+   toward the chute on the right. Slide it back until USB-C and HDMI (and a Pi 4's
+   audio jack) sit in their openings, then fit the 4 Pi screws. The card can go in
+   now or later.
+8. Plug in the ribbon, the button and the fan:
+
+   | | Pi 4 | Pi 5 |
+   |---|---|---|
+   | Camera's ribbon | the CAMERA socket | either camera socket, CAM/DISP 0 or 1, by the Standard-Mini cable |
+   | Button's plug | header pins 5 and 6 | the J2 header |
+   | Fan's wires | red on pin 4, black on pin 9 | red on pin 4, black on pin 6 |
+
+   Keep the ribbon's slack away from the fan, and every wire out of the chute.
 9. Lower the body onto the base. The panel's bottom edge drops behind the base's front
    wall, and the body's left wall comes down around the USB and Ethernet sockets. Fit
    the 4 base screws.
@@ -116,19 +193,41 @@ button, fan, feet and camera are the same ones the Arcade Wedge case uses; its
 ![microSD opening](preview/microsd.png)
 
 The card goes in and comes out through the opening low in the right side, with the
-case closed. Its end is 23.6 mm in from that side: the board is 85 mm long in a case
-115 mm wide, and its USB and Ethernet sockets have to be at the left wall. Behind the
+case closed. Its end is 23.6 mm in from that side (24.3 mm on a Pi 5): the board is
+85 mm long in a case 115 mm wide, and its USB and Ethernet sockets have to be at the
+left wall. Behind the
 opening a chute in the base runs in to the card: a floor level with the bottom of the
 card's socket, and a wall each side, 20 mm apart. It stops 1 mm short of the card.
 
 - **In:** label down, contacts up, contacts first. Lay the card on the chute's floor
   and push it in with a fingertip until it stops. In CAD a finger up to 19 mm wide and
   16 mm thick reaches the card's end; if yours does not, use the little finger.
-- **Out:** the Pi 4 holds the card by friction only. Its end sticks out 2.4 mm past
-  the board, with room above and below it, but too far in to pinch with fingers.
-  Grip those 2.4 mm with tweezers and draw the card out. A fingernail on its top face,
+- **Out:** the Pi holds the card by friction only. Its end sticks out 2.4 mm past
+  the board (1.7 mm on a Pi 5), with room above and below it, but too far in to
+  pinch with fingers. Grip that end with tweezers and draw the card out. A fingernail on its top face,
   with the hand palm up, may do instead (not tried). Once it is out of the socket it
   lies on the chute's floor, and a fingertip slides it the rest of the way.
+
+On a Pi 5, the board's own power button is just inside the opening as well: on top
+of the board's end, above the card and toward the back of the case, 25.6 mm in from
+the right side. In CAD the finger-shaped rods that reach the card pass it 1.6 mm or
+more away, but a fingertip pressed in toward the back of the opening can reach it,
+and a press starts a Pi 5 that is plugged in. Unplug it first.
+
+## Power button
+
+The button in the back of the body is wired as on the Arcade Wedge, and its
+[Power button](../README.md#power-button) section has the whole of it.
+
+- **Pi 4:** to header pins 5 (GPIO3) and 6 (ground), with `dtoverlay=gpio-shutdown`
+  in `config.txt` ([Pi 4](../README.md#pi-4)).
+- **Pi 5:** to the board's J2 pads, with no setting ([Pi 5](../README.md#pi-5)): a
+  2-pin header soldered to the pads, and the button's plug on it. A Pi 5 is not
+  started again from pins 5 and 6. The pads are at the back edge of the board,
+  between the USB-C socket and the HDMI socket beside it, and the back wall's inner
+  face is 0.4 mm from that edge, as on the Arcade Wedge. Whether a plug on the header
+  clears the wall is not checked: if it does not, bend the header's pins toward the
+  front of the case before soldering, or solder the button's wires to the pads.
 
 ## Fan
 
@@ -151,6 +250,21 @@ working out the strain in them
 By the same sum these arms are strained 0.63 to 0.86 % as the fan goes in: the clips
 that snapped were at 0.85 to 1.05 %, and the Arcade Wedge's arms now are at 0.26 to
 0.35 %. These have not been redrawn, so have the screws ready.
+
+The fan's red wire goes to pin 4 (5 V) on either board. Its black wire goes to
+pin 9 on a Pi 4, where pin 6 is the power button's, and to pin 6 on a Pi 5, whose
+button is on J2 ([Wiring](../README.md#wiring)).
+
+The fan is over the processor of either board: its middle is 7.6 mm from a Pi 4's
+and 2.8 mm from a Pi 5's. A Pi 5 has about a third more heat to lose, and **no Pi 5's
+temperature has been measured in this case** ([A Pi 5 and heat](../README.md#a-pi-5-and-heat)).
+If this fan is not enough, Raspberry Pi's Active Cooler (63.5 × 42.5 mm, 13.7 mm
+tall) fits under everything here, with the case's fan or without: in CAD a block
+13.7 mm tall over the whole board, up to the USB and Ethernet sockets, touches no
+part of the case. The nearest things to it are the walls, 0.4 mm off the board's
+edges as they are for the board itself, the power button, 6.3 mm, the camera,
+18.6 mm, and the fan, 26 mm. Plug the camera's cable into the Pi before the cooler
+goes on.
 
 ## Check before printing the top
 
@@ -189,7 +303,8 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
 - In the slicer: all four plates slice in Bambu Studio 2.9 with the P2S profile, no
   supports, no warnings. Nothing prints in mid-air: the longest bridge is 14 mm
   (the floor of each shoulder-block pocket).
-- **Not printed yet.** The fits that depend on the printer are the press fit of the
+- **Not printed yet**, for either board ([What has been checked for the Pi 5](#what-has-been-checked-for-the-pi-5)).
+  The fits that depend on the printer are the press fit of the
   outline and shoulder blocks (`TRIM_FIT`), the panel in its rails (`FIT`), and the
   fan and camera snap arms.
 - The microSD opening, in CAD: it takes away only the right side's wall (3.2 mm of it
@@ -228,6 +343,7 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
 | `SD_SLOT_W`, `SD_SLOT_TOP` | 20 / 25 | width of the microSD opening and its chute (0 for neither), height of the opening's top |
 | `SD_LEDGE_DROP` | 1.5 | how far under the Pi's board the chute's floor is (see "What has been checked") |
 | `SD_REACH_GAP` | 1.0 | how far short of the card's end the chute stops |
+| `PI_BOARDS` | Pi 4 and Pi 5 | where each board's sockets, processor and microSD card are. The script writes a base and a body for every board listed |
 | `M3_PILOT`, `PI_SCREW_PILOT`, `CAM_SCREW_PILOT` | 2.8 / 2.15 / 1.7 | self-tapping hole sizes |
 
 ## Redrawing the previews
@@ -236,10 +352,23 @@ held. The backup screw holes assume **34.0 × 34.0 mm** spacing (`CAM_HOLE_PITCH
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
         /tmp/mini16_assembled stl preview
 
+That renders every picture, with the Pi 4's parts. The view from behind of the Pi 5's:
+
+    uv run mini16_case.py --assembled /tmp/mini16_assembled_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/mini16_assembled_pi5 stl preview --board 5
+
 ## Where the dimensions come from
 
 - Raspberry Pi 4 Model B: official mechanical drawing
   (<https://datasheets.raspberrypi.com/rpi4/raspberry-pi-4-mechanical-drawing.pdf>).
+- Raspberry Pi 5: official mechanical drawing
+  (<https://datasheets.raspberrypi.com/rpi5/raspberry-pi-5-mechanical-drawing.pdf>) —
+  the same board and holes, USB-C at 11.2 mm, micro-HDMI at 25.8 and 39.2, Ethernet at
+  10.2, USB at 29.1 and 47. The processor, the microSD card and the board's own power
+  button were measured off the drawing, which gives no figure for them. The Active
+  Cooler's size is from its product brief
+  (<https://datasheets.raspberrypi.com/cooling/raspberry-pi-active-cooler-product-brief.pdf>).
 - Camera: InnoMaker CAM-OV5647 manual and repo (<https://github.com/INNO-MAKER/CAM-OV5647>):
   39 × 39 mm board, 4 × Ø2.2 mm holes, M12 lens.
 - Fan: CanaKit Raspberry Pi Fan product page (<https://www.canakit.com/raspberry-pi-fan.html>):

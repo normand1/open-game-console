@@ -30,7 +30,7 @@ cp /tmp/motion-game.json $G        # the menu has read it; put the real entry ba
 sleep 5
 for i in 1 2 3 4 5 6; do
   S=$(pgrep -f "^[^ ]*godot .*--path app" | head -1)
-  echo "driver: $(sudo cat /sys/kernel/debug/dri/fec00000.v3d/bo_stats | tr -s ' \n' ' ') screen ${S:+$(awk '/VmRSS/{print int($2/1024)}' /proc/$S/status) MB} CmaFree $(awk '/CmaFree/{print int($2/1024)}' /proc/meminfo) MB $(vcgencmd measure_temp)"
+  echo "driver: $(sudo sh -c 'cat /sys/kernel/debug/dri/*.v3d/bo_stats' | tr -s ' \n' ' ') screen ${S:+$(awk '/VmRSS/{print int($2/1024)}' /proc/$S/status) MB} CmaFree $(awk '/CmaFree/{print int($2/1024)}' /proc/meminfo) MB $(vcgencmd measure_temp)"
   sleep $(( ($1 - 12) / 6 ))
 done
 echo "sound: $(cat /proc/asound/card*/pcm*p/sub*/status 2>/dev/null | grep -c RUNNING) output running"

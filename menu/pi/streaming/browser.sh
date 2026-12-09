@@ -2,7 +2,7 @@
 # Starts the console's web browser on one page, full screen, for a streaming service.
 # A service's run.sh calls it from its own folder:
 #
-#   sh ../browser.sh ID URL
+#   sh ../browser.sh ID URL [HOST...]
 #
 # ID names the service, and the folder it keeps its own profile in: its sign-in, its
 # cookies and its cache (~/.local/share/console-streaming/ID, or under
@@ -14,10 +14,26 @@
 # questions. The page is left with the console's way out of any game, Home held on a
 # gamepad: session.py stops the browser, which is why its mark of a clean exit is put
 # right here before each start. Otherwise it would open on "Restore pages?".
+#
+# HOSTs, if any are named, are the only places the browser opens a page: in its window
+# or a new one, by a link or by the page's own doing. A page of another host is
+# refused (Chromium says it "has been blocked by an extension"), and Home leaves it.
+# The page may still fetch what it needs from anywhere (pictures, video, the player's
+# own calls): only a whole page is refused. A HOST stands for its subdomains too. It
+# is done by an extension made here in the service's profile (keep-in/), of one rule
+# for Chromium's declarativeNetRequest, given to the browser at each start with no
+# other extension beside it. YouTube Kids keeps to its own site so: its one link out
+# leads to YouTube, which a console set for children leaves out.
 set -eu
 
-id=${1:?"browser.sh ID URL"}
-url=${2:?"browser.sh ID URL"}
+id=${1:?"browser.sh ID URL [HOST...]"}
+url=${2:?"browser.sh ID URL [HOST...]"}
+shift 2
+for host in "$@"; do
+  case "$host" in
+    "" | *[!a-z0-9.-]* | .* | *. | *..*) echo "browser.sh: \"$host\" is not a host's name" >&2; exit 2 ;;
+  esac
+done
 
 browser=$(command -v chromium || command -v chromium-browser || true)
 if [ -z "$browser" ]; then
@@ -46,10 +62,49 @@ agent="Mozilla/5.0 (X11; Linux $(uname -m)) AppleWebKit/537.36 (KHTML, like Geck
 platform=""
 if [ -n "${WAYLAND_DISPLAY:-}" ]; then platform="--ozone-platform=wayland"; fi
 
+# The hosts a page is kept to, as above. Each start writes the extension again, so it
+# is always the hosts named now. The rule that lets a host's pages through comes first
+# (its priority is higher) and the one that refuses every other page second. Chrome's
+# own builds stopped taking --load-extension in version 137, unless a feature puts it
+# back; Chromium takes it as it always did, and is told the same in case.
+features="Translate,MediaRouter"
+keep=""
+if [ $# -gt 0 ]; then
+  keep=$profile/keep-in
+  mkdir -p "$keep"
+  hosts=""
+  for host in "$@"; do hosts="$hosts${hosts:+, }\"$host\""; done
+  cat >"$keep/manifest.json" <<MANIFEST
+{
+  "manifest_version": 3,
+  "name": "Keep $id to its own pages",
+  "version": "1",
+  "description": "Written by the console's browser.sh at each start: pages open only on $*.",
+  "permissions": ["declarativeNetRequest"],
+  "declarative_net_request": {"rule_resources": [{"id": "keep-in", "enabled": true, "path": "rules.json"}]}
+}
+MANIFEST
+  cat >"$keep/rules.json" <<RULES
+[
+  {"id": 1, "priority": 2, "action": {"type": "allow"},
+   "condition": {"requestDomains": [$hosts], "resourceTypes": ["main_frame"]}},
+  {"id": 2, "priority": 1, "action": {"type": "block"},
+   "condition": {"resourceTypes": ["main_frame"]}}
+]
+RULES
+  features="$features,DisableLoadExtensionCommandLineSwitch"
+fi
+
+# The extension's two flags, or none: set as the command's own words, so that a profile
+# whose folder has a space in its name is still one word each.
+if [ -n "$keep" ]; then
+  set -- --load-extension="$keep" --disable-extensions-except="$keep"
+fi
+
 # shellcheck disable=SC2086  # $platform is one word, or none
 exec "$browser" $platform --kiosk --user-data-dir="$profile" --user-agent="$agent" \
   --no-first-run --no-default-browser-check --noerrdialogs --hide-crash-restore-bubble \
   --disable-session-crashed-bubble --disable-notifications --password-store=basic \
-  --disable-features=Translate,MediaRouter --overscroll-history-navigation=0 --disable-pinch \
+  --disable-features="$features" --overscroll-history-navigation=0 --disable-pinch \
   --autoplay-policy=no-user-gesture-required --disk-cache-size=104857600 \
-  ${CONSOLE_BROWSER_FLAGS:-} "$url"
+  "$@" ${CONSOLE_BROWSER_FLAGS:-} "$url"

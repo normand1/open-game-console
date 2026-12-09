@@ -798,6 +798,8 @@ func _draw_choice() -> void:
 			"%d installed" % int(one.get("installed", 0)) if int(one.get("installed", 0)) > 0 else "")
 		if one.get("off", false):  # off on this console: a phone turns it on, from its page
 			note = "Being turned on" if one.get("busy", false) else "Off. A phone turns it on"
+			if not str(one.get("closed", "")).is_empty():  # and on a console set for children, nothing does
+				note = "Closed for children"
 			# How far that has got, as its script says: the stage and the thing in hand in
 			# place of what the source is, and a line along the row for the whole.
 			var progress: Variant = one.get("progress")

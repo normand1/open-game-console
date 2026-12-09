@@ -23,8 +23,8 @@ extends RefCounted
 ##             [3.0, 400, 400, 0], [3.4, 400, 400, 0]],
 ##     ]
 ##
-## The hands have fingers. There is no script for arms: a game that follows arms can
-## be tried with the mouse as a fist, or a stand-in player of its own.
+## The hands have fingers. For a game that follows arms, figures.gd is the same thing
+## with whole players in place of hands: their fists move by a script.
 
 const Tracker := preload("res://addons/console_motion/tracker.gd")
 

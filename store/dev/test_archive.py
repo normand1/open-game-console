@@ -31,6 +31,7 @@ sys.path.insert(0, str(HERE.parent / "pi" / "backend"))
 sys.path.insert(0, str(HERE))
 
 import archive  # noqa: E402
+import catalogue  # noqa: E402
 import gog  # noqa: E402
 import web  # noqa: E402
 from hub import Hub  # noqa: E402
@@ -166,7 +167,7 @@ class World:
                     90000, year="1990")
         self.ia.add("Doom-2", "Doom 2 (MS-DOS)", {"DOOM2.EXE": "MZ", "DOOM2.WAD": "wad"}, "doom2", 50000)
 
-    def open(self, free: int = PLENTY) -> "ArchiveClient":
+    def open(self, free: int = PLENTY, tested: tuple = ()) -> "ArchiveClient":
         source = archive.Archive(home=self.home, games_dir=self.games_dir, log=self.logged.append,
                                  hardware={"board": "Raspberry Pi 4 Model B", "memory": 4}, free_space=lambda: free,
                                  archive=self.ia.base, dosbox=str(self.dosbox))
@@ -175,7 +176,7 @@ class World:
         self.case.addCleanup(server.server_close)
         self.case.addCleanup(server.shutdown)
         self.case.addCleanup(source.close)
-        hub.open(([], ""))
+        hub.open((list(tested), ""))  # the index of tested games, as load_index reads it
         client = ArchiveClient(source, server.server_address[1], hub)
         end = time.monotonic() + 5
         while not client.shelf("popular")["rows"] and not client.state()["notice"] and time.monotonic() < end:
@@ -294,6 +295,51 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(entry["store"]["year"], 1994)
         self.assertFalse(any((self.world.home / "archive" / "downloads").iterdir()))
         self.assertEqual([s["id"] for s in client.state()["sections"]], ["search", "popular", "installed", "az"])
+
+    def test_a_game_tested_on_a_console_has_its_badge_wherever_it_is_listed(self) -> None:
+        """The index of tested games names an Archive game by its identifier
+        (tested-games/, [archive]). That game carries the badge its tests earn on this
+        console and the file's line of controls, on the phone, on the TV and in its menu
+        entry; the rest stay Not tested."""
+        tested = catalogue.checked({
+            "id": "traffic-department-2192-1994", "title": "Traffic Department 2192",
+            "controls": "A fires, Start chooses", "archive": {"id": "msdos_Traffic_Department_2192_1994"},
+            "tested_on": [{"board": "Raspberry Pi 4 Model B", "memory": 4, "date": "2026-11-30",
+                           "os": "Raspberry Pi OS Lite 64-bit (Debian 13)", "result": "Played from a phone."}]})
+        client = self.world.open(tested=[tested])
+        rows = {row["id"]: row for row in client.shelf("popular")["rows"]}
+        row = rows["traffic-department-2192-1994"]
+        self.assertEqual(row["badge"]["level"], "certified")
+        self.assertEqual(row["badge"]["detail"], "Tested on a Raspberry Pi 4 Model B with 4 GB. Played from a phone.")
+        self.assertEqual(row["controls"], "A fires, Start chooses")
+        other = rows["prince-of-persia-1990"]
+        self.assertEqual((other["badge"]["level"], other["controls"]), ("untested", archive.CONTROLS))
+        client.press("/api/install", "traffic-department-2192-1994")
+        client.wait("traffic-department-2192-1994", "installed")
+        self.assertEqual(self.entry("traffic-department-2192-1994")["info"], "A fires, Start chooses")
+        self.assertEqual(client.shelf("installed")["rows"][0]["badge"]["level"], "certified")
+        # With no line of its own, the gamepad's keys, without "Not tested here."
+        again = self.world.open(tested=[dict(tested, controls="")])
+        self.assertEqual(again.row("traffic-department-2192-1994")["controls"], archive.KEYS)
+
+    def test_an_archive_file_in_tested_games_says_only_which_item_and_its_tests(self) -> None:
+        import importlib.util
+        path = HERE.parent.parent / "tested-games" / "build.py"
+        spec = importlib.util.spec_from_file_location("tested_games_build", path)
+        build = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(build)
+        good = (path.parent / "doom-1993.toml").read_text()
+        self.assertEqual(build.entry(path.parent / "doom-1993.toml")["archive"], {"id": "msdos_DOOM_1993"})
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "doom-1993.toml"
+            for text, words in ((good.replace('title = "DOOM"', 'title = "DOOM"\nauthor = "id"'), "does not read: author"),
+                                (good.replace('title = "DOOM"', 'title = "DOOM"\nfree = true'), "does not read: free"),
+                                (good.replace('id = "msdos_DOOM_1993"', 'id = "msdos DOOM"'), "identifier on the Internet"),
+                                (good.replace('[archive]', '[itch]\ngame = 1\n\n[archive]'), "does not read: itch")):
+                file.write_text(text)
+                with self.assertRaises(build.Failed) as raised:
+                    build.entry(file)
+                self.assertIn(words, str(raised.exception))
 
     def conf(self, gid: str) -> str:
         return (self.world.home / "archive" / "games" / gid / "console-dosbox.conf").read_text()

@@ -16,12 +16,15 @@ const QrCode := preload("res://qr_code.gd")
 const Savers := preload("res://savers.gd")
 const Library := preload("res://library.gd")
 const Shelf := preload("res://shelf.gd")
+const Shop := preload("res://shop.gd")
 const Cartridges := preload("res://cartridges.gd")
 const Computers := preload("res://computers.gd")
 const Fetch := preload("res://fetch.gd")
+const ForChildren := preload("res://children.gd")
 ## The console's game menu.
 ##
-## Shows one cartridge per folder in the games directory, in a row (shelf.gd), and lets
+## Shows one cartridge per folder in the games directory, in a row (shelf.gd), or one
+## box per game on a shop's shelf (shop.gd), as the Screen screen sets it, and lets
 ## the player pick one with a keyboard, a gamepad, or a phone (remote.gd). It then quits,
 ## leaving the choice in the file named by --next=PATH for session.py to carry out. A
 ## player can mark favourites, choose the cartridge a game is shown on, list only the
@@ -31,7 +34,11 @@ const Fetch := preload("res://fetch.gd")
 ## animation.
 ##
 ## The first time a console is switched on, the controller guide (guide.gd) comes
-## before the menu. --guide shows it whatever has gone before, --no-guide never.
+## before the menu. --guide shows it whatever has gone before, --no-guide never. After
+## it, and at the first start of a console that has never been asked, comes the
+## question of whether children use the console (children.gd): "For children" in the
+## system menu asks it again, --children opens it at the start, and --no-guide leaves
+## it unasked too.
 ## "Wi-Fi" in the system menu opens the Wi-Fi screen (wifi.gd); --wifi opens it at the
 ## start, for checking it. "Theme" opens the Theme screen (theme.gd), which changes the
 ## colours everything is drawn in; --theme opens it at the start.
@@ -261,6 +268,7 @@ const MENU_ROWS := [
 	{"name": "Theme", "action": "theme"},
 	{"name": "Sound", "action": "sound"},
 	{"name": "Camera", "action": "camera", "shows": "camera"},
+	{"name": "For children", "action": "children"},
 	{"name": "Make a game", "action": "make"},
 	{"name": "Send from a computer", "action": "computer"},
 	{"name": "About", "action": "about"},
@@ -285,6 +293,10 @@ const SAVERS := ["logo", "bounce", "warp", "snake", "bricks", "maze", "dogfight"
 const SAVER_NAMES := {"logo": "Dim logo", "bounce": "Bounce", "warp": "Warp", "snake": "Snake",
 	"bricks": "Bricks", "maze": "Maze", "dogfight": "Dogfight", "town": "Town",
 	"shuffle": "All seven, shuffled"}
+## How the games list shows the games, as the Screen row offers it: a row of cartridges
+## (shelf.gd), or a shop to walk into with each game a box on its shelf (shop.gd).
+const LISTS := ["cartridges", "shop"]
+const LIST_NAMES := {"cartridges": "Cartridges", "shop": "Game shop"}
 const RESET_HOLD := 3.0  # seconds OK is held to erase the console
 ## The look for a newer version as the console starts (--look-for-update): it waits for
 ## a network, and looks again while the network is still coming up.
@@ -307,7 +319,7 @@ const LICENCE_CHARS := 80  # characters a line, about the band's width in the sm
 ## and the skill for the agent (skills/open-game-console in the console's repo, served by
 ## the website). In its QR code, and on the phones as a link.
 const MAKE_ADDRESS := "https://opengameconsole.org/make-a-game"
-const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit"]
+const GUARDED := ["wifi", "screen", "update", "reset", "trust", "restart", "shutdown", "ssh", "exit", "children"]
 const CODE_TRIES := 5  # wrong codes before that phone must wait
 const CODE_WAIT := 60.0  # seconds it waits
 const MENU_ROW := 24.0
@@ -335,7 +347,8 @@ var _selected := 0  # the chosen game, as its place in _games
 var _shown: Array[int] = []  # the games on the shelf now, as places in _games: all, or those a filter leaves
 var _played := {}  # when each game was last started, by id (session.py's played.json)
 var _library: RefCounted  # favourites, each game's cartridge, the Apps filter and the search (library.gd)
-var _shelf: Node3D  # the row of cartridges (shelf.gd)
+var _shelf: Node3D  # the row of cartridges (shelf.gd), or the games shop (shop.gd)
+var _was_entering := false  # the games shop's eye was walking in, at the last frame
 var _shelf_seen := false  # the cartridges have dropped in once
 var _margin_set := -1  # the TV's margin the shelf was last told
 var _searching := false  # a search is being typed
@@ -381,6 +394,7 @@ var _update_looks := 0  # looks begun
 var _update_wait := 0.0  # seconds until the next
 var _usb: RefCounted  # the USB screen (usb.gd), while it is showing
 var _camera: RefCounted  # the Camera screen (camera.gd), while it is showing
+var _children: RefCounted  # the question of whether children use the console (children.gd), while it shows
 var _fetch: RefCounted  # what an entry needs fetched before it starts (fetch.gd), while that is asked or done
 var _fetch_open := false  # its screen shows. A fetch goes on with the screen put away
 var _row_chosen := {}  # the game last chosen in each row of the list: false the games, true the streaming services
@@ -406,9 +420,9 @@ var _card: Control  # the Theme screen's copy of the games list, cut to its fram
 var _card_view: SubViewport  # the shelf in that copy: a second one, standing still
 var _card_shelf: Node3D
 var _card_made := ""  # the colours that one was last made in
-var _screen := {}  # screen.json: {"mode", "margin", "saver", "trying", "was"} (session.py)
+var _screen := {}  # screen.json: {"mode", "margin", "saver", "list", "trying", "was"} (session.py)
 var _screen_open := false  # the Screen screen is showing
-var _screen_row := 0  # 0 the size, 1 the margin, 2 the screen saver
+var _screen_row := 0  # 0 the size, 1 the margin, 2 the screen saver, 3 the games list
 var _screen_size := ""  # the size chosen on that screen, not yet tried
 var _keep_left := -1.0  # seconds left to keep a new size, while asking
 var _reset_step := 0  # the Factory reset screen: 0 not showing, 1 asked once, 2 asked to hold
@@ -494,6 +508,8 @@ func _ready() -> void:
 
 	var select := ""
 	var guide_wanted := not Guide.seen()
+	var setup_wanted := true  # the first start's questions, if they are still to ask
+	var children_wanted := false
 	var wifi_wanted := false
 	var about_wanted := false
 	var make_wanted := false
@@ -511,6 +527,9 @@ func _ready() -> void:
 			guide_wanted = true
 		elif arg == "--no-guide":
 			guide_wanted = false
+			setup_wanted = false
+		elif arg == "--children":
+			children_wanted = true
 		elif arg == "--wifi":
 			wifi_wanted = true
 		elif arg == "--about":
@@ -563,9 +582,10 @@ func _ready() -> void:
 			# Back from a streaming service, the menu opens on its row.
 			_library.streaming = _games[i].streaming
 
-	# The row of cartridges, in 3D under everything drawn here. It shows only while the
-	# games list does (_process), and nothing is drawn in 3D the rest of the time.
-	_shelf = Shelf.new()
+	# The row of cartridges or the shop, in 3D under everything drawn here. It shows
+	# only while the games list does (_process), and nothing is drawn in 3D the rest of
+	# the time.
+	_shelf = _new_shelf()
 	_shelf.visible = false
 	add_child(_shelf)
 	get_viewport().disable_3d = true
@@ -656,7 +676,9 @@ func _ready() -> void:
 	)
 	RenderingServer.set_default_clear_color(FIELD)
 	if guide_wanted:
-		_open_guide(true)
+		_open_guide(true)  # and the question about children after it (_close_guide)
+	elif children_wanted:
+		_open_children(not ForChildren.asked())
 	elif wifi_wanted:
 		_open_wifi()
 	elif about_wanted:
@@ -665,6 +687,10 @@ func _ready() -> void:
 		_open_make()
 	elif theme_wanted:
 		_open_theme()
+	elif setup_wanted and not ForChildren.asked():
+		# A console that had no such question before it was updated is asked at its
+		# first start since, rather than finding YouTube gone with nothing said.
+		_open_children(true)
 	_power_check = About.new(false)
 	if (_blips or sound_wanted) and _sound == null:
 		_sound = IntroSound.new()
@@ -770,6 +796,8 @@ func _load_game(folder: String, dir: String, service: bool) -> bool:
 		# A program it cannot start without, and how that is fetched (fetch.gd), or {}.
 		"needs": {},
 		"wanted": false,  # that program is not on the console yet
+		# false: not for children, and not listed on a console set for them (library.gd).
+		"children": true,
 	}
 	var cover := "cover.png"
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(file))
@@ -780,6 +808,7 @@ func _load_game(folder: String, dir: String, service: bool) -> bool:
 		game.command = str(data.get("command", ""))
 		game.app = game.app or data.get("app") == true
 		game.streaming = service or data.get("streaming") == true
+		game.children = not (data.get("children") is bool and not data.children)
 		if data.get("keys") is Dictionary:
 			game.keys = data["keys"]
 		game.store = Library.from_store(folder, data.get("store"))
@@ -831,7 +860,7 @@ func _write_order() -> void:
 	for row: Array in [[ORDER_FILE, false], [STREAMING_ORDER_FILE, true]]:
 		var lines := PackedStringArray()
 		for game in _games:
-			if game.streaming == row[1]:
+			if game.streaming == row[1] and not (_library.children and game.children == false):
 				lines.append(game.id)
 		var path := folder.path_join(row[0])
 		var file := FileAccess.open(path + ".part", FileAccess.WRITE)
@@ -1071,6 +1100,9 @@ func _tell_phones() -> void:
 	elif _camera != null:
 		var words: Array = _camera.phone_words()
 		_remote.show(words[0], words[1])
+	elif _children != null:
+		var words: Array = _children.phone_words()
+		_remote.show(words[0], words[1])
 	elif _fetch_open:
 		var words: Array = _fetch.phone_words()
 		_remote.show(words[0], words[1])
@@ -1083,7 +1115,8 @@ func _tell_phones() -> void:
 		_remote.show("Erase this console?", "Hold OK for three seconds to erase it all. Back keeps everything.")
 	elif _screen_open:
 		_remote.show("Screen", ["Size: %s" % SCREEN_NAMES[_screen_size], "Margin: %d%%" % _screen.margin,
-			"Screen saver: %s. OK shows it." % SAVER_NAMES[_screen.saver]][_screen_row])
+			"Screen saver: %s. OK shows it." % SAVER_NAMES[_screen.saver],
+			"Games list: %s" % LIST_NAMES[_screen.list]][_screen_row])
 	elif _menu_open:
 		_remote.show("Menu", _row_words(_menu_rows[_menu_row]))
 	elif _games.is_empty() or (_shown.is_empty() and not _library.narrowed() and not _searching):
@@ -1106,8 +1139,8 @@ func _tell_phones() -> void:
 			if _library.streaming and _library.query.strip_edges().is_empty() else " Back lists every game."))
 	else:  # what a phone's own keys have set, as it cannot be read off them
 		var id: String = _games[_selected].id
-		_remote.show(_games[_selected].title, "%sCartridge: %s. OK plays it." % [
-			"Favourite. " if _library.is_favourite(id) else "", Cartridges.NAMES[_library.design_of(id)]])
+		_remote.show(_games[_selected].title, "%s%s. OK plays it." % [
+			"Favourite. " if _library.is_favourite(id) else "", _design_words(id)])
 
 
 ## Every letter of both sizes, rendered before a screen of words asks for them all in
@@ -1130,6 +1163,26 @@ func _close_guide() -> void:
 	Guide.mark_seen()
 	_guide = null
 	_guide_for_hotspot = false
+	if not ForChildren.asked():  # a new console's last question
+		_open_children(true)
+
+
+## The question of whether children use the console. `asking`: it came up by itself.
+func _open_children(asking: bool) -> void:
+	_warm_letters()
+	_children = ForChildren.new(asking)
+
+
+## The answer is kept (children.gd): the list leaves out, or lists again, what is not
+## for children.
+func _close_children() -> void:
+	_children = null
+	var now := ForChildren.on()
+	print("[menu] for children: %s" % ("yes" if now else "no"))
+	if now != _library.children:
+		_library.children = now
+		_restock()
+		_write_order()
 
 
 func _open_wifi() -> void:
@@ -1414,6 +1467,9 @@ func _press(what: String) -> void:
 	elif _camera != null:
 		if _camera.press(what):
 			_camera = null
+	elif _children != null:
+		if _children.press(what):
+			_close_children()
 	elif _theme != null:
 		var closing: bool = _theme.press(what)
 		if _theme.changed:
@@ -1600,6 +1656,8 @@ static func read_screen() -> Dictionary:
 	screen.margin = clampi(int(screen.get("margin", 0)), 0, 10)
 	if not screen.get("saver") in SAVERS:
 		screen.saver = SAVERS[0]
+	if not screen.get("list") in LISTS:
+		screen.list = LISTS[0]
 	return screen
 
 
@@ -1614,24 +1672,28 @@ func _write_screen() -> void:
 	DirAccess.rename_absolute(path + ".part", path)
 
 
-## The Screen screen: up and down choose the size, the margin or the screen saver, left
-## and right change it. The margin shows at once. A new size is tried by session.py (the
-## menu closes and comes back at it), then kept with OK or taken back. OK on the screen
-## saver shows it, until the next press.
+## The Screen screen: up and down choose the size, the margin, the screen saver or the
+## games list's look, left and right change it. The margin shows at once, and so does
+## the look, once the screen is left. A new size is tried by session.py (the menu closes
+## and comes back at it), then kept with OK or taken back. OK on the screen saver shows
+## it, until the next press.
 func _screen_press(what: String) -> void:
 	match what:
 		"up":
-			_screen_row = wrapi(_screen_row - 1, 0, 3)
+			_screen_row = wrapi(_screen_row - 1, 0, 4)
 		"down":
-			_screen_row = wrapi(_screen_row + 1, 0, 3)
+			_screen_row = wrapi(_screen_row + 1, 0, 4)
 		"left", "right":
 			var by := -1 if what == "left" else 1
 			if _screen_row == 0:
 				_screen_size = SCREEN_MODES[wrapi(SCREEN_MODES.find(_screen_size) + by, 0, SCREEN_MODES.size())]
 			elif _screen_row == 1:
 				_screen.margin = clampi(int(_screen.margin) + by, 0, 10)
-			else:
+			elif _screen_row == 2:
 				_screen.saver = SAVERS[wrapi(SAVERS.find(_screen.saver) + by, 0, SAVERS.size())]
+			else:
+				_screen.list = LISTS[wrapi(LISTS.find(_screen.list) + by, 0, LISTS.size())]
+				_swap_shelf()
 		"accept":
 			if _screen_row == 2:
 				_write_screen()
@@ -1733,7 +1795,7 @@ func _restful() -> bool:
 	return _intro < 0.0 and _guide == null and _wifi == null and _about == null and not _make_open and _update == null \
 		and _usb == null and _licences.is_empty() and not _sound_open and _bluetooth == null and _camera == null \
 		and not _screen_open and _theme == null and _keep_left < 0.0 and _reset_step == 0 and _leaving < 0.0 \
-		and not _fetch_open
+		and not _fetch_open and _children == null
 
 
 ## The TV showing something else, or off (tv_remote.py and cec_watch.py leave
@@ -1880,6 +1942,9 @@ func _choose_row(row: Dictionary) -> void:
 			if _camera == null:
 				_warm_letters()
 				_camera = Camera.new()
+		"children":
+			_menu_open = false
+			_open_children(false)
 		"usb":
 			_menu_open = false
 			if _usb == null:
@@ -1924,6 +1989,8 @@ func _choose_row(row: Dictionary) -> void:
 ## What a row says, with its setting where it has one: on the TV beside it, and on
 ## the phones after it.
 func _row_value(row: Dictionary) -> String:
+	if row.action == "children":
+		return "Yes" if _library.children else "No"
 	if row.action == "ssh":
 		if _ssh_wait > 0.0:
 			return "Turning off" if _ssh == "on" else "Turning on"
@@ -2286,9 +2353,43 @@ func _finish() -> void:
 
 
 ## How long the menu takes to go: a moment, or for a game the time its cartridge takes
-## to reach its deck.
+## to reach its deck, or its box to open.
 func _leave_for() -> float:
-	return Shelf.LAUNCH_FOR if _shelf.launching() else LEAVE_FOR
+	return _shelf.LAUNCH_FOR if _shelf.launching() else LEAVE_FOR
+
+
+## The games list's look the Screen screen has set: a new row of cartridges, or a new
+## shop.
+func _new_shelf() -> Node3D:
+	return Shop.new() if _screen.get("list") == "shop" else Shelf.new()
+
+
+## The look changed on the Screen screen: the new one takes the old one's place, with
+## every game, and plays its way in when the list next shows.
+func _swap_shelf() -> void:
+	var old := _shelf
+	remove_child(old)
+	old.queue_free()
+	_shelf = _new_shelf()
+	_shelf.visible = false
+	add_child(_shelf)
+	_shelf_seen = false
+	_margin_set = -1
+	_shelf.set_colours(_colours)
+	_fill(_shelf)
+
+
+## What Up and Down have set for a game, in words: its cartridge, or its box in the shop.
+func _design_words(id: String) -> String:
+	var design: String = _library.design_of(id)
+	if _shelf is Shop:
+		return "%s: %s" % [Shop.WORD, Shop.NAMES.get(design, design)]
+	return "Cartridge: %s" % Cartridges.NAMES[design]
+
+
+## The shop's eye is walking in to the shelf: the list's words wait for it.
+func _entering() -> bool:
+	return _shelf.get("entering") == true
 
 
 ## Whether the games list is what the screen shows (the system menu or a question may
@@ -2297,7 +2398,7 @@ func _list_showing() -> bool:
 	return not _resting and _pad_setup == null and _licences.is_empty() and not _sound_open \
 		and _bluetooth == null and _guide == null and _wifi == null and _about == null and not _make_open \
 		and not _screen_open and _reset_step == 0 and _update == null and _usb == null \
-		and _camera == null and _theme == null and not _fetch_open \
+		and _camera == null and _theme == null and not _fetch_open and _children == null \
 		and (_intro < 0.0 or _intro - _logo_at >= GROW_AT + GROW_FOR)
 
 
@@ -2320,10 +2421,13 @@ func _run_shelf(delta: float) -> void:
 	if _opening == null and OS.low_processor_usage_mode == lively:
 		OS.low_processor_usage_mode = not lively
 	if showing:
-		var clunk: bool = _shelf.launching() and _leaving < Shelf.LAUNCH_HOME
+		var clunk: bool = _shelf.launching() and _leaving < _shelf.LAUNCH_HOME
 		_shelf.step(delta)
-		if clunk and _leaving + delta >= Shelf.LAUNCH_HOME and _blips and _sound != null:
+		if clunk and _leaving + delta >= _shelf.LAUNCH_HOME and _blips and _sound != null:
 			_sound.play("land", -8.0)
+		if _entering() != _was_entering:  # the shop's eye has reached the shelf
+			_was_entering = not _was_entering
+			_canvas.queue_redraw()
 	if OS.has_environment("CONSOLE_SHELF_TRACE"):
 		_trace_shelf(delta, showing)
 
@@ -2652,13 +2756,15 @@ func _draw_screen() -> void:
 		_draw_usb(bleed)
 	elif _camera != null:
 		_draw_camera(bleed)
+	elif _children != null:
+		_draw_children(bleed, band)
 	elif _theme != null:
 		_draw_theme(bleed)
 	elif _fetch_open:
 		_draw_fetch(bleed)
 	# The games list: its words, over the shelf. A game that is starting has the screen
-	# to its cartridge.
-	if band >= 1.0 and _list_showing() and not _shelf.launching():
+	# to its cartridge, and the shop's eye walking in has it to the shop.
+	if band >= 1.0 and _list_showing() and not _shelf.launching() and not _entering():
 		_draw_list()
 		_draw_phone_code()
 		if not _notice.is_empty():
@@ -3001,7 +3107,7 @@ func _draw_footer() -> void:
 	if _searching:
 		return
 	if some and not _games[_selected].streaming:  # a streaming service stays on its tape
-		x = _hint(x, [UP, DOWN], "Cartridge: %s" % Cartridges.NAMES[_library.design_of(_games[_selected].id)])
+		x = _hint(x, [UP, DOWN], _design_words(_games[_selected].id))
 	if _library.narrowed():
 		var all := "All games"
 		if _library.streaming:
@@ -3340,6 +3446,11 @@ func _watch_network(delta: float) -> void:
 			if answer.get("why") == "raised":
 				if _wifi != null:  # left open with no network, and nobody to press anything
 					_close_wifi()
+				if _children != null and _children.asking:
+					# It came up by itself, and a console with no network and only phones
+					# could not answer it: the guide joins a phone first, and asks it
+					# again as it closes.
+					_children = null
 				if _guide == null and _nothing_open():
 					if _resting:
 						_wake()
@@ -3676,6 +3787,34 @@ func _draw_sound(bleed: Rect2) -> void:
 	_hint(x, [_button("back")], "Done")
 
 
+# ------------------------------------------------------------ the For children screen
+
+## The question, Yes and No under it, and what the one chosen does. Asked by itself,
+## it says where to change the answer later.
+func _draw_children(bleed: Rect2, band: float) -> void:
+	_draw_band(bleed, band, GUIDE_BAND_TOP, GUIDE_BAND_HEIGHT)
+	if band < 1.0:
+		return
+	_text(_big, BIG, _children.title(), 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
+	for i in 2:
+		var top := GUIDE_BAND_TOP + 40.0 + i * 30.0
+		var colour := BONE
+		if i == _children.row:
+			_box(240.0, top - 19.0, 160.0, 26.0, BONE)
+			colour = SHELL
+		_text(_small, SMALL, "Yes" if i == ForChildren.YES else "No", 320.0, top, colour, 0)
+	var lines := _wrap(_children.does(), 460.0, 3)
+	for i in lines.size():
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 116.0 + i * TEXT_LINE, MIST, 0)
+	if _children.asking:
+		_text(_small, SMALL, "Menu, then For children, changes it at any time.", 320.0,
+			GUIDE_BAND_TOP + 186.0, BONE, 0)
+	var x := _hint(24.0, [UP, DOWN], "Yes or no")
+	x = _hint(x, [_button("accept")], "Done")
+	if not _children.asking:
+		_hint(x, [_button("back")], "Leave it as it was")
+
+
 # ------------------------------------------------------------------ the Theme screen
 
 # The theme and its five colours down the left, the copy of the games list on the right.
@@ -3740,7 +3879,7 @@ func _open_theme() -> void:
 	_card_view.transparent_bg = true
 	_card_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_card.add_child(_card_view)
-	_card_shelf = Shelf.new()
+	_card_shelf = _new_shelf()
 	_card_shelf.still = true
 	_card_view.add_child(_card_shelf)
 	_card_made = ""
@@ -4088,7 +4227,7 @@ func _draw_camera(bleed: Rect2) -> void:
 func _nothing_open() -> bool:
 	return _guide == null and _wifi == null and _about == null and not _make_open and _update == null and not _screen_open \
 		and _camera == null and _theme == null and _reset_step == 0 and _keep_left < 0.0 and _phone_code.is_empty() and not _menu_open \
-		and not _searching and _intro < 0.0 and _leaving < 0.0 and not _fetch_open
+		and not _searching and _intro < 0.0 and _leaving < 0.0 and not _fetch_open and _children == null
 
 
 ## The USB disks plugged in now (sda, sdb...), from the kernel's list.
@@ -4351,9 +4490,10 @@ func _draw_screen_settings(bleed: Rect2) -> void:
 	_corner_marks(Rect2(bleed.position / U, bleed.size / U), BEZEL)  # bleed is in pixels
 	_text(_big, BIG, "Screen", 320.0, GUIDE_TITLE_BASELINE, BONE, 0)
 	var rows := [["Size", SCREEN_NAMES[_screen_size] + ("" if _screen_size == _screen.mode else "  (OK tries it)")],
-		["Margin", "%d%%" % _screen.margin], ["Screen saver", SAVER_NAMES[_screen.saver]]]
+		["Margin", "%d%%" % _screen.margin], ["Screen saver", SAVER_NAMES[_screen.saver]],
+		["Games list", LIST_NAMES[_screen.list]]]
 	for i in rows.size():
-		var top := GUIDE_BAND_TOP + 40.0 + i * 30.0
+		var top := GUIDE_BAND_TOP + 40.0 + i * 28.0
 		var colour := BONE
 		if i == _screen_row:
 			_box(170.0, top - 19.0, 300.0, 26.0, BONE)
@@ -4363,9 +4503,11 @@ func _draw_screen_settings(bleed: Rect2) -> void:
 	var words := "Each red corner should show whole. If the TV cuts one off, raise the margin until the white corners do."
 	if _screen_row == 2:
 		words = "After five minutes with nothing pressed the menu rests, and shows this. Any button wakes it."
+	elif _screen_row == 3:
+		words = "How the games are shown: a row of cartridges, or a shop to walk into, each game a box on its shelf."
 	var lines := _wrap(words, 420.0, 3)
 	for i in lines.size():
-		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 136.0 + i * TEXT_LINE, MIST, 0)
+		_text(_small, SMALL, lines[i], 320.0, GUIDE_BAND_TOP + 156.0 + i * TEXT_LINE, MIST, 0)
 	var x := _hint(24.0, [UP, DOWN], "Choose")
 	x = _hint(x, [LEFT, RIGHT], "Change")
 	if _screen_row == 2:

@@ -191,6 +191,46 @@ EOF
 done
 (cd "$STREAMING/youtube" && run sh run.sh) >"$WORK/out" 2>&1
 check "youtube: the page is YouTube's own for TVs" [ "$(tail -1 "$STARTED")" = "https://www.youtube.com/tv" ]
+check "youtube: kept to no hosts, so no extension" lacks "--load-extension" "$STARTED"
+check "youtube: and the features as they were" has "--disable-features=Translate,MediaRouter" "$STARTED"
+check "youtube: not for children" python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["children"] is False' "$STREAMING/youtube/game.json"
+
+# ------------------------------------------------- a page kept to its own hosts
+(cd "$STREAMING/youtube-kids" && run sh run.sh) >"$WORK/out" 2>&1
+keep=$WORK/home/.local/share/console-streaming/youtube-kids/keep-in
+check "youtube-kids: the page is YouTube Kids' own site" [ "$(tail -1 "$STARTED")" = "https://www.youtubekids.com/" ]
+check "youtube-kids: for children, as an entry that says nothing is" \
+  python3 -c 'import json, sys; assert "children" not in json.load(open(sys.argv[1]))' "$STREAMING/youtube-kids/game.json"
+check "youtube-kids: phones open on the touchpad" \
+  python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))["input"][0] == "mouse"' "$STREAMING/youtube-kids/game.json"
+check "youtube-kids: the browser is given the extension that keeps it in, and no other" \
+  sh -c "grep -qxF -- '--load-extension=$keep' '$STARTED' && grep -qxF -- '--disable-extensions-except=$keep' '$STARTED'"
+check "youtube-kids: and told to take it, as Chrome's own builds no longer do by themselves" \
+  has "--disable-features=Translate,MediaRouter,DisableLoadExtensionCommandLineSwitch" "$STARTED"
+check "youtube-kids: the extension's rules let its hosts' pages through and refuse every other page" \
+  python3 - "$keep" <<'EOF'
+import json, sys
+from pathlib import Path
+keep = Path(sys.argv[1])
+manifest = json.loads((keep / "manifest.json").read_text())
+assert manifest["manifest_version"] == 3 and manifest["permissions"] == ["declarativeNetRequest"]
+assert manifest["declarative_net_request"]["rule_resources"][0]["path"] == "rules.json"
+allow, block = json.loads((keep / "rules.json").read_text())
+assert allow["action"]["type"] == "allow" and block["action"]["type"] == "block"
+assert allow["priority"] > block["priority"]
+assert allow["condition"]["requestDomains"] == ["youtubekids.com", "accounts.google.com", "accounts.youtube.com"]
+assert allow["condition"]["resourceTypes"] == block["condition"]["resourceTypes"] == ["main_frame"]
+assert set(block["condition"]) == {"resourceTypes"}  # every page, whatever its host
+EOF
+(cd "$STREAMING/youtube" && run sh ../browser.sh spaced "https://example.org/" example.org) >"$WORK/out" 2>&1
+check "a host is written once, as it was named" \
+  python3 -c 'import json, sys; assert json.load(open(sys.argv[1]))[0]["condition"]["requestDomains"] == ["example.org"]' \
+  "$WORK/home/.local/share/console-streaming/spaced/keep-in/rules.json"
+for bad in "Example.org" "example.org/path" ".example.org" "example..org" "" "x\"y"; do
+  rm -f "$STARTED"
+  (cd "$STREAMING/youtube" && run sh ../browser.sh tube "https://example.org/" "$bad") >"$WORK/out" 2>&1
+  check "a host's name of \"$bad\" is refused, and nothing started" sh -c "[ $? -eq 2 ] && [ ! -e '$STARTED' ]"
+done
 
 echo "$((ran - failed)) of $ran tests passed"
 [ "$failed" -eq 0 ]

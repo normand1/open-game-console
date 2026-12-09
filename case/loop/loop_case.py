@@ -3,13 +3,17 @@
 # dependencies = ["build123d"]
 # ///
 """
-OPEN LOOP - Raspberry Pi 4 Model B case with no walls: two hoops of tube on a tray, a
-pegboard hung between the back hoop's legs by four orange straps, and the Pi standing
-upright on the pegboard in the open (parametric CAD source).
+OPEN LOOP - Raspberry Pi 4 Model B or Raspberry Pi 5 case with no walls: two hoops of
+tube on a tray, a pegboard hung between the back hoop's legs by four orange straps, and
+the Pi standing upright on the pegboard in the open (parametric CAD source).
 
 Regenerate every output file with:
 
     uv run loop_case.py
+
+Nothing here is cut for a socket, so the printed parts are the same for both boards.
+Only the assembled STEP file, which carries a reference board, is written once for each
+(loop_assembly_pi4.step, loop_assembly_pi5.step).
 
 Printed parts (all print without supports):
     hoop_front  cream     the hoop in front of the Pi.  Printed lying on the flat along its back
@@ -92,9 +96,25 @@ STRAP_T, STRAP_H = 3.0, 8.0
 STRAP_X = (20.0, 60.5)   # from here to here, on the +X side
 PIP, PIP_H = 3.7, 2.6    # each pip: its side, and how far it reaches into the hole (0.4 short of the face)
 
-# ---- Raspberry Pi 4 Model B --------------------------------------------------
+# ---- Raspberry Pi 4 Model B and Raspberry Pi 5 (official mechanical drawings) ----
+# Both boards are 85 x 56 mm with the same four holes.  Board coordinates, mm: x from
+# the microSD end along the USB-C / HDMI edge, y from that edge.
 PI_L, PI_W, PI_T = 85.0, 56.0, 1.5
 PI_HOLES = [(3.5, 3.5), (61.5, 3.5), (3.5, 52.5), (61.5, 52.5)]   # 58 x 49
+# Where the two differ (the Arcade Wedge's figures): socket centres, the height of a
+# micro-HDMI socket, the middle of the processor, and the microSD card under the board
+# (the middle of the card in y, and how far its end stands out past the board's edge).
+# In this case they move only the reference board: nothing printed follows them.
+PI_BOARDS = {
+    4: {"name": "Raspberry Pi 4 Model B",
+        "usb": (9.0, 27.0), "eth": 45.75,
+        "usbc": 11.2, "hdmi": (26.0, 39.5), "hdmi_h": 3.0, "av": 54.0,
+        "soc": (29.25, 32.5), "sd": (28.0, 2.4)},
+    5: {"name": "Raspberry Pi 5",
+        "usb": (29.1, 47.0), "eth": 10.2,                  # Ethernet and USB change places
+        "usbc": 11.2, "hdmi": (25.8, 39.2), "hdmi_h": 3.4, "av": None,   # no audio socket
+        "soc": (33.1, 22.9), "sd": (27.7, 1.7)},           # both measured off the drawing
+}
 PI_USB_OVERHANG = 3.0    # USB / Ethernet shells past the PCB edge
 PI_X0 = -44.0            # the board's microSD end
 PI_Z0 = 56.0             # the board's lower edge: the one with USB-C, HDMI and audio
@@ -116,7 +136,8 @@ FAN_T_MAX = 7.6          # thickest fan the card takes
 FAN_SLOT = FAN_T_MAX + 0.2
 FAN_FIT = 0.2            # side clearance
 FAN_GRIP = 0.25          # two ridges that pinch the fan so it cannot rattle
-CPU = (29.5, 32.5)       # the processor's middle, on the Pi's board
+CPU = (29.5, 32.5)       # a Pi 4's processor's middle, on the board: the fan is placed by it.
+                         # It stays there for a Pi 5, whose processor is 8.4 mm from the fan's middle
 FAN_DROP = 2.0           # the fan's middle is this far below it, clear of the header's plugs
 CARD_D = 23.5            # back of the card above the pegboard's face: 2.5 mm over the pins of the Pi's header
 CARD_WALL = 2.0
@@ -531,25 +552,34 @@ def make_backer():
 # ============================================================================
 # REFERENCE MODELS (fit checking and the preview only - not printed)
 # ============================================================================
-def make_pi():
+def make_pi(pi=PI_BOARDS[4]):
     def blk(x0, x1, y0, y1, z0, z1):          # box given in Pi board coordinates
         (cx0, cz0), (cx1, cz1) = pi_xz(x0, y0), pi_xz(x1, y1)
         return face_box(cx0, cx1, cz0, cz1, PI_D + z0, PI_D + z1)
     cx, cz = pi_xz(PI_L / 2, PI_W / 2)
     parts = [face_solid(Pos(cx, cz) * RectangleRounded(PI_L, PI_W, 3.0), PI_LIFT, PI_D)]   # PCB
-    for yp in (9.0, 27.0):                                           # USB-A stacks
+    for yp in pi["usb"]:                                             # USB-A stacks
         parts.append(blk(PI_L - 14.4, PI_L + 3.0, yp - 6.6, yp + 6.6, 0, 16.0))
-    parts.append(blk(PI_L - 18.2, PI_L + 3.0, 45.75 - 8.0, 45.75 + 8.0, 0, 13.5))   # Ethernet
-    parts.append(blk(11.2 - 4.5, 11.2 + 4.5, -1.6, 6.0, 0, 3.2))    # USB-C
-    for xp in (26.0, 39.5):
-        parts.append(blk(xp - 3.3, xp + 3.3, -1.6, 6.0, 0, 3.0))    # micro-HDMI
-    parts.append(blk(54.0 - 3.0, 54.0 + 3.0, 0.0, 12.0, 0, 6.0))    # AV jack body
-    jx, jz = pi_xz(54.0, 0)
-    parts.append(Pos(jx, Y_FACE - PI_D - 3.0, jz - 2.7) * Cylinder(3.0, 2.7, align=(C, C, MIN)))   # ... and its barrel
+    eth, usbc, av = pi["eth"], pi["usbc"], pi["av"]
+    parts.append(blk(PI_L - 18.2, PI_L + 3.0, eth - 8.0, eth + 8.0, 0, 13.5))   # Ethernet
+    parts.append(blk(usbc - 4.5, usbc + 4.5, -1.6, 6.0, 0, 3.2))    # USB-C
+    for xp in pi["hdmi"]:
+        parts.append(blk(xp - 3.3, xp + 3.3, -1.6, 6.0, 0, pi["hdmi_h"]))   # micro-HDMI
+    if av is not None:
+        parts.append(blk(av - 3.0, av + 3.0, 0.0, 12.0, 0, 6.0))    # AV jack body
+        jx, jz = pi_xz(av, 0)
+        parts.append(Pos(jx, Y_FACE - PI_D - 3.0, jz - 2.7) * Cylinder(3.0, 2.7, align=(C, C, MIN)))   # ... and its barrel
     parts.append(blk(7.2, 57.8, 50.0, 55.0, 0, 8.5))                # GPIO header
-    parts.append(blk(2.0, 5.0, 17.0, 39.0, 0, 5.5))                 # display connector
-    parts.append(blk(43.5, 46.5, 0.5, 22.5, 0, 5.5))                # camera connector
-    parts.append(blk(-2.4, 12.0, 22.0, 34.0, -PI_T - 2.0, -PI_T))   # microSD + card
+    if av is not None:                                               # a Pi 4's display and camera connectors
+        parts.append(blk(2.0, 5.0, 17.0, 39.0, 0, 5.5))
+        parts.append(blk(43.5, 46.5, 0.5, 22.5, 0, 5.5))
+    else:                                                            # a Pi 5's two camera sockets
+        for xp in (48.7, 54.9):
+            parts.append(blk(xp - 1.6, xp + 1.6, 0.7, 16.2, 0, 4.1))
+        parts.append(blk(0.4, 3.0, 16.1, 20.8, 0, 4.1))             # and its power button, on the
+        parts.append(blk(-0.45, 0.4, 17.4, 19.5, 0.6, 2.7))         # microSD end (measured off the drawing)
+    sd_y, sd_out = pi["sd"]
+    parts.append(blk(-sd_out, 12.0, sd_y - 6.0, sd_y + 6.0, -PI_T - 2.0, -PI_T))   # microSD + card
     return union(parts)
 
 
@@ -686,8 +716,9 @@ def write_plate(path, printable, layout, items):
     mesher.write(str(path))
 
 
-def reference_parts():
-    refs = [("ref_raspberry_pi_4", make_pi(), (0.1, 0.5, 0.2)), ("ref_fan", make_fan(), (0.2, 0.2, 0.22))]
+def reference_parts(model=4):
+    refs = [(f"ref_raspberry_pi_{model}", make_pi(PI_BOARDS[model]), (0.1, 0.5, 0.2)),
+            ("ref_fan", make_fan(), (0.2, 0.2, 0.22))]
     if SWITCH_HOLE_D > 0:
         refs.append(("ref_power_button", make_switch(), (0.75, 0.75, 0.78)))
     return refs
@@ -709,27 +740,32 @@ def main():
     for plate, (layout, items) in PLATES.items():
         write_plate(out / "3mf" / f"{plate}.3mf", printable, layout, items)
 
-    # assembled STEP (for Fusion / FreeCAD / Onshape) + reference parts
-    kids = []
-    for name, shape in parts.items():
-        shape.label = name
-        shape.color = Color(*color_of(name))
-        kids.append(shape)
-    for name, shape, col in reference_parts():
-        shape.label = name
-        shape.color = Color(*col)
-        kids.append(shape)
-    export_step(Compound(children=kids, label="loop"), str(out / "step" / "loop_assembly.step"))
+    # assembled STEP (for Fusion / FreeCAD / Onshape) + reference parts, once for each
+    # board: the printed parts are the same in both, the reference board is not
+    for model in PI_BOARDS:
+        kids = []
+        for name, shape in parts.items():
+            shape.label = name
+            shape.color = Color(*color_of(name))
+            kids.append(shape)
+        for name, shape, col in reference_parts(model):
+            shape.label = name
+            shape.color = Color(*col)
+            kids.append(shape)
+        export_step(Compound(children=kids, label=f"loop_pi{model}"), str(out / "step" / f"loop_assembly_pi{model}.step"))
     print("written to", out)
 
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "--assembled":
-        # assembled-position STLs for rendering: uv run loop_case.py --assembled DIR
+        # assembled-position STLs for rendering: uv run loop_case.py --assembled DIR [--board 4|5]
         dst = Path(sys.argv[2])
+        model = int(sys.argv[sys.argv.index("--board") + 1]) if "--board" in sys.argv else 4
+        if model not in PI_BOARDS:
+            sys.exit(f"no board {model}: choose from {list(PI_BOARDS)}")
         dst.mkdir(parents=True, exist_ok=True)
         shapes = build()
-        for name, shape, _ in reference_parts():
+        for name, shape, _ in reference_parts(model):
             shapes[name] = shape
         shapes["ref_feet"], shapes["ref_screws"] = make_hardware()
         for name, shape in shapes.items():

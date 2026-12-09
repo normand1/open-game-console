@@ -1,12 +1,18 @@
 """
 Renders the pictures in preview/ with Blender (4.x).
 
-    uv run cottage_case.py --assembled /tmp/cottage_assembled
+    uv run cottage_case.py --assembled /tmp/cottage_pi4
     /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
-        /tmp/cottage_assembled stl preview [view ...]
+        /tmp/cottage_pi4 stl preview [view ...]
+    uv run cottage_case.py --assembled /tmp/cottage_pi5 --board 5
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P render_previews.py -- \
+        /tmp/cottage_pi5 stl preview rear card inside
 
 Arguments after `--`: the folder of assembled-position STLs, the folder of print-orientation
 STLs, the output folder, then optionally the names of the views to render (default: all).
+The board is the one in the assembled folder (its ref_raspberry_pi_4 or _5).  The views
+that show the sockets (BOARD_VIEWS) are written with the board in their names,
+rear_pi4.png and so on; the others show the Pi 4's parts.
 """
 import sys
 from math import radians
@@ -18,6 +24,9 @@ from mathutils import Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 ASSEMBLED, PRINT, OUT = Path(args[0]), Path(args[1]), Path(args[2])
 ONLY = set(args[3:])
+PI_REF = next(ASSEMBLED.glob("ref_raspberry_pi_*.stl")).stem   # ref_raspberry_pi_4 or _5
+BOARD = int(PI_REF.rsplit("_", 1)[1])
+BOARD_VIEWS = {"rear", "card", "inside"}
 S = 0.01                                   # 1 Blender unit = 100 mm
 
 
@@ -44,7 +53,7 @@ MATERIALS = {
 PREFIX_MATERIAL = [("base", "black"), ("walls", "white"), ("attic", "white"), ("roof", "purple"),
                    ("door", "blue"), ("shutter", "blue"), ("moon", "gold"),
                    ("ref_fan", "rubber"), ("ref_feet", "rubber"), ("ref_screws", "metal"),
-                   ("ref_power_button", "metal"), ("ref_raspberry_pi_4", "pcb")]
+                   ("ref_power_button", "metal"), ("ref_raspberry_pi", "pcb")]
 
 
 def part_material(name):
@@ -128,6 +137,8 @@ def render(name):
     light((3.0, -4.0, 5.0), 260, 4.0)       # key
     light((-4.5, -2.0, 3.0), 70, 5.0)       # fill
     light((0.5, 4.0, 4.0), 90, 4.0)         # rim
+    if name in BOARD_VIEWS:
+        name = f"{name}_pi{BOARD}"
     bpy.context.scene.render.filepath = str(OUT / f"{name}.png")
     bpy.ops.render.render(write_still=True)
 
@@ -140,7 +151,7 @@ def want(name):
 PITCH = 25.64                              # the roof's slope, degrees (PITCH_DEG in cottage_case.py)
 FRONT = ["door", "shutter", "shutter_2", "moon"]
 CASE = ["base", "walls", "attic", "roof"] + FRONT
-INSIDE = ["ref_raspberry_pi_4", "ref_fan", "ref_power_button"]
+INSIDE = [PI_REF, "ref_fan", "ref_power_button"]
 
 # hero view: the concept picture's angle, seen in a mirror (see the README)
 if want("assembled"):
@@ -186,7 +197,7 @@ if want("top"):
 
 if want("exploded"):
     reset()
-    lift = {"ref_feet": (0, -16), "base": (0, 0), "ref_raspberry_pi_4": (0, 24), "walls": (0, 66),
+    lift = {"ref_feet": (0, -16), "base": (0, 0), PI_REF: (0, 24), "walls": (0, 66),
             "ref_power_button": (0, 66), "door": (26, 66), "shutter": (26, 66), "shutter_2": (26, 66), "moon": (48, 66),
             "ref_fan": (0, 106), "attic": (0, 122), "roof": (0, 166)}
     for part, (dy, dz) in lift.items():
@@ -199,7 +210,7 @@ if want("inside"):
     # the base with the Pi on it; the walls turned over; the attic block lying on one
     # slope with the fan in its pocket
     reset()
-    for part in ["base", "ref_feet", "ref_raspberry_pi_4"]:
+    for part in ["base", "ref_feet", PI_REF]:
         load(ASSEMBLED, part, offset=(-62, -52, 0))
     turned = [load(ASSEMBLED, part) for part in ("walls", "ref_power_button")]
     for obj in turned:
@@ -222,8 +233,8 @@ if want("print_plates"):
     # every printed part, as it lies on the bed
     reset()
     load(PRINT, "roof", offset=(0, 112, 0))
-    load(PRINT, "base", offset=(-62, 34, 0))
-    load(PRINT, "walls", offset=(60, 34, 0))
+    load(PRINT, "base_pi4", offset=(-62, 34, 0), as_name="base")
+    load(PRINT, "walls_pi4", offset=(60, 34, 0), as_name="walls")
     load(PRINT, "attic", offset=(-62, -48, 0))
     load(PRINT, "door", offset=(16, -44, 0))
     load(PRINT, "shutter", offset=(46, -44, 0))

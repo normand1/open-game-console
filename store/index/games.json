@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Open Game Console: tested games",
-  "updated": "2026-11-23",
+  "updated": "2026-11-30",
   "games": [
     {
       "id": "simons-quest-revamped",
@@ -53,6 +53,86 @@
         }
       ],
       "tested": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder."
+    },
+    {
+      "id": "disneys-aladdin-1994",
+      "title": "Disney's Aladdin",
+      "controls": "A Ctrl, B Alt, X Space, Y Shift; Start (Enter) passes its manual question",
+      "archive": {
+        "id": "msdos_Disneys_Aladdin_1994"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-29",
+          "result": "Reached play from the menu: 38 frames a second running, with sound.",
+          "note": "It asks for a word from its manual, and Enter lets it through."
+        },
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Reached play from the menu: 47 frames a second running in the first level, with sound.",
+          "note": "Not played to a level's end."
+        }
+      ],
+      "tested": "Reached play from the menu: 38 frames a second running, with sound."
+    },
+    {
+      "id": "doom-1993",
+      "title": "DOOM",
+      "controls": "A fires, X opens, B strafes, Y runs; the Keyboard types its first menu's digit",
+      "archive": {
+        "id": "msdos_DOOM_1993"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-29",
+          "result": "Reached play from the menu: 30 frames a second in E1M1, DOOM's own limit being 35. Its Gravis Ultrasound music and sound played throughout.",
+          "note": "It asks for a digit for its sound card before it starts, which the phone's Keyboard types."
+        },
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Reached play from the menu: 22 frames a second turning in E1M1, with its Gravis Ultrasound music throughout. Its own benchmark ran at 21.",
+          "note": "Not played to a level's end."
+        }
+      ],
+      "tested": "Reached play from the menu: 30 frames a second in E1M1, DOOM's own limit being 35. Its Gravis Ultrasound music and sound played throughout."
+    },
+    {
+      "id": "duke3d-dos",
+      "title": "Duke Nukem 3D",
+      "controls": "A fires, X opens, B strafes, Y runs",
+      "archive": {
+        "id": "DUKE3D_DOS"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-29",
+          "result": "Reached play from the menu: 42 frames a second in the first level, with sound."
+        },
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Reached play from the menu: 20 frames a second turning in the first level, with sound throughout.",
+          "note": "Not played to a level's end."
+        }
+      ],
+      "tested": "Reached play from the menu: 42 frames a second in the first level, with sound."
     },
     {
       "id": "freedoom-phase-1",
@@ -345,6 +425,57 @@
         }
       ],
       "tested": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator."
+    },
+    {
+      "id": "tomb-raider-1996",
+      "title": "Tomb Raider",
+      "archive": {
+        "id": "tomb_raider_1996"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-29",
+          "result": "Its launcher, opening film and first level from the menu, at 37 frames a second, with sound. No CD music."
+        },
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Reached Lara's Home from the menu: 12 to 13 frames a second turning: slow. Sound as it should be. No CD music.",
+          "note": "Not played to a level's end."
+        }
+      ],
+      "tested": "Its launcher, opening film and first level from the menu, at 37 frames a second, with sound. No CD music."
+    },
+    {
+      "id": "wolfenstein-3d-1992",
+      "title": "Wolfenstein 3D",
+      "controls": "A fires, X opens, B strafes, Y runs",
+      "archive": {
+        "id": "msdos_Wolfenstein_3D_1992"
+      },
+      "tested_on": [
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Downloaded and started from the menu: 60 frames a second, every second, turning and walking at the game's own view and its largest. 60 is the TV's limit."
+        },
+        {
+          "board": "Raspberry Pi 4 Model B",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-11-30",
+          "result": "Downloaded and started from the menu: 58 to 60 frames a second in play at its own view and its largest, turning, walking and firing, guards shooting back, with sound.",
+          "note": "Not played to a level's end."
+        }
+      ],
+      "tested": "Downloaded and started from the menu: 60 frames a second, every second, turning and walking at the game's own view and its largest. 60 is the TV's limit."
     }
   ]
 }
