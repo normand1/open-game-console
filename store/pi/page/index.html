@@ -558,6 +558,7 @@ function veil(head, line) {
 // --- The choice of where games come from ------------------------------------------
 let choiceDrawn = '';  // what the list of sources was built from
 function offNote(one) {
+  if (one.closed) return 'Closed: this console is set for children.';
   if (!one.busy) return 'Off. Tap to read what turning it on means.';
   const now = one.progress;
   return now ? 'Being turned on: step ' + now.stage + ' of ' + now.stages + ', ' + Math.round(now.overall * 100) + '% overall'
@@ -599,7 +600,8 @@ function drawChoice() {
 // --- A source that is off on this console ------------------------------------------
 // Its sheet says what turning it on means, in the console's words, over the button
 // that does it. Turning on can take minutes (programs are fetched): the sheet follows
-// it, and opens the source once it is on.
+// it, and opens the source once it is on. A source that is closed (the Internet
+// Archive, on a console set for children) has a sheet that says why, and no button.
 let offerId = '';     // the source the sheet is for
 let offerDrawn = '';  // what the sheet was drawn from
 function showOffer(id) { offerId = id; offerDrawn = ''; said = ''; drawOffer(); }
@@ -612,11 +614,19 @@ function drawOffer() {
   // Drawn again only when something in it changed, so a tap is never lost to a redraw.
   // How far turning on has got changes every second: that is written into what is
   // there (drawStages).
-  const drawn = JSON.stringify([one.busy, one.said, said]);
+  const drawn = JSON.stringify([one.busy, one.said, said, one.closed || '']);
   if (drawn === offerDrawn) { drawStages(one); return; }
   offerDrawn = drawn;
   const box = $('offerbox');
   box.textContent = '';
+  if (one.closed) {
+    box.append(el('h2', 'big', one.title + ' is closed'), el('p', '', one.about), el('p', 'mist', one.closed));
+    const close = el('button', 'quiet close', 'Close');
+    close.onclick = closeOffer;
+    box.append(close);
+    $('offer').classList.add('on');
+    return;
+  }
   box.append(el('h2', 'big', one.title + ' is off'), el('p', '', one.about));
   for (const words of one.terms || []) box.append(el('p', 'mist', words));
   if (said || one.said) box.append(el('p', 'say', said || one.said));

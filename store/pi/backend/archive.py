@@ -15,7 +15,9 @@ collection by its title, a letter at a time (the section's "choices"), a hundred
 of the letter and then a hundred more as a screen asks. The whole list is fetched the
 first time somebody opens A to Z (the Archive's scrape API: about 9,000 games in 1.2 MB
 and a few seconds), kept in ~/store/archive/all.json, and fetched again when it is a
-week old.
+week old. A game in the index of tested games (an "archive" entry, by its identifier:
+catalogue.py) has the badge its tests earn here wherever it is listed, and the others
+are Not tested.
 
 What it leaves out. The collection's adult games: strip poker, Leisure Suit Larry, the
 pictures of a magazine. None is listed, found by a search or installed (is_adult(),
@@ -91,7 +93,8 @@ START = re.compile(r"^[A-Za-z0-9_\-.~/\\!#$%()+, ]{1,120}$")
 # The menu's line under the game's card (game.json's "info"): one line, beside the
 # gamepad's, touchpad's and keyboard's pictures. Many DOS games ask for a number
 # before they start (DOOM, Mortal Kombat, Prehistorik 2), which only the Keyboard has.
-CONTROLS = "A Ctrl, B Alt, X Space, Y Shift; the Keyboard types numbers. Not tested here."
+KEYS = "A Ctrl, B Alt, X Space, Y Shift; the Keyboard types numbers."
+CONTROLS = KEYS + " Not tested here."  # for a game not in the index of tested games
 # Where the zip is unpacked in a game's folder: its C: drive, at the path the Archive's
 # own emulator gives it. DOSBox runs in the game's folder, so a start file that names
 # that path finds it: Tomb Raider's run.bat mounts its CD with "mount -t cdrom d
@@ -400,6 +403,7 @@ class Archive:
         self._notice = ""
         self._items: dict[str, dict] = {}       # game id -> the Archive's record of it
         self._ids: dict[str, str] = {}          # identifier -> game id
+        self._tested: dict[str, dict] = {}      # identifier -> the index's entry for it
         self._popular: list[str] = []
         self._results: list[str] = []
         self.all_saved = self.root / "all.json"
@@ -432,6 +436,8 @@ class Archive:
             self.dosbox = shutil.which("dosbox", path=path) or ""
         self.log(f"archive: DOSBox {'at ' + self.dosbox if self.dosbox else 'missing'}")
         with self._lock:
+            # The games tested on a console: their badges, wherever they are listed.
+            self._tested = {game["archive"]["id"]: game for game in (loaded or ([], ""))[0] if "archive" in game}
             self._installed = self._ours()
             for gid, noted in self._installed.items():
                 self._add(dict(noted.get("item") or {}, identifier=noted["identifier"]), gid)
@@ -662,12 +668,18 @@ class Archive:
             state, why = "no", "It needs DOSBox, which this console does not have yet."
         words = ", ".join(w for w in (item.get("year"), item.get("creator")) if w)
         about = (words + ". " if words else "") + "An MS-DOS game from the Internet Archive's software library."
+        tested = self._tested.get(item.get("identifier") or str(noted.get("identifier") or ""))
+        if tested:
+            controls = tested["controls"] or KEYS
+            badge = catalogue.fit(tested["tested_on"], self.hardware)
+        else:
+            controls, badge = CONTROLS, catalogue.fit([], self.hardware, tested=False)
         return {"key": gid, "id": gid, "itch": 0, "title": item.get("title") or str(noted.get("title") or gid),
-                "author": item.get("creator", ""), "description": about, "controls": CONTROLS,
+                "author": item.get("creator", ""), "description": about, "controls": controls,
                 "page": f"https://archive.org/details/{item['identifier']}" if item else "",
                 "size": int(noted.get("size") or 0), "cover": f"ia-{gid}" if item else "", "free": True,
                 "state": state, "step": status["step"], "progress": status["progress"], "error": status["error"],
-                "update": False, "why": why, "badge": catalogue.fit([], self.hardware, tested=False)}
+                "update": False, "why": why, "badge": badge}
 
     def summary(self) -> dict:
         with self._lock:
@@ -1081,7 +1093,7 @@ class Archive:
         listing = {
             "title": want["title"],
             "description": row["description"],
-            "info": CONTROLS,
+            "info": row["controls"],
             # The gamepad first, with the touchpad a switch away (pad_host.py).
             "input": ["pad", "mouse", "keyboard"],
             "keys": dict(DOS_KEYS),

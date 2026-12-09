@@ -61,6 +61,9 @@ DATE = re.compile(r"^20\d\d-[01]\d-[0-3]\d$")
 # was tested may be downloaded from: PortMaster's own releases.
 PORT_NAME = re.compile(r"^[a-z0-9][a-z0-9._-]{0,62}$")
 PORTMASTER_DOWNLOADS = ("https://github.com/PortsMaster/",)
+# An item's identifier on the Internet Archive (archive.org/details/ID), as archive.py
+# takes one.
+ARCHIVE_ID = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 
 
 class BadEntry(ValueError):
@@ -285,11 +288,32 @@ def _seeds(run: dict) -> list[dict]:
     return seeds
 
 
+def _archive(entry: dict, game_id: str) -> dict:
+    """A game from the Internet Archive (archive.py): its item's identifier and its
+    tests. The source knows the rest: the Archive's record says how to start it, and
+    the console writes its DOSBox settings."""
+    archive = entry.get("archive")
+    if not isinstance(archive, dict) or not isinstance(archive.get("id"), str) \
+            or not ARCHIVE_ID.match(archive["id"]):
+        raise BadEntry("\"archive.id\" must be the game's identifier on the Internet Archive")
+    if "run" in entry or "free" in entry:
+        raise BadEntry("a game from the Internet Archive has no \"run\" and no \"free\": the source starts it")
+    tested_on = _tested_on(entry)
+    return {
+        "id": game_id,
+        "title": _text(entry, "title", 80, needed=True),
+        "controls": _text(entry, "controls", 80),
+        "tested": _text(entry, "tested", 300) or (tested_on[0]["result"] if tested_on else ""),
+        "tested_on": tested_on,
+        "archive": {"id": archive["id"]},
+    }
+
+
 def checked(entry: object) -> dict:
     """The entry with only the fields the store uses, or BadEntry saying what is wrong.
-    An entry is a game on itch.io ("itch") or a port from PortMaster ("portmaster"). A
-    game made for the console (Motion Tracking's) is in a list of its own, a feed
-    (feeds.py), not here."""
+    An entry is a game on itch.io ("itch"), a port from PortMaster ("portmaster") or a
+    game from the Internet Archive ("archive"). A game made for the console (Motion
+    Tracking's) is in a list of its own, a feed (feeds.py), not here."""
     if not isinstance(entry, dict):
         raise BadEntry("an entry must be an object")
     game_id = entry.get("id")
@@ -297,11 +321,13 @@ def checked(entry: object) -> dict:
         raise BadEntry("\"id\" must be lower-case letters, digits and dashes")
     if "motion" in entry:
         raise BadEntry("a game made for the console is in Motion Tracking's own list (feeds/), not the index")
-    kinds = [kind for kind in ("itch", "portmaster") if kind in entry]
+    kinds = [kind for kind in ("itch", "portmaster", "archive") if kind in entry]
     if len(kinds) > 1:
         raise BadEntry("an entry is one of " + ", ".join(kinds) + ", not more than one")
     if "portmaster" in entry:
         return _portmaster(entry, game_id)
+    if "archive" in entry:
+        return _archive(entry, game_id)
 
     itch = entry.get("itch")
     if not isinstance(itch, dict):

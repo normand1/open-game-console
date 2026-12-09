@@ -1119,6 +1119,65 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(hub.state("")["notice"], "Commander Keen is from GOG, which is off on this console.")
         self.assertEqual(hub.state("")["source"], "")
 
+    def test_a_source_closed_for_children_says_why_and_nothing_turns_it_on(self) -> None:
+        """On a console set for children the Internet Archive is closed: listed with its
+        reason, and refused to a phone the TV trusts, whose setup never runs."""
+        import archive
+        import main as store_main
+        from hub import Offer
+        client = self.world.open()
+        ran = []
+        closed = store_main.closed_for("archive", True)
+        offer = Offer("archive", "Internet Archive", archive.Archive.about, archive.Archive.terms,
+                      setup=lambda _tell: ran.append(1) or "", make=lambda: None, closed=closed)
+        hub = Hub([client.store], log=lambda _m: None, offers=[offer])
+        phones = {"a" * 32}
+        server = web.serve(hub, HERE.parent / "pi" / "page" / "index.html", 0, lambda _m: None,
+                           trusted=lambda token: token in phones, trust_this_machine=False)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        hub.open(([], "from a test"))
+        phone = Client(client.store, server.server_address[1], hub)
+        with urllib.request.urlopen(phone.base + "/api/state?source=", timeout=5) as answer:
+            listed = json.loads(answer.read())["sources"]
+        self.assertEqual([(s["id"], s.get("off", False), s.get("closed")) for s in listed],
+                         [("itch", False, None), ("archive", True, closed)])
+        self.assertIn("set for children", closed)
+        self.assertIn("For children", closed)  # where it is changed
+        self.assertEqual(phone.post("/api/turn-on", {"source": "archive"}, token="a" * 32), (400, {"error": closed}))
+        self.assertEqual(phone.post("/api/source", {"source": "archive"})[0], 400)
+        time.sleep(0.1)
+        self.assertEqual(ran, [])
+        self.assertTrue(hub.listing()[1]["off"])
+        # A game installed from it before: the menu's Store page button says why there is no page.
+        folder = self.world.games_dir / "archive-keen"
+        folder.mkdir()
+        (folder / "game.json").write_text(json.dumps({"title": "Commander Keen", "command": "sh run.sh",
+                                                      "store": {"source": "archive", "id": "keen"}}))
+        self.assertFalse(hub.show(folder))
+        self.assertEqual(hub.state("")["notice"],
+                         "Commander Keen is from Internet Archive, which is closed while this console is set for children.")
+        # An offer that is only off says nothing of the kind.
+        self.assertEqual(Hub([client.store], offers=[Offer("gog", "GOG", "", [], setup=lambda _t: "", make=lambda: None)],
+                             log=lambda _m: None).listing()[1]["closed"], "")
+
+    def test_the_menus_answer_about_children_closes_the_internet_archive_alone(self) -> None:
+        """main.py reads the menu's children.json: set for children unless it says false,
+        and then the Internet Archive is closed, whatever config.json says, and GOG not."""
+        import main as store_main
+        folder = self.world.root / "console-state"
+        folder.mkdir()
+        with unittest.mock.patch.dict(os.environ, {"CONSOLE_STATE_DIR": str(folder)}):
+            self.assertTrue(store_main.for_children(), "never asked: set for children")
+            for text, expected in (('{"children": false}', False), ('{"children": true}', True),
+                                   ('{"children": "no"}', True), ('{"children": 0}', True), ("[]", True),
+                                   ("nonsense", True), ("", True)):
+                (folder / "children.json").write_text(text)
+                self.assertEqual(store_main.for_children(), expected, text)
+        self.assertEqual(store_main.closed_for("archive", True), store_main.CLOSED_FOR_CHILDREN)
+        self.assertEqual(store_main.closed_for("archive", False), "")
+        self.assertEqual(store_main.closed_for("gog", True), "")
+
     def test_the_pages_tv_menu_is_done_by_the_console(self) -> None:
         client = self.world.open()
         self.assertEqual(client.post("/api/tv", {"do": "volume-up"}),
@@ -1525,6 +1584,8 @@ class CatalogueTest(unittest.TestCase):
 
     def test_the_index_that_ships_says_how_each_game_is_played(self) -> None:
         for game in json.loads((HERE.parent / "index" / "games.json").read_text())["games"]:
+            if "archive" in game:
+                continue  # played as the Internet Archive source plays every game (archive.py)
             self.assertIsInstance(game.get("input"), list, game["id"])
             self.assertTrue(set(game["input"]) <= set(catalogue.INPUTS), game["id"])
 
@@ -1558,8 +1619,9 @@ class CatalogueTest(unittest.TestCase):
 
     def test_the_index_that_ships_says_where_a_phone_plays_a_game(self) -> None:
         games = catalogue.parse((HERE.parent / "index" / "games.json").read_text(), print)
-        # A game for the camera has no "run": it starts as its own game.json says.
-        games = [game for game in games if "motion" not in game]
+        # A game for the camera has no "run": it starts as its own game.json says. Nor has
+        # a game from the Internet Archive: its source starts it.
+        games = [game for game in games if "motion" not in game and "archive" not in game]
         self.assertEqual({g["id"] for g in games if g["run"]["keys"]},
                          {"spelunky-classic-hd", "sonic-time-twisted", "freedoom-phase-1", "freedoom-phase-2",
                           "simons-quest-revamped"})
