@@ -169,6 +169,7 @@ final class Server {
     private(set) var dropped = 0
     private(set) var bytes = 0
     private var asking: Peer?
+    private var unannounced = false  // macOS has not let this Mac be found on the network
 
     init(port: UInt16, open: Bool) {
         self.port = port
@@ -193,6 +194,23 @@ final class Server {
         }
         if announce && !open {
             made.service = NWListener.Service(name: Host.current().localizedName ?? "A Mac", type: Wire.service)
+            // macOS asks this Mac's owner once whether the app may be found on the
+            // network. Until they allow it the app is told nothing: its port is open,
+            // and no console finds it. So when no announcement has gone out after a
+            // few seconds, the window says what to do.
+            var announced = false
+            made.serviceRegistrationUpdateHandler = { [weak self] change in
+                guard case .add = change else { return }
+                announced = true
+                guard let self, self.unannounced else { return }
+                self.unannounced = false
+                if self.player == nil { self.say("Waiting for a console.") }
+            }
+            queue.asyncAfter(deadline: .now() + 4) { [weak self, weak made] in
+                guard let self, let made, self.listener === made, !announced else { return }
+                self.unannounced = true
+                self.say("Consoles cannot find this Mac yet: allow Console Stream when macOS asks, or under Local Network in System Settings, Privacy & Security.")
+            }
         }
         made.stateUpdateHandler = { [weak self] state in
             guard let self else { return }

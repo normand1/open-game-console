@@ -6,9 +6,10 @@
 A stand-in for the Mac answers on this machine as Wire.swift does, so this needs no
 Mac, no player and no /dev/input: finding a Mac in an answer from the network, what a
 console remembers, a keyboard's, a mouse's and a gamepad's events as a Mac is told
-them, being added by a code and known again without one, and a stream played to a
-file. The real Mac app, the real player and real devices are tried by hand: the
-README's "Spawn, from a Mac" has what was seen.
+them, how the player is started for the build of it there is, being added by a code
+and known again without one, and a stream played to a file. The real Mac app, the real
+player and real devices are tried by hand: the README's "Spawn, from a Mac" has what
+was seen.
 """
 import argparse
 import hashlib
@@ -164,6 +165,56 @@ def words(message: dict) -> bytes:
 
 def mac(key: bytes, *pieces: bytes) -> str:
     return hmac.new(key, b"".join(pieces), hashlib.sha256).hexdigest()
+
+
+class Player(unittest.TestCase):
+    """How the player is started. Its own options differ from one build of mpv to the
+    next, and one it does not know stops it as it starts."""
+
+    def command(self, *known: str) -> list[str]:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        player = Path(folder.name) / "mpv"
+        lines = "".join(f" --{option}                 Flag (default: no)\\n" for option in known)
+        player.write_text(f"#!/bin/sh\nprintf '{lines}'\n")
+        player.chmod(0o755)
+        before = os.environ.get("CONSOLE_STREAM_PLAYER")
+        os.environ["CONSOLE_STREAM_PLAYER"] = str(player)
+        self.addCleanup(lambda: os.environ.pop("CONSOLE_STREAM_PLAYER") if before is None
+                        else os.environ.__setitem__("CONSOLE_STREAM_PLAYER", before))
+        return sc.Screen(enabled=False).command()
+
+    def test_a_console_draws_with_opengl_and_not_with_vulkan(self):
+        # A Pi's own decoder hands Vulkan frames that mpv shows as a blue screen.
+        command = self.command("wayland-internal-vsync", "wayland-disable-vsync", "gpu-context")
+        self.assertIn("--gpu-context=wayland", command)
+        self.assertIn("--wayland-internal-vsync=no", command)
+        self.assertNotIn("--wayland-disable-vsync=yes", command)
+        self.assertIn("--hwdec=auto", command)
+
+    def test_an_older_player_is_asked_by_the_name_it_knows(self):
+        command = self.command("wayland-disable-vsync", "gpu-context")
+        self.assertIn("--wayland-disable-vsync=yes", command)
+        self.assertIn("--gpu-context=wayland", command)
+        self.assertFalse([flag for flag in command if flag.startswith("--wayland-internal-vsync")])
+
+    def test_a_player_with_no_wayland_is_asked_for_none_of_it(self):
+        # A Mac's, for a test: an option it lacks would stop it.
+        command = self.command("gpu-context", "hwdec")
+        self.assertFalse([flag for flag in command if "wayland" in flag])
+
+    def test_the_picture_is_not_scaled_with_care(self):
+        # It is the screen's own size, and the careful kind took a Pi 5 20 ms a frame.
+        command = self.command("wayland-internal-vsync")
+        for flag in ("--scale=bilinear", "--cscale=bilinear", "--dither-depth=no", "--untimed", "--no-audio"):
+            self.assertIn(flag, command)
+
+    def test_flags_given_by_hand_come_last_and_so_win(self):
+        os.environ["CONSOLE_STREAM_PLAYER_FLAGS"] = "--gpu-context=waylandvk --fullscreen=no"
+        self.addCleanup(lambda: os.environ.pop("CONSOLE_STREAM_PLAYER_FLAGS", None))
+        command = self.command("wayland-internal-vsync")
+        self.assertEqual(command[-2:], ["--gpu-context=waylandvk", "--fullscreen=no"])
+        self.assertLess(command.index("--gpu-context=wayland"), command.index("--gpu-context=waylandvk"))
 
 
 class Mac:

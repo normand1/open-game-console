@@ -36,6 +36,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     var running: Bool { stream != nil }
     private var gap = 0.0      // the least time between two pictures passed on, in seconds
     private var lastAt = 0.0
+    private var kinds: [Int: Int] = [:]  // what macOS has handed over since the capture began, by its status (on `pictures`)
 
     /// `window`: the window's number, as AppKit gives it. `part`: the part of it to
     /// take, in points from the window's top left.
@@ -71,8 +72,18 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         let made = SCStream(filter: SCContentFilter(desktopIndependentWindow: mine), configuration: how, delegate: self)
         try made.addStreamOutput(self, type: .screen, sampleHandlerQueue: pictures)
         try made.addStreamOutput(self, type: .audio, sampleHandlerQueue: sounds)
+        pictures.sync { kinds = [:] }
         try await made.startCapture()
         stream = made
+        // A capture can start and hand over nothing, with no error: say so, with what
+        // did come, or a TV waits for a picture and nothing here says why.
+        pictures.asyncAfter(deadline: .now() + 3) { [weak self, weak made] in
+            guard let self, let made, self.stream === made else { return }
+            if self.kinds[SCFrameStatus.complete.rawValue] == nil {
+                let came = self.kinds.sorted { $0.key < $1.key }.map { "\($0.value) of status \($0.key)" }.joined(separator: ", ")
+                note("macOS gave no picture of the window in three seconds (\(came.isEmpty ? "nothing came" : came))")
+            }
+        }
     }
 
     func stop() {
@@ -95,8 +106,9 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         case .screen:
             // A window that did not change sends a sample with no picture in it.
             guard let notes = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
-                  let state = notes.first?[.status] as? Int, state == SCFrameStatus.complete.rawValue,
-                  let picture = CMSampleBufferGetImageBuffer(sample) else { return }
+                  let state = notes.first?[.status] as? Int else { return }
+            kinds[state, default: 0] += 1
+            guard state == SCFrameStatus.complete.rawValue, let picture = CMSampleBufferGetImageBuffer(sample) else { return }
             let when = CMSampleBufferGetPresentationTimeStamp(sample)
             if when.seconds - lastAt < gap { return }
             lastAt = when.seconds
@@ -214,9 +226,26 @@ final class Encoder {
         let asked: CFDictionary? = key ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
         VTCompressionSessionEncodeFrame(session, imageBuffer: picture, presentationTimeStamp: time, duration: .invalid,
                                         frameProperties: asked, infoFlagsOut: nil) { [weak self] status, _, sample in
-            guard let self, status == noErr, let sample, let (frame, isKey) = self.withStartCodes(sample) else { return }
+            guard let self else { return }
+            // No error and no frame is the encoder leaving a picture out to keep to
+            // its rate. An error is said, or a TV waits for a picture with no reason given.
+            guard status == noErr else { return self.refused(status) }
+            guard let sample, let (frame, isKey) = self.withStartCodes(sample) else { return }
             self.onFrame?(frame, isKey, taken)
         }
+    }
+
+    private var refusedAt = 0.0
+
+    /// The encoder gave an error for a picture: said on the app's output, at most
+    /// once in five seconds.
+    private func refused(_ status: OSStatus) {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let said = now - refusedAt < 5
+        if !said { refusedAt = now }
+        lock.unlock()
+        if !said { note("the encoder gave no frame for a picture (\(status))") }
     }
 
     func stop() {

@@ -107,6 +107,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     let capture = Capture()
     var encoder: Encoder?
     var awake: NSObjectProtocol?
+    var onShow: NSPanel?    // one point of this app kept on the screen while a console plays (pointOnShow)
+    var nudge: Timer?       // moves it now and then
     var playingOn: String?
     var said = "Starting."
     var file: FileHandle?
@@ -353,6 +355,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
     // ---------------------------------------------------------------- playing
 
+    /// One point in a corner of the screen that is this app's and is always on show:
+    /// all but clear, above every window, and nothing to the mouse. While a console
+    /// plays it is moved a point along and back, every fifteen seconds.
+    ///
+    /// macOS slows an app none of whose windows can be seen, whatever the app asks
+    /// for. With this window behind others the page drew three to six times a second
+    /// within a minute of a console leaving, which costs nobody anything. But the
+    /// next console to play then got thirty frames a second, not sixty, for as long
+    /// as it played. A window of the app's shown, hidden or moved brought sixty back,
+    /// for some forty seconds and no longer, whether or not the window could be
+    /// seen: so there is one to move, and it is moved before that time is up.
+    static func pointOnShow() -> NSPanel {
+        let corner = NSScreen.screens.first?.frame.origin ?? .zero
+        let point = NSPanel(contentRect: NSRect(origin: corner, size: NSSize(width: 1, height: 1)),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        point.level = .statusBar
+        point.isOpaque = false
+        point.backgroundColor = NSColor.black.withAlphaComponent(0.02)
+        point.hasShadow = false
+        point.ignoresMouseEvents = true
+        point.hidesOnDeactivate = false
+        point.isExcludedFromWindowsMenu = true
+        point.isReleasedWhenClosed = false
+        point.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        point.orderFrontRegardless()
+        return point
+    }
+
     /// A console began to play, or the one playing left.
     func play(on name: String?) {
         input.reset(playing: name != nil)
@@ -367,6 +397,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             encoder = nil
             if let awake { ProcessInfo.processInfo.endActivity(awake) }
             awake = nil
+            nudge?.invalidate()
+            nudge = nil
+            onShow?.orderOut(nil)
+            onShow = nil
             say("Waiting for a console.")
             note("the console left")
             return
@@ -377,6 +411,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         // The screen stays on, and the app is not slowed for being in the background.
         awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled, .latencyCritical],
                                                       reason: "A console is playing through this Mac")
+        if onShow == nil { onShow = Self.pointOnShow() }
+        nudge?.invalidate()
+        let moves = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+            guard let point = self?.onShow else { return }
+            let corner = NSScreen.screens.first?.frame.origin ?? .zero
+            point.setFrameOrigin(NSPoint(x: point.frame.origin.x == corner.x ? corner.x + 1 : corner.x, y: corner.y))
+        }
+        RunLoop.main.add(moves, forMode: .common)
+        nudge = moves
         let width = retina ? 1920 : 1280, height = retina ? 1080 : 720
         let fps = 60
         mbit = options.mbit

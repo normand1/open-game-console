@@ -15,7 +15,7 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   computer's Steam games, fetched the same way, and Spawn, whose games a Mac draws
   and the console plays, below under `desktop/`: `menu/pi/streaming/`, and
   [Streaming services](menu/README.md#streaming-services) for what is unchecked,
-  which for YouTube is everything on a Pi, and for Spawn the picture on any TV), the
+  which for YouTube is everything on a Pi, and for Spawn anybody playing it), the
   controller guide a new console starts with, the phone remote, the gamepad it serves phones for
   a game that has no page of its own, the Wi-Fi screen, the Theme screen (the
   console's colours, which its phone pages and Get Games follow), the screen savers
@@ -349,11 +349,19 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     test fails when they disagree on the port, the version or the name). It is the pattern for a WKWebView
     that goes on drawing and taking keys behind other windows, for keys and mouse
     events a page trusts with no permission to control the computer, for gamepads
-    given to a page by a script, and for a console added to a computer by a code on
-    its TV. Its [README](desktop/mac/stream/README.md) has how it works and what was
-    seen: the stream reached the owner's Pi 5 over Wi-Fi at 60 pictures a second
-    with real input going back, and no player has been installed on a console, so
-    no picture has been on a TV. Read it before changing either half.
+    given to a page by a script, for a console added to a computer by a code on
+    its TV, and for reading how late a TV's picture is from a clock drawn in it
+    (`probe.html`'s squares, and `grim`). Two things it found that the next such app
+    will meet: macOS slows an app none of whose windows can be seen, to 30 frames a
+    second at best, so a point of it is kept on the screen and moved while a console
+    plays, and a Pi's mpv must draw with OpenGL, since with Vulkan its decoded
+    frames are a blue screen. Its
+    [README](desktop/mac/stream/README.md) has how it works and what was seen: on
+    the owner's Pi 5, from the menu (9 Dec 2026), the Mac's page on the TV at 60
+    frames a second through the Pi's own decoder, 85 ms after the page drew it, and
+    the Pi's Wi-Fi too weak that day for a busy picture. Nobody was in the room: no
+    person has watched, heard or played it, and macOS's question to the app's owner
+    was left unanswered. Read it before changing either half.
 - `tested-games/`: the list of tested games, one TOML file a game with the hardware it
   was tested on, which `tested-games/build.py` builds into `store/index/games.json`.
   Others add games and tests by pull request: its [README](tested-games/README.md) is

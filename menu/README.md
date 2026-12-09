@@ -1423,14 +1423,16 @@ for it on 8 Dec 2026, when Spawn's page would not draw on a Pi 5.
 - **Fetching it.** The picture is shown by a video player no console has until
   somebody wants it: the line under the tape says "Needs a video player", and OK
   fetches it as the browser is fetched, with `pi/streaming/setup-stream.sh`: mpv, from
-  Raspberry Pi OS's own archive (33 packages and 25 MB on a Pi 5, by apt's own count,
-  8 Dec 2026). By hand, `sh pi/streaming/setup-stream.sh`, and `--remove` to take it
-  off.
+  Raspberry Pi OS's own archive (38 files and 25 MB on a Pi 5: about a minute and a
+  half over its Wi-Fi, 9 Dec 2026). By hand, `sh pi/streaming/setup-stream.sh`, and
+  `--remove` to take it off.
 - **Starting it.** `run.sh` starts `pi/streaming/stream_client.py`, which is three
   programs and itself between them: mpv full screen for the picture (HEVC, which a
   Pi decodes with its own decoder) and for the few words there are before one comes,
   `aplay` for the sound, through ALSA's default device, and the console's input
-  devices read as they are (`/dev/input/event*`), none taken from the console.
+  devices read as they are (`/dev/input/event*`), none taken from the console. mpv
+  is told to draw with OpenGL: left to choose it draws with Vulkan, which showed a
+  Pi 5's decoded frames as a blue screen.
 - **Finding the Mac.** A Mac running Console Stream announces itself on the network
   (`_ogcstream._tcp`), and the console asks once a turn. Until one answers the TV says
   "Looking for a Mac", and to open Console Stream on one. A Mac it has played from is
@@ -1458,33 +1460,45 @@ for it on 8 Dec 2026, when Spawn's page would not draw on a Pi 5.
   `~/console/console.log`). A quarter of a second behind, it tells the Mac, which
   sends less.
 
-Seen, on 8 Dec 2026, and on no TV:
+Seen on the TV, on 9 Dec 2026: the owner's Pi 5 (console 0.3.9, 1080p, on 2.4 GHz
+Wi-Fi), the tape as a folder in `~/games`, worked by keys and a gamepad made on the Pi
+over SSH (`dev/press.py`) and read from pictures of its screen. Nobody was in the
+room.
 
-- `stream_client.py` run by hand on the owner's Pi 5, over its 2.4 GHz Wi-Fi, with no
-  player: it found the Mac, was added by its code, and took 1920×1080 at 60 pictures
-  a second, 14 to 25 ms after the Mac took them for a quiet page and 29 to 87 ms at
-  12 Mbit/s, with one picture a quarter to four tenths of a second late in every five
-  seconds. A gamepad, a keyboard and a mouse made there as the console makes a
-  phone's (`vpad.py`) reached the page on the Mac, and the sound was given to `aplay`'s
-  silent device for the length of a run.
-- The player on a Mac (mpv 0.40, in a window), given the stream as the console gives
-  it: 60 frames a second, and the waiting words and the code in the menu's letters.
-- The tests: `python3 -m unittest dev.test_stream_client` in `pi/` (21 checks, against
-  a stand-in for the Mac: finding one in an answer from the network, what is kept,
-  a keyboard's, a mouse's and a gamepad's events, being added by a code, a stream
-  played to a file) and `sh pi/dev/test_stream.sh` (34 checks of the script, `run.sh`
-  and the entry, with stand-ins for sudo, apt and the player).
+- The tape in the streaming row said it needed a video player, and the menu fetched
+  mpv with each step and its bars on the screen, then offered to start it.
+- Started from the menu: the waiting words, the Mac found by its announcement, the
+  code, and the Mac's page on the TV once the code was typed there. The next start
+  asked for no code. With the Mac's app stopped the TV said so, and played again by
+  itself when the app was back. Home held on a gamepad brought the menu back, on the
+  streaming row.
+- mpv decoded with the Pi's own decoder and showed 60 frames a second, none dropped,
+  on a tenth of one core.
+- A quiet page was on the Pi's screen 85 ms after the Mac's page drew it (the median
+  of 25 readings, 64 ms at best), and one reading in five was 290 to 350 ms: the
+  Wi-Fi's stalls. A picture that is hard to encode did not get through that Wi-Fi
+  whole: the Mac came down from 12 Mbit/s to 2 to 7, at 12 to 40 pictures a second,
+  after stalls of up to 4.8 s. The Pi itself kept up.
+- `aplay` had the TV's HDMI sound open at 48 kHz, keys reached the Mac's page, and
+  the gamepad page for phones answered on port 8080, opening on its touchpad.
+
+[desktop/mac/stream](../desktop/mac/stream/README.md#what-has-and-has-not-been-checked)
+has the numbers, how they were read, and what was seen the day before with no
+player. The tests: `python3 -m unittest dev.test_stream_client` in `pi/` (26 checks,
+against a stand-in for the Mac: finding one in an answer from the network, what is
+kept, a keyboard's, a mouse's and a gamepad's events, how the player is started for
+the build of mpv there is, being added by a code, a stream played to a file) and
+`sh pi/dev/test_stream.sh` (34 checks of the script, `run.sh` and the entry, with
+stand-ins for sudo, apt and the player).
 
 Not checked:
 
-- The player on a console. mpv has not been installed on one, so the fetch from the
-  menu, the real apt's lines, the picture full screen under `cage`, whether a Pi's
-  own decoder is used, the frame rate and how late a picture is on the TV are all
-  unseen. Everything else here waits on this.
-- The tape started from the streaming row, sound out of a TV, a real phone or
-  controller, and Home held to leave.
+- Anybody watching, listening or playing: the sound was never heard, and the TV's
+  own delay is not in the 85 ms.
+- A real phone or controller.
 - A Pi 4, and a console on a cable. The Pi 5's Wi-Fi stalled as it does for Steam
-  Link, with its radio's power saving on; turning that off is untried.
+  Link, with its radio's power saving on; turning that off is untried, and is the
+  first thing to try.
 - A game of Spawn's played by a person: [desktop/mac/stream](../desktop/mac/stream/README.md#what-has-and-has-not-been-checked)
   has what was seen of Spawn's site, and the rest of what is unchecked on the Mac.
 

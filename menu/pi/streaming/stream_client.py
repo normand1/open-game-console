@@ -250,14 +250,22 @@ class Screen:
         fonts = HERE.parent / "launcher/fonts"
         player = os.environ.get("CONSOLE_STREAM_PLAYER", "mpv")
         extra = os.environ.get("CONSOLE_STREAM_PLAYER_FLAGS", "").split()
-        # An option a build of mpv lacks stops it as it starts, and this one is only
-        # in a build for Wayland (the console's is; a Mac's, for a test, is not).
+        # An option a build of mpv lacks stops it as it starts, and these are only in
+        # a build for Wayland (the console's is; a Mac's, for a test, is not).
         try:
             known = subprocess.run([player, "--list-options"], capture_output=True, text=True, timeout=10).stdout
         except (OSError, subprocess.SubprocessError):
             known = ""
-        if " --wayland-disable-vsync " in known:
-            extra.insert(0, "--wayland-disable-vsync=yes")
+        wayland = []
+        if " --wayland-internal-vsync " in known:  # mpv 0.40's name for it
+            wayland = ["--wayland-internal-vsync=no"]
+        elif " --wayland-disable-vsync " in known:
+            wayland = ["--wayland-disable-vsync=yes"]
+        if wayland:
+            # Drawn with OpenGL. Left to choose, mpv draws with Vulkan, and a Pi's own
+            # decoder hands Vulkan frames it shows as one colour, a blue screen: seen
+            # on a Pi 5, at sixty frames a second.
+            wayland.append("--gpu-context=wayland")
         return [
             player, "--no-config", "--no-terminal", "--idle=yes",
             "--force-window=immediate", "--fullscreen", "--no-border", "--background-color=#101418",
@@ -270,7 +278,11 @@ class Screen:
             "--profile=low-latency", "--untimed", "--no-cache", "--video-sync=desync",
             "--demuxer-lavf-o-add=framerate=60", "--demuxer-lavf-analyzeduration=0", "--demuxer-lavf-probesize=32",
             "--no-audio", "--hwdec=auto", "--keep-open=no", "--stop-screensaver=no",
-        ] + extra
+            # The picture is the screen's own size, so nothing is gained by mpv's
+            # careful scaling, which took a Pi 5 some 20 ms a frame against 4.
+            "--vo=gpu", "--scale=bilinear", "--cscale=bilinear", "--dscale=bilinear", "--dither-depth=no",
+            "--correct-downscaling=no", "--linear-downscaling=no", "--sigmoid-upscaling=no", "--hdr-compute-peak=no",
+        ] + wayland + extra
 
     def start(self) -> None:
         try:

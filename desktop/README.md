@@ -111,8 +111,8 @@ with 0 when everything sent is in the menu.
 [Spawn](https://www.spawn.co/)'s site whose picture and sound a console plays on its
 TV, with the console's players' keys, mice and gamepads sent back. It is the Mac's
 half of the console's Spawn tape. Its [README](mac/stream/README.md) has how it is
-built and opened, how it works, and what was seen: the stream reaching a Pi 5, and no
-picture on a TV yet.
+built and opened, how it works, and what was seen: the Mac's page on a Pi 5's TV at 60
+frames a second, started from the console's menu, with nobody yet there to play.
 
 ## What has and has not been checked
 

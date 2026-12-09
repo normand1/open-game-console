@@ -30,6 +30,8 @@ Mac alone, as the app that sends games is ([macOS](../../README.md#macos)).
 
 1. Open Console Stream, and sign in to Spawn in its window, once. macOS asks whether
    it may find devices on the local network: allow it, or no console finds the Mac.
+   Until then the foot of the window says that consoles cannot find this Mac, and a
+   console's TV stays on "Looking for a Mac".
 2. On the console: the streaming row, then Spawn. The first time, the TV shows a
    six-digit code, and the foot of the app's window asks for it. Type it there.
 3. The first time a console plays, macOS asks whether Console Stream may record the
@@ -65,6 +67,13 @@ Started from a terminal, it takes the TV's code as a line typed there too.
   1920×1080 real pixels with nothing scaled; on another screen it is 1280×720. While a
   console plays, the window says it is the key window whatever is in front, so the
   page takes keys, and WebKit is told not to stop drawing a window that is covered.
+  macOS has a say of its own: an app none of whose windows can be seen is slowed,
+  whatever the app asks for. A console that began to play a minute or more after
+  another had left got a page drawn 30 times a second, for as long as it played. A
+  window of the app's shown, hidden or moved brings 60 back for some 40 seconds, seen
+  or not. So while a console plays, the app keeps one point of itself in a corner of
+  the screen, all but clear and nothing to the mouse, and moves it a point along and
+  back every 15 seconds (`pointOnShow`).
 - **The picture and the sound** (`Capture.swift`) are ScreenCaptureKit's, of the web
   view's part of the window alone, 60 times a second, with the app's own sound at
   48 kHz. VideoToolbox encodes HEVC with its low-latency rate control: no frames out
@@ -109,7 +118,8 @@ Started from a terminal, it takes the TV's code as a line typed there too.
 
 ## What has and has not been checked
 
-Seen, on 8 Dec 2026, with a MacBook (Apple M2, macOS 27) and the owner's Pi 5:
+Seen on 8 Dec 2026, with a MacBook (Apple M2, macOS 27) and the owner's Pi 5, with no
+player on the Pi:
 
 - **On the Mac alone**, the console's side run there against the app, `--probe`:
   1920×1080 HEVC at 55 to 60 pictures a second, 7 to 8 ms from the Mac taking a
@@ -139,20 +149,76 @@ Seen, on 8 Dec 2026, with a MacBook (Apple M2, macOS 27) and the owner's Pi 5:
 - **Spawn's site** in the app's window: one game's page loaded and drew, with nothing
   pressed and nobody signed in.
 
+Seen on 9 Dec 2026, on the TV: the same Mac and Pi 5 (console 0.3.9, a 1080p TV, mpv
+0.40 from Raspberry Pi OS's archive, the Pi on 2.4 GHz Wi-Fi and the Mac on 5 GHz),
+the tape started from the menu and worked by keys and a gamepad made on the Pi over
+SSH, the Mac showing `--probe`:
+
+- **Fetched and started from the menu.** The tape said it needed a video player, and
+  the menu fetched it, each step on the screen with its two bars: 38 files in about a
+  minute and a half over that Wi-Fi, and the Mesa the image holds left as it was.
+  Started, the TV showed the waiting words in the menu's letters, found the Mac by its
+  announcement, showed the code, and played once the code was typed at the Mac. The
+  next start asked for no code. With the app stopped on the Mac the TV said the Mac
+  had stopped answering, and was playing again twelve seconds after the app was back,
+  with nothing pressed. Home held on a gamepad ended it, and the menu came back on
+  the streaming row.
+- **The player on a Pi 5.** HEVC decoded by the Pi's own decoder (mpv calls it `drm`),
+  60 frames a second, none dropped by the decoder or the player, mpv using a tenth of
+  one core. Three things were wrong at first, and `stream_client.py` sets each since:
+  - Left to choose, mpv draws with Vulkan, and the TV was one blue colour, sixty
+    times a second. Drawn with OpenGL (`--gpu-context=wayland`) it is the picture.
+  - mpv's careful scaling took some 20 ms a frame for a picture already the screen's
+    size. The plain kind takes 4.4 ms.
+  - `--wayland-disable-vsync` is `--wayland-internal-vsync=no` in mpv 0.40.
+
+  Also tried there: the same stream decoded in software took 82% of a core, a copy
+  of each decoded frame (`drm-copy`) 30%, and mpv's `dmabuf-wayland` output stopped
+  as it started.
+- **How late the picture is on the Pi's screen**, read from the test page's clock in
+  pictures of the screen (`grim`), the two clocks compared over SSH. The cable and the
+  TV's own delay come after that and are not in it. The quiet page was there 85 ms
+  after the page drew it, at the median of 25 readings (a reading takes 35 ms, so
+  between 70 and 104), and 64 ms at best. Five of the 25 were 290 to 350 ms: that
+  Wi-Fi's stalls. The console's own count at the time, from the Mac taking a picture
+  to the console having it, was 17 to 38 ms.
+- **A busy picture did not get through that Wi-Fi whole.** Within half a minute of
+  `--busy` the Mac was down from 12 Mbit/s to between 4 and 7, at 24 to 40 pictures a
+  second. After two stalls of 2.9 and 4.8 s it sent 2 to 3.4 Mbit/s and 12 to 20
+  pictures a second (the encoder leaves pictures out of one so busy at that rate),
+  162 ms late on the screen at the median. The Pi kept up, with nothing waiting to be
+  read, and the page on the Mac drew 60 frames a second throughout. Pings to the
+  router at the time, 150 from each: from the Pi 40 ms on average and 275 at worst,
+  with 21 over 100 ms; from the Mac 16 on average and 104 at worst. The day before,
+  the same picture held 12 Mbit/s to the same Pi for 45 s.
+- **Sound**: `aplay` had the TV's HDMI output open at 48 kHz and two channels, a tenth
+  of a second waiting in it. Nobody was in the room to hear it.
+- **Input from the menu's tape**: keys reached the page as real ones, and the gamepad
+  joined the page and left it. The console's gamepad page for phones answered on port
+  8080, opening on its touchpad. No phone opened it.
+- **macOS's question.** Opened as the app, macOS asked whether Console Stream may find
+  devices on local networks, and until that is answered the Mac is not announced: the
+  TV stayed on "Looking for a Mac", and the app was told nothing. The question was
+  left for the Mac's owner, and the window says so since. A copy of the app's binary
+  run from a terminal was not announced either: its signature carries the app's
+  name. So everything above was seen with a second build of the same code
+  (`swiftc -module-name stream`, as [Trying it without a console](#trying-it-without-a-console)
+  has it), which a terminal's own leave covers.
+
 Not checked:
 
-- **The picture on a TV.** No console has had the player (mpv) installed: the fetch
-  from the menu, the player full screen under `cage`, HEVC decoded by a Pi's own
-  decoder, the frame rate it keeps and how late a picture is on the glass are all
-  unseen. This is the first thing to try.
-- The tape started from the menu, sound out of a TV, a real phone, a real controller,
-  and Home held to leave.
-- A Pi 4, and a console on a cable. The Wi-Fi above is the console's worst case: a
-  cable, or the radio's power saving turned off, is untried.
+- **Anybody in the room.** The TV was read through pictures of the Pi's screen: no
+  person has watched it, heard it, or played. The TV's own delay is unmeasured.
+- **The app itself, allowed by its owner**: opened from the Finder, found by a
+  console once macOS's question is answered, and its second question, to record the
+  screen, which a terminal's build is not asked.
+- A real phone and a real controller.
+- A Pi 4, whose decoder is the same and whose processor is slower.
+- A console on a cable. The Wi-Fi above is the console's worst case, with its radio's
+  power saving on: a cable, or the power saving turned off, is untried, and is the
+  first thing to try for a picture that stalls.
 - A game of Spawn's played through it by a person signed in, and whether its games
   take a gamepad as well as ask for one.
-- The app opened from the Finder, where macOS asks its two questions: it was run from
-  a terminal that already had both.
 - A Mac with an Intel processor or a screen that is not Retina, a Mac that sleeps or
   locks while a console plays, and two consoles at once (the one that comes later
   plays, and the first is told so).
@@ -178,7 +244,23 @@ With `mpv` on the Mac, leave `--no-screen` out and add
 a window. `python3 -m unittest dev.test_stream_client` in `menu/pi` tests the
 console's side against a stand-in for the Mac.
 
-Two things to know. An exception as the app starts is said on its output and not
-swallowed (`StreamApp`), since AppKit otherwise leaves the app open and deaf. And a
+Against a real console, the app's binary run from a terminal is still the app to
+macOS: it waits on the same question about the local network, and keeps its consoles
+with the app's. A second build of the same files is a program of the terminal's,
+which announces itself and records under the terminal's own leave, and keeps its
+consoles apart:
+
+```sh
+cd desktop/mac/stream && mkdir -p /tmp/stream && cp probe.html /tmp/stream/
+swiftc -O -swift-version 5 -module-name stream -o /tmp/stream/stream \
+    main.swift Wire.swift Capture.swift Input.swift Pads.swift
+/tmp/stream/stream --probe --behind      # a console's TV shows its code: type it here
+```
+
+Three things to know. An exception as the app starts is said on its output and not
+swallowed (`StreamApp`), since AppKit otherwise leaves the app open and deaf. A
 named pipe did not do for the player on a Mac, whose `poll()` never says one can be
-read: the picture goes down the player's standard input.
+read: the picture goes down the player's standard input. And with nobody playing,
+macOS slows the page behind other windows within a minute, to between three and six
+frames a second, which is as well: the test page says how fast it draws (`probe: fps`
+on the app's output), and it is sixty again within a second of a console starting.
