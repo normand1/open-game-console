@@ -1,0 +1,16 @@
+{
+  "name": "YouTube remote",
+  "about": "Arrows and OK choose. Rewind and Forward show the bar, then move 10 seconds a press; OK or Play goes on from there.",
+  "games": ["youtube"],
+  "by": "Open Game Console",
+  "first": true,
+  "controls": [
+    {"type": "dpad", "x": 0.15, "y": 0.55, "size": 0.82,
+     "keys": {"up": "up", "down": "down", "left": "left", "right": "right"}},
+    {"type": "button", "label": "OK", "x": 0.87, "y": 0.34, "size": 0.42, "key": "enter", "color": "coral"},
+    {"type": "button", "label": "Back", "x": 0.52, "y": 0.2, "size": 0.24, "w": 1.6, "key": "esc", "color": "dark"},
+    {"type": "button", "label": "Play/Pause", "x": 0.87, "y": 0.83, "size": 0.26, "w": 1.9, "key": "space", "color": "teal"},
+    {"type": "button", "label": "Rewind", "x": 0.42, "y": 0.83, "size": 0.26, "w": 1.6, "key": "j"},
+    {"type": "button", "label": "Forward", "x": 0.62, "y": 0.83, "size": 0.26, "w": 1.6, "key": "l"}
+  ]
+}

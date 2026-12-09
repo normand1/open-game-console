@@ -1,10 +1,11 @@
 {
   "title": "YouTube",
   "description": "YouTube's page for TVs. Sign in from a phone with its code, or watch as a guest.",
-  "info": "Arrows, OK and Back. Hold Home to leave",
+  "info": "Phones get a YouTube remote. Hold Home to leave",
   "input": ["pad", "keyboard"],
   "keys": {"dup": "up", "ddown": "down", "dleft": "left", "dright": "right", "a": "enter", "b": "esc"},
   "streaming": true,
+  "children": false,
   "needs": {
     "program": "chromium",
     "what": "a web browser",
