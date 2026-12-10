@@ -322,6 +322,30 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     hole: [Hardware](case/loop/README.md#hardware) has the screwdriver that needs.
     Not a mirror image, and its picture is of a full-size PC case:
     [What differs](case/loop/README.md#what-differs-from-the-concept-picture).
+  - Two cases for a Raspberry Pi Zero, the first for that board (the owner's ask,
+    9 Dec 2026), with no camera, fan or power button. Neither is printed, no Pi Zero
+    has been in either, and nothing of the console's software has been run on one.
+    The board's figures are from Raspberry Pi's drawing of the Zero 2 W; how far a
+    card stands out past the board is a usual figure, to measure before printing.
+    A Zero holds its card by friction, with no spring, so each case has a window in
+    its right side large enough to pinch the card's end, which is level with the
+    outside of the wall. Both take seven M2.5 × 6 screws, the Pi's own in the other
+    cases.
+    - 8-Bit Classic Zero (a light grey shell on a black base, a red stripe between
+      them, 78 × 44 × 26 mm):
+      [case/8bit_classic_zero/README.md](case/8bit_classic_zero/README.md). Four
+      parts in three colours. Its board stands on tall posts, above the stripe, so
+      every opening is a notch up from the shell's lower edge and the red ring is
+      never cut:
+      [What has been checked](case/8bit_classic_zero/README.md#what-has-been-checked).
+    - Arcade Wedge Zero (the Arcade Wedge made small, 80 × 50 × 34 mm):
+      [case/arcade_wedge_zero/README.md](case/arcade_wedge_zero/README.md). Four
+      parts in three colours. No screw holds its front: the panel slides into the
+      bezel, and the bezel slides 3 mm up the shell's front on rails whose lips run
+      in grooves, where the base then keeps it. Nothing like that has been printed
+      here: [Check before printing](case/arcade_wedge_zero/README.md#check-before-printing).
+    - The website has no page for either: its pages are for a Pi 4 and a Pi 5, and
+      say so throughout. Adding a board there is the owner's to ask for.
   - Run a new part through `uv run case/print_check.py <part>.stl` before calling it
     printable: it makes those two checks layer by layer, and marks both parts that
     failed.

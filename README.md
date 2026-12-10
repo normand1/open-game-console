@@ -270,7 +270,9 @@ A new console has one entry in its menu: Get Games.
   presses. Its owner started one from a phone and left it with Home. No other system's
   ROM has been sent, and nothing of it has run on a Pi 4
   ([From a computer](store/README.md#what-was-checked-and-where)).
-- **The cases**: of the nine, the Arcade Wedge is the one that has been printed whole.
+- **The cases**: of the eleven, the Arcade Wedge is the one that has been printed whole.
+  Two are for a Raspberry Pi Zero, and nothing of the console's software has been run
+  on one.
 
 Each README says what was measured, and lists what has not been checked.
 [ROADMAP.md](ROADMAP.md) is the plan the work set out from, on 21 Nov 2026. Much of it
@@ -289,7 +291,7 @@ is built since, and its tables are as they were written.
 | [skills/](skills/open-game-console/SKILL.md) | The skill an AI coding agent follows to make a game for the console |
 | [CLAUDE.md](CLAUDE.md) | What a game must do to run well on the console, and how to check one |
 | [motion-tracking/](motion-tracking/README.md) | A test of the camera, made with the motion library: it puts a box on each hand, or stretches strings between two pinches |
-| [case/](case/README.md) | Nine cases to print, each drawn by one build123d script, with its files and a README. [opengameconsole.org/designs](https://opengameconsole.org/designs/) shows each in 3D |
+| [case/](case/README.md) | Eleven cases to print, each drawn by one build123d script, with its files and a README. [opengameconsole.org/designs](https://opengameconsole.org/designs/) shows the nine for a Raspberry Pi 4 or 5 in 3D. The other two are for a Raspberry Pi Zero: [8-Bit Classic Zero](case/8bit_classic_zero/README.md) and [Arcade Wedge Zero](case/arcade_wedge_zero/README.md) |
 | `gen-images/`, `console-gen-images/` | The paintings the menu's opening and its Town screen saver are made from, and concept pictures for cases |
 
 ## Licence
