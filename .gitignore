@@ -30,3 +30,7 @@ CLAUDE.local.md
 # leaves in the folder it was run from.
 .claude/worktrees/
 /result.json
+/case/result.json
+
+# Local builds, recordings and scratch checkouts.
+/.build/
