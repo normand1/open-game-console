@@ -136,6 +136,57 @@ Kobold Kastilla, Unwin and Forsworn are installed on wizardbox for a check on th
 with sound, which none has had. The three that failed were removed with the store's own
 remove.
 
+### The itch.io games again, on a Pi 5, 2026-12-10
+
+The nine itch.io games tried on the Pi 4 (all but All Hell Unleashed, a Windows build) were
+installed on the owner's Pi 5 (4 GB, the console's image at 0.3.9) by Get Games' own code:
+`store/dev/try_untested.py`, and Spelunky Classic HD from the tested list with its new
+file. Each was started from the menu on the TV at 1080p (the rest one after another with
+[`pi/next.sh`](pi/next.sh), as Get Games' Play starts a game) and played with a virtual
+gamepad (`press.py --pad`), as a phone plays it. The frames are those that reached the TV,
+counted from the kernel's page flips ([`pi/frames.py`](pi/frames.py)), so 60 is the most.
+
+| Game | File the store chose | Frames a second on the Pi 5 | On the Pi 4 |
+|---|---|---|---|
+| Spelunky Classic HD | Linux ARM64 (`.tar.gz`), native | 30, the game's own rate, in its opening and in play | 30 |
+| Sonic Time Twisted | Linux x86, 32-bit, Box64 | 60 in its opening; 41 in play (27 to 48 each second), 47 standing. Its clock ran at 78% of real time | 59 |
+| Kobold Kastilla | Linux ARM64, native | 60, title and play | 60 |
+| Unwin | Linux x86-64, Box64 | 60 in play | 61 to 63, off the screen |
+| Forsworn | Linux ARM64, native | 60 in play, with its version 1.3 (below) | 53 to 57 |
+| Voidbeat | Linux x86-64, Box64 | 60, its smoky title and play | 31, its title |
+| VertSky | Linux ARM64, native | 30 at its title, 28 to 29 in the first level | 6, and 5 to 9 |
+| Rise of the Penguins GB | Linux x86-64, Box64 | Its splash only: its emulator library (a GDExtension) does not load under Box64 | The same |
+| Super Pentagon | Linux x86, 32-bit, Box64 | Does not start: Box64's 32-bit mode cannot load `libpulse.so.0` | The same |
+
+What it showed:
+
+- **Sonic Time Twisted runs slower on the Pi 5 than on the Pi 4.** Two of its threads take
+  a whole core each, so the emulation is the limit, not the drawing, and the game slows
+  down rather than dropping frames. Unwin and Voidbeat, 64-bit builds through the same
+  Box64, hold 60 with a quarter of a core. Why is not known. Two differences to try: the
+  Pi 5's kernel uses 16 KB memory pages (the Pi 4's, 4 KB), and the console's Box64 was
+  built on a Pi 4 for a Pi 4 (`box64-0.4.4-rpi4`). Not in `tested-games/` for the Pi 5,
+  which lists what works. Its picture is the 4x window its seeded settings ask for,
+  1696×960, at the TV's lower left.
+- **Forsworn's download holds two versions.** `Forsworn_1.3_arm64.zip` has 1.2's program
+  and pack beside 1.3's, and the store starts 1.2's. That one closed with a segfault
+  (exit 139, after "Parameter "data.tree" is null") as a game began, both times. 1.3's
+  program, put in its `run.sh` by hand for one run, played; the store's `run.sh` was put
+  back. Fixed the same day: `untested.py` keeps only the newest of programs whose names
+  differ only in a version number (`newest`). With it on the Pi, Forsworn was removed
+  and installed again, chose 1.3, and began a game from the menu. Consoles get it in the
+  next release; one that installed Forsworn before keeps 1.2 until it is installed again.
+- **Spelunky Classic HD's file was replaced on itch.io.** The tested list named
+  `spelunky_classic_hd-linux-arm64.zip`, itch.io now has a `.tar.gz`, and Get Games refused
+  it ("Its files on itch.io have changed since it was tested on this console").
+  `tested-games/spelunky-classic-hd.toml` names the new file since this test; consoles have
+  it from the next release.
+- **Voidbeat plays from a gamepad now**, through PortMaster's keys for it, which Get Games
+  has used since 2026-11-23. Its title, at 31 on the Pi 4, made 60.
+- **VertSky is held by the graphics**: 12% of one core at 28 to 29 frames a second.
+
+All nine are on the owner's Pi 5, in Get Games under Purchased, where they can be removed.
+
 ### Three ready-to-run ports, tried 2026-11-23
 
 The owner asked for Castlevania 2, Sonic Robo Blast 2 and the Doom engines. None of the
@@ -213,6 +264,45 @@ The last three are refused at install now, saying what they need. In the launch
 scripts of the 490 ports, 69 need something the stand-in does not give (PortMaster's
 runtimes, its patching tools, Weston): refused the same way. A port's own library that
 the handhelds' Ubuntu-based systems fill in is the commonest gap seen.
+
+### The PortMaster games again, on a Pi 5, 2026-12-10
+
+The seven ports tried on the Pi 4 that started or stopped there (the four in
+`tested-games/` and three untested ones) were installed on the owner's Pi 5 (4 GB, the
+console's image at 0.3.9) by Get Games' own PortMaster source, started from the menu on the
+TV at 1080p, one after another with [`pi/next.sh`](pi/next.sh), and played with a virtual
+gamepad (`press.py --pad`). The frames are those that reached the TV, counted from the
+kernel's page flips ([`pi/frames.py`](pi/frames.py)), so 60 is the most.
+
+| Port | Frames a second on the Pi 5 | One core's share | On the Pi 4 |
+|---|---|---|---|
+| Castlevania II: Simon's Quest Revamped | 60 in its prologue and in the first town | 35% | Plays, no counter |
+| Freedoom: Phase 1, in Crispy Doom | 60 in its demo and in play | 27% | 74 timing its demo, off the screen |
+| Freedoom: Phase 2, in GZDoom | 60 in its demo and in MAP01, fighting | 21% | 31 to 46 in MAP01 |
+| Sonic Robo Blast 2 | 35, the game's own rate, drawn at 960×540: its opening and Greenflower Zone | 27% | 35 |
+| Abuse | 60 in play; 40 while its opening text scrolls | 100% | Runs |
+| Bar Hop | 60, title and play | 33% | Runs |
+| 8-BIT BUCCANEER | 30, steady, at its title, its pirate maker and at sea | 50% | Stopped at once: "Illegal instruction" |
+
+About 3.2 to 3.5 GB of memory was left free in each. What it showed:
+
+- **8-BIT BUCCANEER runs on a Pi 5.** The `gmloader` that stopped on the Pi 4's Cortex-A72
+  with "Illegal instruction" plays on the Pi 5's Cortex-A76, which fits a loader built for
+  newer ARM cores (not checked in its code). Nothing in Get Games keeps it from a Pi 4,
+  where it cannot start.
+- **Abuse saw no pad that came after it started.** It reads the pad itself (its PortMaster
+  map passes the buttons through and gives only Start, Back, the shoulders and the right
+  stick keys or the mouse), and Get Games says "phones are game controllers in it". It
+  looks for one once, at its start ("Joystick : not detected" in its log): the virtual pad,
+  made after the game had started, did nothing in its menus, and a keyboard played it. A
+  phone's pad also arrives after the game starts, so a phone would likely do nothing in it
+  either (not tried). It also aims with the mouse.
+- **GZDoom holds 60 at 1080p on the Pi 5**, with a fifth of a core, where the Pi 4 made 31
+  to 46. SRB2 stays at its own 35 at 960×540; its full 1080p was not tried here.
+- **Simon's Quest has a frame rate now**: counting what reaches the TV needs nothing from
+  the game, and it holds 60.
+
+The seven are on the owner's Pi 5, in Get Games under PortMaster, where they can be removed.
 
 ## Why the routes differ
 

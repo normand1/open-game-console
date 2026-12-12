@@ -33,6 +33,8 @@ NOT_THE_GAME = re.compile(r"crash|handler|sandbox|uninstall|updater|xdg-|^ld-|\.
 SKIP_FOLDERS = re.compile(r"^(\.itch|lib|lib32|lib64|libs|locale|.*_Data|jre|java|mono|monobleedingedge|plugins?)$",
                           re.I)
 DEEPEST = 3
+# A version number in a program's name: Forsworn_1.3_arm64, VertSky-1.0.19.arm64.
+VERSION = re.compile(r"\d+(?:\.\d+)+")
 # Godot's own renderers on the Pi's V3D: Forsworn's Vulkan Forward+ made 43 to 46 frames
 # a second in play with 7,985 of the driver's buffers, and its OpenGL ES one 53 to 57
 # with 936. Godot has had OpenGL ES on Linux since 4.2, and desktop OpenGL 3.3, which its
@@ -162,6 +164,28 @@ def renpy(folder: Path) -> Optional[tuple[str, str, list[str]]]:
     return None
 
 
+def newest(found: list[tuple[Path, str]]) -> list[tuple[Path, str]]:
+    """Of programs side by side whose names differ only in a version number, the newest,
+    by number (1.10 after 1.9). Forsworn's download held 1.2's program and pack beside
+    1.3's, the same size, and 1.2's closed as play began (third-party-games/README.md,
+    "The itch.io games again, on a Pi 5"). Other programs are kept as they are."""
+    kept: dict[tuple, tuple[Path, str, tuple[int, ...]]] = {}
+    for path, kind in found:
+        match = VERSION.search(path.name)
+        if match is None:
+            kept[(path,)] = (path, kind, ())
+            continue
+        rest = (path.parent, path.name[:match.start()], path.name[match.end():], kind)
+        version = tuple(int(part) for part in match.group().split("."))
+        if rest in kept:
+            other = kept[rest][2]
+            size = max(len(version), len(other))
+            if version + (0,) * (size - len(version)) <= other + (0,) * (size - len(other)):
+                continue
+        kept[rest] = (path, kind, version)
+    return [(path, kind) for path, kind, _ in kept.values()]
+
+
 def choose_program(folder: Path, title: str) -> tuple[str, str]:
     """The program to start, as a path inside `folder`, and what it is built for.
     Raises ValueError, in words for the player, when there is none it can start."""
@@ -170,7 +194,7 @@ def choose_program(folder: Path, title: str) -> tuple[str, str]:
         kind = machine(folder / named)
         if kind in ("arm64", "x86_64", "x86", "script"):
             return named, kind
-    found = [(path, kind) for path, kind in candidates(folder) if kind != "arm"]
+    found = newest([(path, kind) for path, kind in candidates(folder) if kind != "arm"])
     if not found:
         if any(kind == "arm" for _, kind in candidates(folder)):
             raise ValueError("It is built for 32-bit ARM, and this console runs 64-bit programs.")

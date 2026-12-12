@@ -14,7 +14,8 @@ saves = ["~/.config/SpelunkyClassicHD"]
 
 [itch]
 game = 155813
-file = "spelunky_classic_hd-linux-arm64.zip"
+file = "spelunky_classic_hd-linux-arm64.tar.gz"
+size = 12306773
 
 [run]
 program = "SpelunkyClassicHD"
@@ -35,4 +36,12 @@ memory = 1
 os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
 date = 2026-11-20
 result = "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator."
-note = "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard."
+note = "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard. Its file was then a .zip, which itch.io has since replaced."
+
+[[tested_on]]
+board = "Raspberry Pi 5"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-12-10
+result = "30 frames a second, the game's own rate, in its opening and in play. Its own ARM64 build, so no emulator."
+note = "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."

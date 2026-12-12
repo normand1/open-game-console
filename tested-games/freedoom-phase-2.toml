@@ -65,3 +65,11 @@ os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
 date = 2026-11-23
 result = "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again."
 note = "PortMaster's doomengines.zip of 2026-04-28 (GZDoom 4.14.2)."
+
+[[tested_on]]
+board = "Raspberry Pi 5"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-12-10
+result = "60 frames a second at 1080p, drawn with OpenGL ES and counted as they reached the TV: in its demo, and in MAP01 walking, turning and fighting."
+note = "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."

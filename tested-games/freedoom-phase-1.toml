@@ -54,3 +54,11 @@ os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
 date = 2026-11-23
 result = "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again."
 note = "PortMaster's doomengines.zip of 2026-04-28 (Crispy Doom 7.0)."
+
+[[tested_on]]
+board = "Raspberry Pi 5"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-12-10
+result = "60 frames a second at 1080p, counted as they reached the TV, which shows at most 60: in Freedoom's own demo and in play. Crispy Doom took about a quarter of one core."
+note = "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."

@@ -43,3 +43,11 @@ os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
 date = 2026-11-23
 result = "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder."
 note = "PortMaster's simonsqrev.zip of 2026-01-07. GameMaker shows no frame rate here."
+
+[[tested_on]]
+board = "Raspberry Pi 5"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-12-10
+result = "60 frames a second, counted as they reached the TV, through its prologue and in the first town, where it walked, whipped and jumped."
+note = "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."

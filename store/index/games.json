@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Open Game Console: tested games",
-  "updated": "2026-11-30",
+  "updated": "2026-12-10",
   "games": [
     {
       "id": "simons-quest-revamped",
@@ -50,6 +50,14 @@
           "date": "2026-11-23",
           "result": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder.",
           "note": "PortMaster's simonsqrev.zip of 2026-01-07. GameMaker shows no frame rate here."
+        },
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-12-10",
+          "result": "60 frames a second, counted as they reached the TV, through its prologue and in the first town, where it walked, whipped and jumped.",
+          "note": "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
         }
       ],
       "tested": "A phone went through its opening to New Game, then walked, whipped and jumped in the first town and opened the inventory. Its saves are in its own folder."
@@ -194,6 +202,14 @@
           "date": "2026-11-23",
           "result": "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again.",
           "note": "PortMaster's doomengines.zip of 2026-04-28 (Crispy Doom 7.0)."
+        },
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-12-10",
+          "result": "60 frames a second at 1080p, counted as they reached the TV, which shows at most 60: in Freedoom's own demo and in play. Crispy Doom took about a quarter of one core.",
+          "note": "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
         }
       ],
       "tested": "Crispy Doom made 74 frames a second at 1080p timing Freedoom's own demo. A phone went through the menus, played E1M1, died and began again."
@@ -264,6 +280,14 @@
           "date": "2026-11-23",
           "result": "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again.",
           "note": "PortMaster's doomengines.zip of 2026-04-28 (GZDoom 4.14.2)."
+        },
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-12-10",
+          "result": "60 frames a second at 1080p, drawn with OpenGL ES and counted as they reached the TV: in its demo, and in MAP01 walking, turning and fighting.",
+          "note": "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
         }
       ],
       "tested": "31 to 46 frames a second at 1080p in MAP01, drawn with OpenGL ES. A phone went through the menus, played, changed weapon, died and began again."
@@ -317,6 +341,14 @@
           "date": "2026-11-23",
           "result": "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it.",
           "note": "PortMaster's srb2.zip of 2025-10-04. A controller plugged into the console is player 1, before any phone."
+        },
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-12-10",
+          "result": "35 frames a second, the game's own rate, drawn at 960x540 and scaled up: in its opening and running through Greenflower Zone.",
+          "note": "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
         }
       ],
       "tested": "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it."
@@ -397,7 +429,8 @@
       ],
       "itch": {
         "game": 155813,
-        "file": "spelunky_classic_hd-linux-arm64.zip"
+        "file": "spelunky_classic_hd-linux-arm64.tar.gz",
+        "size": 12306773
       },
       "run": {
         "program": "SpelunkyClassicHD",
@@ -421,7 +454,15 @@
           "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
           "date": "2026-11-20",
           "result": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator.",
-          "note": "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard."
+          "note": "The project's dev console: a 4 GB board held to 1 GB (total_mem=1024). Played with a keyboard. Its file was then a .zip, which itch.io has since replaced."
+        },
+        {
+          "board": "Raspberry Pi 5",
+          "memory": 4,
+          "os": "Raspberry Pi OS Lite 64-bit (Debian 13)",
+          "date": "2026-12-10",
+          "result": "30 frames a second, the game's own rate, in its opening and in play. Its own ARM64 build, so no emulator.",
+          "note": "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
         }
       ],
       "tested": "30 frames a second, the game's own rate. Starts in 3 seconds. Its own ARM64 build, so no emulator."

@@ -34,3 +34,9 @@ All Hell Unleashed: Ultimate Edition (8bitslasher.itch.io/ahu), a Mesen NES emul
 Remove everything:
   rm -rf ~/box64-test ~/.cache/box64 ~/.config/SonicTimeTwisted ~/.config/SpelunkyClassicHD
   sudo apt purge --autoremove box64 libxkbregistry0 xwayland libglu1-mesa libopenal1
+
+Tests of 2026-12-10, on the owner's Pi 5 (third-party-games/README.md, "The itch.io games again, on a Pi 5"):
+  frames.py       sudo python3 frames.py SECONDS LABEL: frames that reached the TV each second, from the
+                  kernel's page flips (drm_vblank_event_delivered). Changes nothing in the game.
+  next.sh         next.sh ID: starts ~/games/ID as Get Games' Play does (console-play-next.json), ending the
+                  game running now. Start the first game from the menu.

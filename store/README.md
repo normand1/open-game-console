@@ -1577,7 +1577,9 @@ the menu  --starts-->  backend/main.py  --starts-->  butler daemon   (itch.io: s
   soundtrack or the like. After butler unpacks it, the program to start is the one an
   `.itch.toml` names, else the ELF program the folder holds (read from its header),
   ARM64 before x86, nearest the top, named like the game, largest; crash handlers,
-  libraries and Unity's `_Data` folders are passed over. An x86 one runs through the
+  libraries and Unity's `_Data` folders are passed over, and of programs side by side
+  whose names differ only in a version number (Forsworn's 1.2 and 1.3), all but the
+  newest. An x86 one runs through the
   newest `box64-*` runtime, with the game's own `lib` folders for its libraries. One
   with nothing to start is taken off again, saying so. The menu entry says "Not
   tested", and phones are game controllers in it (`"input": ["pad"]`). It is listed

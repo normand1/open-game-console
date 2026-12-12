@@ -1919,6 +1919,22 @@ class UntestedTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no program"):
             self.program({"libgame.so": elf(0xB7, kind=3)})
 
+    def test_of_two_versions_side_by_side_the_newest_starts(self) -> None:
+        # As Forsworn_1.3_arm64.zip on 2026-12-10: 1.2's program and pack beside 1.3's,
+        # the same size, and 1.2's closed as play began on a Pi 5.
+        arm = elf(0xB7)
+        self.assertEqual(self.program({"Linux arm64/Forsworn_1.2_arm64.arm64": arm, "Linux arm64/Forsworn_1.2_arm64.pck": "x",
+                                       "Linux arm64/Forsworn_1.3_arm64.arm64": arm, "Linux arm64/Forsworn_1.3_arm64.pck": "x"},
+                                      "Forsworn"),
+                         ("Linux arm64/Forsworn_1.3_arm64.arm64", "arm64"))
+        # By number, not by letter, and a version with more parts after its own start.
+        self.assertEqual(self.program({"Game-1.9.arm64": arm, "Game-1.10.arm64": arm}, "Game")[0], "Game-1.10.arm64")
+        self.assertEqual(self.program({"Game-2.1.1.arm64": arm, "Game-2.1.arm64": arm}, "Game")[0], "Game-2.1.1.arm64")
+        # Programs whose names differ in more than a version are ranked as before.
+        self.assertEqual(self.program({"game_1.0.arm64": arm, "editor_2.0.arm64": arm}, "Game")[0], "game_1.0.arm64")
+        # In other folders they are not taken for versions of one another.
+        self.assertEqual(self.program({"Game-1.2.arm64": arm, "old/Game-1.3.arm64": arm}, "Game")[0], "Game-1.2.arm64")
+
     def test_a_renpy_game_starts_renpys_own_python_with_the_game(self) -> None:
         # As Mushroom Oasis's "pc" build: BASE.sh looks for lib/py3-linux-aarch64, which
         # is not there, and BASE.py needs Ren'Py's Python, not the system's.

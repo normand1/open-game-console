@@ -57,3 +57,11 @@ os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
 date = 2026-11-23
 result = "35 frames a second, the game's own rate, drawn at 960x540 and scaled up. A phone skipped the intro, started Greenflower Zone and ran through it."
 note = "PortMaster's srb2.zip of 2025-10-04. A controller plugged into the console is player 1, before any phone."
+
+[[tested_on]]
+board = "Raspberry Pi 5"
+memory = 4
+os = "Raspberry Pi OS Lite 64-bit (Debian 13)"
+date = 2026-12-10
+result = "35 frames a second, the game's own rate, drawn at 960x540 and scaled up: in its opening and running through Greenflower Zone."
+note = "The owner's console, from its image (0.3.9): installed by Get Games, started from the menu on a TV at 1080p, played with a virtual gamepad."
