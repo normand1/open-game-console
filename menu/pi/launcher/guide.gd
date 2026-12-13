@@ -246,6 +246,8 @@ func note() -> String:
 				DONE:
 					return "It worked: the console is on %s, and your phone is its controller. Other players' phones join from the code in the corner of the games." % joined
 			if _remote.address().is_empty():
+				if _remote.no_radio:
+					return "This console has no Wi-Fi of its own, so phones reach it through your router. The code to scan shows here once the cable is in."
 				return "This console's own Wi-Fi could not start, so phones reach it through your router. The code to scan shows here once the cable is in."
 			return "Nothing to install. With no camera, type %s into the phone's browser." % \
 				_remote.address().trim_prefix("http://")

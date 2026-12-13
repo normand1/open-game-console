@@ -72,6 +72,10 @@ MOST_BYTES = 2_000_000_000
 MOST_FILES = 20_000
 FIRST_GAME = ("The hand tracker these games need is not on this console yet. The next game installed "
               "fetches it too: about 45 MB more, and a minute or so.")
+# The names a board's own codecs and image processors begin with, which are video
+# devices and no cameras: a Raspberry Pi's, then a Rockchip board's (an Orange Pi 5).
+# The menu tells a camera the same way (NOT_CAMERAS in launcher.gd).
+NOT_CAMERAS = ("bcm2835-", "rpi-", "pispbe", "rockchip", "rkvdec", "rkisp", "rkcif", "hantro")
 NO_CAMERA = "No camera is plugged in. These games are played in front of one: a USB webcam, or a camera on the ribbon."
 NOT_CHECKED = ("Nobody has checked the games in a list you add for this console. Each is a program "
                "that runs on it: add lists only from people you trust.")
@@ -106,7 +110,7 @@ def has_camera(folder: Path = Path("/sys/class/video4linux")) -> bool:
                 name = file.readline().strip()
         except OSError:
             continue
-        if name and not name.startswith(("bcm2835-", "rpi-", "pispbe")):
+        if name and not name.startswith(NOT_CAMERAS):
             return True
     return False
 

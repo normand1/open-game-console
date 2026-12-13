@@ -1,8 +1,9 @@
 #!/bin/sh
 # Fetches the web browser the console's streaming services play in: Chromium, from
 # Raspberry Pi OS's own archive, with Raspberry Pi's settings for it and two fonts
-# (11 packages and 180 MB to download on a Pi 5, 6 Dec 2026). A console carries no
-# browser until somebody wants one. Run it as pi, on the console:
+# (11 packages and 180 MB to download on a Pi 5, 6 Dec 2026), or from Debian's on a
+# system that is not Raspberry Pi OS. A console carries no browser until somebody
+# wants one. Run it as pi, on the console:
 #
 #   sh setup-browser.sh           fetch it (asks for sudo)
 #   sh setup-browser.sh --remove  take it off again, with what only it needed
@@ -19,9 +20,12 @@
 # (os-image/README.md), and apt leaves a held package alone.
 set -eu
 
-# rpi-chromium-mods is Raspberry Pi's settings for Chromium on its boards. The fonts
-# are for the words of pages: a console has none but the menu's own.
-PACKAGES="chromium rpi-chromium-mods fonts-liberation fonts-noto-color-emoji"
+# The fonts are for the words of pages: a console has none but the menu's own.
+# rpi-chromium-mods is Raspberry Pi's settings for Chromium on its boards, in Raspberry
+# Pi OS's archive alone (/etc/rpi-issue is that system's mark). On another system, an
+# Orange Pi 5's Armbian, the browser is Debian's, as it comes.
+PACKAGES="chromium fonts-liberation fonts-noto-color-emoji"
+if [ -f "${CONSOLE_RPI_ISSUE:-/etc/rpi-issue}" ]; then PACKAGES="$PACKAGES rpi-chromium-mods"; fi
 
 # With no terminal, sudo must fail and not wait for a password.
 if [ -t 0 ]; then SUDO="sudo"; else SUDO="sudo -n"; fi

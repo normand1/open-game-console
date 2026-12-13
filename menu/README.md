@@ -610,7 +610,9 @@ How it is done:
 - `setup-pi.sh` gives the console's user two things. A polkit rule lets it scan and
   join (`/etc/polkit-1/rules.d/50-console-wifi.rules`). A sudoers line lets it run one
   root command, `/usr/local/sbin/console-wifi-country` (a copy of `pi/wifi-country.sh`,
-  owned by root), which sets the country through `raspi-config`.
+  owned by root), which sets the country through `raspi-config`, or on an Orange Pi 5,
+  whose system has no `raspi-config`, in Armbian's boot settings
+  (`/boot/armbianEnv.txt`).
 
 Measured on wizardbox on 2026-11-21, worked from a phone page (WebKit through the
 tunnel below):
@@ -644,6 +646,14 @@ Nothing compares versions yet.
 
 To go back to a plain text boot with a login prompt: `sh ~/console/setup-pi.sh undo`
 on the Pi, then restart. The top of `pi/setup-pi.sh` lists every file it touches.
+
+**On an Orange Pi 5** the same files run, on Armbian in place of Raspberry Pi OS:
+[os-image/orangepi5](../os-image/orangepi5/README.md) builds its card, and has what
+the software tells apart there (the sound cards' names, the boot settings, the Wi-Fi
+country, a console with no Wi-Fi radio) and what does not work on it. `setup-pi.sh`
+writes its quiet boot into `/boot/armbianEnv.txt` where a system has one, and
+`sh pi/dev/test_boot_settings.sh` tests that on copies of both systems' files (37
+tests). No Orange Pi has run any of it.
 
 ## Add a game
 
@@ -1253,7 +1263,8 @@ engine (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()
 one who knows licences has read the list yet.
 
 **Sound** chooses where sound goes: Auto (the HDMI port the TV is on, from the
-kernel's connector status: HDMI-A-1 is ALSA's `vc4hdmi0`), HDMI 1, HDMI 2 or the
+kernel's connector status: HDMI-A-1 is ALSA's `vc4hdmi0`, or `HDMI0` on an Orange
+Pi 5: `CARDS` in `session.py` has each output's names), HDMI 1, HDMI 2 or the
 headphone jack, and turns the menu's own sounds on or off (a blip on a move, a rise on
 OK, a fall on Back, made by `art/make_sounds.py`). `session.py` sends the menu's and
 every game's sound there by `ALSA_CARD`, which ALSA's default device follows. A change
@@ -1484,7 +1495,8 @@ does a release. A service's `game.json` says what it needs (`needs`, in
 "Needs a web browser", and OK opens a screen that says what will be fetched and how
 big it is. OK there runs `pi/streaming/setup-browser.sh`, which installs four packages
 from Raspberry Pi OS's own archive with `sudo -n apt-get`: `chromium`,
-`rpi-chromium-mods` (Raspberry Pi's settings for it) and two fonts, since a console
+`rpi-chromium-mods` (Raspberry Pi's settings for it, asked for on Raspberry Pi OS
+alone) and two fonts, since a console
 has no letters but the menu's own. Asked of apt on a Pi 5 on 6 Dec 2026, that came to
 11 packages and 180 MB to download, with none upgraded and the Mesa the image holds
 ([os-image](../os-image/README.md#mesa-is-held-at-2627)) left alone.
@@ -2384,7 +2396,9 @@ its seasons:
 deploy.sh               copy to the Pi and run the setup
 art/make_art.py         draws the logo files
 games/                  game folders to install (menu entry and cover; packs stay on the Pi)
-pi/setup-pi.sh          boot logo, quiet boot, and the service that starts the menu
+pi/setup-pi.sh          boot logo, quiet boot, and the service that starts the menu;
+                        dev/test_boot_settings.sh tests what it and wifi-country.sh
+                        write into the boot files of Raspberry Pi OS and of Armbian
 pi/boot-logo/           the boot logo (a Plymouth theme)
 pi/start-console.sh     starts cage (one full-screen app, no desktop) with the session in it;
                         when that fails within a minute it holds the end of the log on

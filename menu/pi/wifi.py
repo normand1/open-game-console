@@ -54,7 +54,12 @@ NMCLI = os.environ.get("NMCLI", "nmcli")
 # password. CONSOLE_WIFI_JOURNAL names another program, for tests.
 JOURNAL = os.environ.get("CONSOLE_WIFI_JOURNAL", "journalctl")
 COUNTRY_HELPER = "/usr/local/sbin/console-wifi-country"
-CMDLINE = Path(os.environ.get("CONSOLE_CMDLINE", "/boot/firmware/cmdline.txt"))
+# Where the kernel's command line is kept, which holds the Wi-Fi country: Raspberry Pi
+# OS's cmdline.txt, or the boot settings Armbian makes its own from (an Orange Pi 5).
+# wifi-country.sh writes whichever is there.
+BOOT_FILES = ("/boot/firmware/cmdline.txt", "/boot/armbianEnv.txt")
+CMDLINE = Path(os.environ.get("CONSOLE_CMDLINE")
+               or next((name for name in BOOT_FILES if os.path.exists(name)), BOOT_FILES[0]))
 ZONES = Path("/usr/share/zoneinfo")
 # The link that names the time zone. CONSOLE_LOCALTIME names another, for tests.
 LOCALTIME = os.environ.get("CONSOLE_LOCALTIME", "/etc/localtime")
@@ -180,8 +185,8 @@ def wifi_profiles() -> set[str]:
 
 def country() -> str:
     """The Wi-Fi country the console is set to, or "" if none is. Read from the boot
-    command line, where raspi-config keeps it, so a country set since the last start
-    counts too."""
+    command line, where raspi-config keeps it (and wifi-country.sh, on Armbian), so a
+    country set since the last start counts too."""
     for source in (CMDLINE, Path("/proc/cmdline")):
         try:
             found = re.search(r"cfg80211\.ieee80211_regdom=(\w\w)\b", source.read_text())

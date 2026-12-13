@@ -1,6 +1,9 @@
 #!/bin/sh
 # Turns this Pi into a console: power on -> boot logo -> game menu, with no boot text
 # and no login prompt. Run on the Pi (deploy.sh does it for you). Safe to run again.
+# It knows two systems by their boot files: Raspberry Pi OS (cmdline.txt and config.txt)
+# and Armbian, on an Orange Pi 5 (armbianEnv.txt, from which its boot script makes the
+# kernel's command line).
 #
 #   sh ~/console/setup-pi.sh          set up, or update after a change
 #   sh ~/console/setup-pi.sh undo     back to a plain text boot with a login prompt
@@ -14,6 +17,7 @@
 #   /usr/share/plymouth/themes/gameconsole/   the boot logo (installs plymouth if needed)
 #   /boot/firmware/cmdline.txt                quiet boot behind the logo; boot messages move to tty3
 #   /boot/firmware/config.txt                 no rainbow square at power-on
+#   /boot/armbianEnv.txt                      on Armbian, in place of those two: the same quiet boot
 #   /etc/systemd/system/console.service       starts the menu on the TV when the logo is done
 #   /etc/systemd/system/console-preload.service   loads the menu's programs while the logo shows
 #   /etc/systemd/system/console-standby.service   a button on header pins 5 and 6 as a standby
@@ -39,7 +43,8 @@
 #   /etc/apt/apt.conf.d/20auto-upgrades       runs them daily (installs unattended-upgrades)
 #   /etc/systemd/system/apt-daily-upgrade.service.d/console.conf   not while a game runs
 #   /etc/udev/rules.d/70-console-uinput.rules   lets the console make virtual controllers (vpad.py)
-# The first run saves cmdline.txt and config.txt next to themselves as *.before-console.
+# The first run saves cmdline.txt and config.txt (or armbianEnv.txt) next to themselves
+# as *.before-console.
 
 set -eu
 
@@ -63,6 +68,9 @@ live() {
 }
 CMDLINE=/boot/firmware/cmdline.txt
 CONFIG=/boot/firmware/config.txt
+# Armbian's boot settings, one NAME=value a line. Its boot script (/boot/boot.cmd) reads
+# them as the board starts. CONSOLE_ARMBIAN_ENV names another file, for tests.
+ARMBIAN_ENV=${CONSOLE_ARMBIAN_ENV:-/boot/armbianEnv.txt}
 THEME=/usr/share/plymouth/themes/gameconsole
 SET_THEME=/usr/sbin/plymouth-set-default-theme
 UNITS=/etc/systemd/system
@@ -118,6 +126,7 @@ if [ "${1:-}" = undo ]; then
     sudo systemctl daemon-reload
     [ -f "$CMDLINE.before-console" ] && sudo cp "$CMDLINE.before-console" "$CMDLINE"
     [ -f "$CONFIG.before-console" ] && sudo cp "$CONFIG.before-console" "$CONFIG"
+    [ -f "$ARMBIAN_ENV.before-console" ] && sudo cp "$ARMBIAN_ENV.before-console" "$ARMBIAN_ENV"
     strip_profile_block
     echo "Undone. Restart the Pi to get the text boot and login prompt back."
     exit 0
@@ -140,27 +149,62 @@ if ! diff -rq "$HERE/boot-logo" "$THEME" >/dev/null 2>&1 \
 fi
 
 # --- quiet boot ------------------------------------------------------------------
-# Not on an image being built: pi-gen fills in the root partition's id in cmdline.txt
-# after this runs, so a copy saved now would make `undo` leave a card that cannot boot.
-if [ -z "$IMAGE" ]; then
-    [ -f "$CMDLINE.before-console" ] || $SUDO cp "$CMDLINE" "$CMDLINE.before-console"
-    [ -f "$CONFIG.before-console" ] || $SUDO cp "$CONFIG" "$CONFIG.before-console"
-fi
-
-# cmdline.txt is a single line. Boot messages go to tty3 (Ctrl+Alt+F3) so that the TV's
+# The words the kernel is started with, on either system: no boot text on the TV, the
+# logo, and no blinking cursor. Boot messages go to tty3 (Ctrl+Alt+F3) so that the TV's
 # tty1 is blank, not full of text, in the moment between the logo and the menu.
-line=$(tr -d '\n' <"$CMDLINE" | sed 's/console=tty1/console=tty3/')
-for word in quiet splash plymouth.ignore-serial-consoles loglevel=3 vt.global_cursor_default=0; do
-    case " $line " in
-        *" $word "*) ;;
-        *) line="$line $word" ;;
-    esac
-done
-if [ "$line" != "$(tr -d '\n' <"$CMDLINE")" ]; then
-    echo "$line" | $SUDO tee "$CMDLINE" >/dev/null
-fi
+QUIET="quiet vt.global_cursor_default=0"
 
-grep -q '^disable_splash=1' "$CONFIG" || echo 'disable_splash=1' | $SUDO tee -a "$CONFIG" >/dev/null
+# armbian_set NAME VALUE: gives Armbian's boot settings NAME=VALUE, in place of the
+# line they have for NAME or as a new one. Nothing is written when it is there already.
+armbian_set() {
+    grep -qxF "$1=$2" "$ARMBIAN_ENV" && return 0
+    rest=$(grep -v "^$1=" "$ARMBIAN_ENV" || true)
+    { [ -z "$rest" ] || printf '%s\n' "$rest"; printf '%s=%s\n' "$1" "$2"; } | $SUDO tee "$ARMBIAN_ENV.part" >/dev/null
+    $SUDO mv "$ARMBIAN_ENV.part" "$ARMBIAN_ENV"
+}
+
+if [ -f "$ARMBIAN_ENV" ]; then
+    # Armbian. Its boot script makes the command line: "bootlogo=true" adds splash and
+    # plymouth.ignore-serial-consoles, "console=serial" keeps the kernel's console off
+    # tty1, and extraargs is added at the end as it is. The copy for undo is kept on an
+    # image too: the file is whole here, the root partition named in it already.
+    [ -f "$ARMBIAN_ENV.before-console" ] || $SUDO cp "$ARMBIAN_ENV" "$ARMBIAN_ENV.before-console"
+    armbian_set bootlogo true
+    armbian_set console serial
+    args=$(sed -n 's/^extraargs=//p' "$ARMBIAN_ENV" | tail -n 1)
+    for word in console=tty3 $QUIET; do
+        case " $args " in
+            *" $word "*) ;;
+            *) args="${args:+$args }$word" ;;
+        esac
+    done
+    armbian_set extraargs "$args"
+elif [ -f "$CMDLINE" ]; then
+    # Raspberry Pi OS. Not on an image being built: pi-gen fills in the root partition's
+    # id in cmdline.txt after this runs, so a copy saved now would make `undo` leave a
+    # card that cannot boot.
+    if [ -z "$IMAGE" ]; then
+        [ -f "$CMDLINE.before-console" ] || $SUDO cp "$CMDLINE" "$CMDLINE.before-console"
+        [ -f "$CONFIG.before-console" ] || $SUDO cp "$CONFIG" "$CONFIG.before-console"
+    fi
+
+    # cmdline.txt is a single line.
+    line=$(tr -d '\n' <"$CMDLINE" | sed 's/console=tty1/console=tty3/')
+    for word in quiet splash plymouth.ignore-serial-consoles loglevel=3 vt.global_cursor_default=0; do
+        case " $line " in
+            *" $word "*) ;;
+            *) line="$line $word" ;;
+        esac
+    done
+    if [ "$line" != "$(tr -d '\n' <"$CMDLINE")" ]; then
+        echo "$line" | $SUDO tee "$CMDLINE" >/dev/null
+    fi
+
+    grep -q '^disable_splash=1' "$CONFIG" || echo 'disable_splash=1' | $SUDO tee -a "$CONFIG" >/dev/null
+else
+    echo "setup-pi.sh: neither $CMDLINE nor $ARMBIAN_ENV is here, so the boot is left as it is:" >&2
+    echo "  its text shows on the TV before the menu does." >&2
+fi
 
 # --- the menu, started by the system instead of by logging in ---------------------
 # The unit takes tty1 in place of the login prompt. Like the login prompt, it waits

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Sets the console's Wi-Fi country and turns its radio on. Raspberry Pi OS keeps the
-# radio off until a country is set, since each country allows its own channels.
+# radio off until a country is set, since each country allows its own channels. An
+# Orange Pi 5 has no radio of its own: there this is for a Wi-Fi adapter plugged in.
 #
 # The menu's Wi-Fi screen runs this through sudo (wifi.py). setup-pi.sh copies it to
 # /usr/local/sbin/console-wifi-country, owned by root, and lets the console's user run
@@ -18,7 +19,25 @@ if ! grep -q "^$code	" /usr/share/zoneinfo/iso3166.tab; then
 fi
 
 # Writes the country into the boot command line (cfg80211.ieee80211_regdom), applies it
-# now where it can, and turns the radio on.
-raspi-config nonint do_wifi_country "$code"
+# now where it can, and turns the radio on. Raspberry Pi OS has a tool for all three.
+# Armbian (an Orange Pi 5) makes its command line from the extraargs line of
+# /boot/armbianEnv.txt, so the country goes there, in place of any it has.
+ENV=/boot/armbianEnv.txt
+if command -v raspi-config >/dev/null 2>&1; then
+    raspi-config nonint do_wifi_country "$code"
+elif [ -f "$ENV" ]; then
+    args=$(sed -n 's/^extraargs=//p' "$ENV" | tail -n 1 |
+        sed 's/ *cfg80211\.ieee80211_regdom=[A-Za-z0-9]*//g; s/^ *//')
+    rest=$(grep -v '^extraargs=' "$ENV" || true)
+    {
+        [ -z "$rest" ] || printf '%s\n' "$rest"
+        printf 'extraargs=%s\n' "${args:+$args }cfg80211.ieee80211_regdom=$code"
+    } >"$ENV.part"
+    mv "$ENV.part" "$ENV"
+    iw reg set "$code" 2>/dev/null || true
+else
+    echo "this system has nowhere known to keep a Wi-Fi country" >&2
+    exit 1
+fi
 rfkill unblock wifi 2>/dev/null || true
 nmcli radio wifi on

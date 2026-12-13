@@ -307,7 +307,10 @@ const LOOKED_FILE := "console-update-looked"
 ## Where sound can go (session.py's names), and what the Sound screen calls each.
 const SOUND_OUTPUTS := ["auto", "hdmi1", "hdmi2", "headphones"]
 const SOUND_NAMES := {"auto": "Auto", "hdmi1": "HDMI 1", "hdmi2": "HDMI 2", "headphones": "Headphones"}
-const SOUND_CARDS := {"vc4hdmi0": "HDMI 1", "vc4hdmi1": "HDMI 2", "Headphones": "Headphones"}
+## The sound cards session.py chooses among (its CARDS), by the kernel's names for them:
+## a Raspberry Pi's, then an Orange Pi 5's.
+const SOUND_CARDS := {"vc4hdmi0": "HDMI 1", "vc4hdmi1": "HDMI 2", "Headphones": "Headphones",
+	"HDMI0": "HDMI 1", "hdmi0": "HDMI 1", "rockchiphdmi0": "HDMI 1", "rockchipes8388": "Headphones"}
 ## The Licences screen: the list of what ships, with a link to each licence
 ## (licences/LICENCES.md). The texts themselves are not shown.
 const LICENCE_SHOWN := 11  # lines on the screen at once
@@ -3055,8 +3058,24 @@ func _look_for_inputs() -> bool:
 	return true
 
 
-## Whether a camera is plugged in: a video device that is not one of the Raspberry Pi's
-## own codecs or image processors. True where there is no Linux list of them to read.
+## The names a board's own codecs and image processors begin with, which are video
+## devices and no cameras: a Raspberry Pi's, then a Rockchip board's (an Orange Pi 5).
+## Get Games tells a camera the same way (NOT_CAMERAS in its backend/motion.py).
+const NOT_CAMERAS := ["bcm2835-", "rpi-", "pispbe", "rockchip", "rkvdec", "rkisp", "rkcif", "hantro"]
+
+
+## Whether `name`, a video device's, is a camera's and not one of the board's own.
+static func is_camera(name: String) -> bool:
+	if name.is_empty():
+		return false
+	for start: String in NOT_CAMERAS:
+		if name.begins_with(start):
+			return false
+	return true
+
+
+## Whether a camera is plugged in: a video device that is not one of the board's own
+## codecs or image processors. True where there is no Linux list of them to read.
 static func has_camera() -> bool:
 	const FOLDER := "/sys/class/video4linux"
 	if not DirAccess.dir_exists_absolute(FOLDER):
@@ -3071,8 +3090,7 @@ static func has_camera() -> bool:
 		var file := FileAccess.open(FOLDER.path_join(device).path_join("name"), FileAccess.READ)
 		if file != null:
 			name = file.get_line().strip_edges()
-		if not name.is_empty() and not name.begins_with("bcm2835-") and not name.begins_with("rpi-") \
-				and not name.begins_with("pispbe"):
+		if is_camera(name):
 			return true
 	return false
 
@@ -3462,8 +3480,10 @@ func _watch_network(delta: float) -> void:
 			# guide says so. Either way, asked again in a while.
 			print("[menu] no network: no hotspot raised (%s)" % (answer.get("why", "no answer") if answer is Dictionary else "no answer"))
 			_hotspot_wait = maxf(_hotspot_after, HOTSPOT_AGAIN)
-			if _remote.own_wifi_coming != good:
+			var no_radio: bool = answer is Dictionary and answer.get("why") == "no wifi"
+			if _remote.own_wifi_coming != good or _remote.no_radio != no_radio:
 				_remote.own_wifi_coming = good
+				_remote.no_radio = no_radio
 				_tell_phones()
 				_canvas.queue_redraw()
 		return

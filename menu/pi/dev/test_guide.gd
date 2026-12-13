@@ -15,6 +15,7 @@ class Remote extends RefCounted:
 	var hotspot := {}
 	var hotspot_client := false
 	var own_wifi_coming := true
+	var no_radio := false
 	var port_open := true
 	var at := ""
 	var count := 0
@@ -160,6 +161,9 @@ func _a_console_that_can_raise_none() -> void:
 	_check("no steps to count", guide.setup_step() == Guide.NONE)
 	_check("the cable is asked for", "cable" in guide.steps("OK")[0], str(guide.steps("OK")))
 	_check("the square says there is no network", guide.picture() == "no network")
+	_check("a radio that failed is said to have failed", "could not start" in guide.note(), guide.note())
+	remote.no_radio = true
+	_check("a console with no radio says it has none", "has no Wi-Fi of its own" in guide.note(), guide.note())
 	remote.port_open = false
 	_check("with the port taken, it says that instead", guide.picture() == "port in use" and guide.status()[1] == Guide.BAD)
 

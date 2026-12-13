@@ -321,6 +321,41 @@ class FollowerTest(unittest.TestCase):
         self.assertIn("Device Vendor ID", self.lines[-1])
 
 
+class SoundCardTest(unittest.TestCase):
+    """Which sound card an output is (session.sound_card), on each board's names."""
+
+    def ports(self, **states: str) -> str:
+        """HDMI ports as the kernel lists them, each "connected" or not: a glob for them."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        for port, state in states.items():
+            (folder / port).mkdir()
+            (folder / port / "status").write_text(state + "\n")
+        return str(folder / "card*-HDMI-A-*" / "status")
+
+    def test_a_raspberry_pis_cards(self) -> None:
+        have = ["vc4hdmi0", "vc4hdmi1", "Headphones"]
+        self.assertEqual(session.sound_card("hdmi1", have), "vc4hdmi0")
+        self.assertEqual(session.sound_card("hdmi2", have), "vc4hdmi1")
+        self.assertEqual(session.sound_card("headphones", have), "Headphones")
+
+    def test_an_orange_pi_5s_cards(self) -> None:
+        have = ["rockchipes8388", "HDMI0"]  # as Armbian's kernel names them
+        self.assertEqual(session.sound_card("hdmi1", have), "HDMI0")
+        self.assertEqual(session.sound_card("headphones", have), "rockchipes8388")
+        self.assertEqual(session.sound_card("hdmi2", have), "", "it has one HDMI port: ALSA's own default")
+
+    def test_auto_is_the_port_with_the_tv(self) -> None:
+        with unittest.mock.patch.object(session, "HDMI_STATUS", self.ports(**{
+                "card1-HDMI-A-1": "disconnected", "card1-HDMI-A-2": "connected"})):
+            self.assertEqual(session.sound_card("auto", ["vc4hdmi0", "vc4hdmi1"]), "vc4hdmi1")
+        with unittest.mock.patch.object(session, "HDMI_STATUS", self.ports(**{"card0-HDMI-A-1": "connected"})):
+            self.assertEqual(session.sound_card("auto", ["rockchipes8388", "HDMI0"]), "HDMI0")
+            self.assertEqual(session.sound_card("auto", ["Loopback"]), "", "no card of that port: the default")
+        with unittest.mock.patch.object(session, "HDMI_STATUS", self.ports(**{"card1-HDMI-A-1": "disconnected"})):
+            self.assertEqual(session.sound_card("auto", ["vc4hdmi0"]), "", "no TV found: the default")
+
+
 class ScreenTest(unittest.TestCase):
     def watch(self, states: list, heard=None) -> tuple[list, list]:
         """watch_screens through `states` (each a look at the ports), until they run out.

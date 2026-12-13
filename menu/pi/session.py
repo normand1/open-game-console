@@ -100,7 +100,15 @@ REMAPS = STATE_DIR / "remaps.json"
 # Where sound goes, and whether the menu blips: {"output": "auto" | "hdmi1" | "hdmi2" |
 # "headphones", "blips": true}. Chosen on the menu's Sound screen.
 SOUND = STATE_DIR / "sound.json"
-CARDS = {"hdmi1": "vc4hdmi0", "hdmi2": "vc4hdmi1", "headphones": "Headphones"}
+# Each HDMI port's state, as the kernel says it. CONSOLE_HDMI_STATUS names others, for tests.
+HDMI_STATUS = os.environ.get("CONSOLE_HDMI_STATUS", "/sys/class/drm/card*-HDMI-A-*/status")
+# The kernel's names for each output's sound card: a Raspberry Pi's first, then an Orange
+# Pi 5's. Its one HDMI port is "HDMI0" on Armbian's kernel (the card is named "RK3588
+# HDMI0", and ALSA takes the last word), "hdmi0" on a kernel that names it as mainline
+# does and "rockchiphdmi0" on Rockchip's own; its headphone socket is an ES8388. An
+# output's card is the first of its names this console has.
+CARDS = {"hdmi1": ("vc4hdmi0", "HDMI0", "hdmi0", "rockchiphdmi0"), "hdmi2": ("vc4hdmi1",),
+         "headphones": ("Headphones", "rockchipes8388")}
 # The camera hand-tracking games use: {"camera": "auto" | "ribbon" | a /dev/v4l/by-id
 # name, "name": its name}. Chosen on the menu's Camera screen (launcher/camera.gd).
 CAMERA = STATE_DIR / "camera.json"
@@ -119,16 +127,23 @@ def read_sound() -> dict:
     return sound
 
 
-def sound_card(output: str) -> str:
+def card_of(output: str, have=None) -> str:
+    """The name of an output's sound card on this console, "" if it has none of them.
+    `have` is the cards there are, for tests."""
+    have = tv_remote.sound_cards() if have is None else have
+    return next((name for name in CARDS[output] if name in have), "")
+
+
+def sound_card(output: str, have=None) -> str:
     """The ALSA card for an output. "auto" is the HDMI port with the TV: the first
-    connector the kernel says is connected (HDMI-A-1 is vc4hdmi0, HDMI-A-2 vc4hdmi1).
-    "" leaves ALSA's own default."""
+    connector the kernel says is connected (HDMI-A-1 is vc4hdmi0 on a Raspberry Pi,
+    HDMI-A-2 vc4hdmi1). "" leaves ALSA's own default: no such card, or no TV found."""
     if output in CARDS:
-        return CARDS[output]
-    for status in sorted(glob.glob("/sys/class/drm/card*-HDMI-A-*/status")):
+        return card_of(output, have)
+    for status in sorted(glob.glob(HDMI_STATUS)):
         try:
             if Path(status).read_text().strip() == "connected":
-                return CARDS["hdmi2" if status.endswith("HDMI-A-2/status") else "hdmi1"]
+                return card_of("hdmi2" if status.endswith("HDMI-A-2/status") else "hdmi1", have)
         except OSError:
             pass
     return ""

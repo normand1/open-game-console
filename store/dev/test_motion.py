@@ -544,7 +544,10 @@ class MotionTest(unittest.TestCase):
 
     def test_the_boards_own_video_devices_are_no_camera(self) -> None:
         folder = self.world.root / "video4linux"
-        for device, name in (("video10", "bcm2835-codec-decode"), ("video19", "pispbe-output"), ("video20", "rpi-hevc-dec")):
+        for device, name in (("video10", "bcm2835-codec-decode"), ("video19", "pispbe-output"), ("video20", "rpi-hevc-dec"),
+                             # an Orange Pi 5's: its scaler, its decoders and its encoder
+                             ("video1", "rockchip-rga"), ("video2", "rkvdec"), ("video3", "rockchip,rk3588-av1-vpu-dec"),
+                             ("video4", "rockchip,rk3588-vepu121-enc")):
             (folder / device).mkdir(parents=True)
             (folder / device / "name").write_text(name + "\n")
         self.assertFalse(motion.has_camera(folder))

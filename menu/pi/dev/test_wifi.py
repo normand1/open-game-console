@@ -33,7 +33,7 @@ if args[:1] == ["--wait"]:
 HOTSPOT = "console-setup"
 def profile_named(name): return next((p for p in state["profiles"] if p["name"] == name or p["uuid"] == name), None)
 if args[:3] == ["-t", "-f", "DEVICE,TYPE"]:
-    out("eth0:ethernet\nwlan0:wifi\nlo:loopback\n")
+    out("eth0:ethernet\nlo:loopback\n" if state.get("no_radio") else "eth0:ethernet\nwlan0:wifi\nlo:loopback\n")
 elif args[:3] == ["-t", "-f", "DEVICE,TYPE,STATE"]:
     out("eth0:ethernet:%s\nwlan0:wifi:%s\nlo:loopback:connected (externally)\n"
         % (state.get("wired_state") or ("connected" if state.get("wired", True) else "unavailable"),
@@ -295,6 +295,15 @@ class WifiTest(unittest.TestCase):
         self.assertIn(["US", "United States"], answer["countries"])
         self.assertGreater(len(answer["countries"]), 200)
 
+    def test_on_armbian_the_country_is_read_from_its_boot_settings(self) -> None:
+        # An Orange Pi 5 has no cmdline.txt: Armbian makes the kernel's command line
+        # from /boot/armbianEnv.txt, where wifi-country.sh keeps the country.
+        settings = self.dir / "armbianEnv.txt"
+        settings.write_text("verbosity=1\nbootlogo=true\n"
+                            "extraargs=cma=256M cfg80211.ieee80211_regdom=GB console=tty3 quiet\n")
+        answer = self.run_wifi("status", extra={"CONSOLE_CMDLINE": str(settings)})
+        self.assertEqual(answer["country"], "GB")
+
     # ------------------------------------------------------------ the setup hotspot
 
     def no_network(self, **more) -> None:
@@ -317,6 +326,14 @@ class WifiTest(unittest.TestCase):
     def test_setup_waits_while_networkmanager_is_joining(self) -> None:
         self.no_network(device_state="70 (connecting (getting IP configuration))")
         self.assertEqual(self.run_wifi("setup")["why"], "joining")
+
+    def test_setup_on_a_console_with_no_radio_says_it_has_none(self) -> None:
+        # An Orange Pi 5 has no Wi-Fi on the board. The guide then asks for a cable, and
+        # says the console has no Wi-Fi of its own, not that it failed to start.
+        self.no_network(no_radio=True)
+        answer = self.run_wifi("setup")
+        self.assertEqual((answer["ok"], answer["why"]), (False, "no wifi"))
+        self.assertFalse(any(call[:3] == ["device", "wifi", "hotspot"] for call in self.load()["calls"]))
 
     def test_setup_with_no_network_raises_the_hotspot(self) -> None:
         self.no_network(profiles=[])

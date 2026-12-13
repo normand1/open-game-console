@@ -75,6 +75,9 @@ var store_key := false
 ## it a few seconds after starting). False once that has failed, as on a console with no
 ## radio: a cable is then the only way to it, and the guide says so.
 var own_wifi_coming := true
+## Whether the console has no Wi-Fi radio at all (wifi.py's "no wifi"), as an Orange Pi 5
+## with no adapter plugged in: the guide then says so, in place of saying one failed.
+var no_radio := false
 
 var _server := PadServer.new()
 var _phones := {}  # pad -> true, once its page has said hello
