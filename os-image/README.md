@@ -9,6 +9,10 @@ console and no way in over the network. `build.sh --dev` makes the same image wi
 this Mac's SSH key and SSH on. `check.sh` checks an image, and `build.sh` runs it at
 the end of each build.
 
+An Orange Pi 5 has an image of its own, made from Armbian by `orangepi5/build.sh`:
+[orangepi5/README.md](orangepi5/README.md). No Orange Pi has been started from it.
+The rest of this file is the Raspberry Pi's image.
+
 ## Build it
 
 ```sh
@@ -296,6 +300,17 @@ It checks, each with `list.sh`, and stops at the first that fails:
 
 It takes about 20 seconds, each check starting a container.
 
+`--board=orangepi5` checks an Orange Pi 5's image, which has Armbian's boot files in
+place of these: [Check an image](orangepi5/README.md#check-an-image) there. An image
+of one board is refused when checked as the other's.
+
+`try-menu.sh IMAGE` starts the menu from an image with no board: in a container, on
+a screen in memory drawn by the processor. It passes when the menu's page for phones
+answers and the session stays up, and keeps the session's log. It tells whether an
+image's system has what the menu needs to start, and nothing of the board
+([Start the menu with no board](orangepi5/README.md#start-the-menu-with-no-board)).
+On the published 0.3.8 image the menu loaded in 1.4 s.
+
 ## Look inside an image
 
 `list.sh` mounts an image's partitions read-only in a privileged Docker container and
@@ -307,7 +322,8 @@ os-image/list.sh -c /etc/hostname /boot/firmware/issue.txt   # print files
 os-image/list.sh os-image/open-game-console-lite.img /home   # another image
 ```
 
-The root partition is `/` and the boot partition `/boot/firmware`. It ends non-zero
+The root partition is `/` and the boot partition `/boot/firmware`. An image with one
+partition, as an Orange Pi 5's, is that partition as `/`. It ends non-zero
 when a path is not there, so a check can be built on it. It lists from inside the
 image (`chroot`), so files show the image's own owners, such as `pi`.
 

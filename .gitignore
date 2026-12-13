@@ -14,6 +14,7 @@ os-image/*.img
 # Ready-made parts for the image, made by scripts (store/dev/pack-box64.sh) and too
 # large for git.
 os-image/parts/
+os-image/orangepi5/deploy/
 
 # Games are not part of this repo. menu/games/ is for the menu entries of your own
 # games: menu/deploy.sh copies whatever is there to the Pi (menu/README.md, "Add a game").

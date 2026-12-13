@@ -41,7 +41,7 @@ fi
 gone "${ROOTFS_DIR}"/etc/ssh/ssh_host_*
 
 # wizardbox's way of acting as a 1 GB board.
-if grep -q '^[[:space:]]*total_mem=' "${ROOTFS_DIR}/boot/firmware/config.txt"; then
+if grep -qs '^[[:space:]]*total_mem=' "${ROOTFS_DIR}/boot/firmware/config.txt"; then
 	echo "leave-out: removing total_mem from config.txt"
 	sed -i '/^[[:space:]]*total_mem=/d' "${ROOTFS_DIR}/boot/firmware/config.txt"
 fi

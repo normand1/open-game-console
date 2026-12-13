@@ -46,7 +46,9 @@ what has been tried and what has not.
 
 - **A Raspberry Pi 4 or 5.** The one it is developed on is a Pi 4 with 4 GB of memory,
   which ran held to 1 GB until 22 Nov 2026. A Pi 5 with 4 GB has started from the
-  published image ([Where it stands](#where-it-stands)).
+  published image ([Where it stands](#where-it-stands)). An image for an Orange Pi 5
+  can be built from this repo, and no Orange Pi has been started from it
+  ([An Orange Pi 5](#an-orange-pi-5)).
 - **A microSD card.** The image takes 3.7 GB, and each game needs room beyond that: Get
   Games will not install one that would leave less than 1 GB free.
 - **A TV**, a micro-HDMI to HDMI cable, and a power supply for the Pi.
@@ -127,6 +129,23 @@ like the Pi's, and stops where it is not.
 
 `os-image/build.sh --dev` makes the same image with your SSH key on it and SSH on, for
 working on the software ([The dev image](os-image/README.md#the-dev-image)).
+
+#### An Orange Pi 5
+
+Raspberry Pi OS does not start on an Orange Pi 5, so that board has an image of its
+own: Armbian (Debian 13, the mainline kernel) with the same console on it.
+
+```sh
+os-image/orangepi5/build.sh          # os-image/orangepi5/deploy/<date>-open-game-console-orangepi5.img
+```
+
+It takes under two minutes once its parts are fetched, and is written to a card the
+same way. The board has no Wi-Fi, so it needs a network cable to the router. It
+builds, passes its checks, and its menu starts from the image in a container: no
+Orange Pi has been started from it, and
+[os-image/orangepi5/README.md](os-image/orangepi5/README.md) has what is known not
+to work there (the TV's remote, the volume from a phone, ribbon cameras) and what
+nobody has tried, which is everything on the board.
 
 ### Start from Raspberry Pi OS
 
@@ -259,6 +278,9 @@ A new console has one entry in its menu: Get Games.
   with its parts fetched or checked by the build. Nobody outside the project has built
   one yet. An action can now build and publish one on GitHub's machines; it has not
   published one yet.
+- **An Orange Pi 5** has an image since 12 Dec 2026, made from Armbian
+  ([os-image/orangepi5](os-image/orangepi5/README.md)). It is not published, and no
+  Orange Pi has been started from it.
 - **Releases** are made from main by a GitHub action, the first on 2 Dec 2026. That
   console has taken them from its Update screen and from the question it asks as it
   starts ([Updates](menu/README.md#updates)).
@@ -287,7 +309,7 @@ is built since, and its tables are as they were written.
 | [desktop/](desktop/README.md) | Sending games to a console from a computer: an app for macOS, an installer for Omarchy, and a sender for a terminal |
 | [tested-games/](tested-games/README.md) | The list of tested games, one file a game, and how to add a game or a test on your hardware by pull request |
 | [third-party-games/](third-party-games/README.md) | Notes on running other people's Linux, x86 and Windows games on the Pi: what ran, how well, and how to test one |
-| [os-image/](os-image/README.md) | Builds the SD card image, with pi-gen in Docker |
+| [os-image/](os-image/README.md) | Builds the SD card image, with pi-gen in Docker, and [one for an Orange Pi 5](os-image/orangepi5/README.md) from Armbian |
 | [skills/](skills/open-game-console/SKILL.md) | The skill an AI coding agent follows to make a game for the console |
 | [CLAUDE.md](CLAUDE.md) | What a game must do to run well on the console, and how to check one |
 | [motion-tracking/](motion-tracking/README.md) | A test of the camera, made with the motion library: it puts a box on each hand, or stretches strings between two pinches |

@@ -1,0 +1,38 @@
+# What the console uses that Raspberry Pi OS Lite carries and Armbian's minimal image
+# does not, installed without the packages each recommends, after the list both boards
+# share (../stage-console/00-packages/00-packages-nr). README.md ("Packages") has how
+# this list was chosen.
+
+# The console's networks are NetworkManager's: its Wi-Fi screen, and the network of its
+# own it raises for a phone (wifi.py), which needs dnsmasq and a firewall for its
+# addresses. polkit is what lets the menu's user ask NetworkManager (setup-pi.sh's rule).
+network-manager
+dnsmasq-base
+nftables
+polkitd
+
+# The console's name on the network (open-game-console.local), and the receiver for
+# games sent from a computer saying it is there (store/pi/portal/receiver.py).
+avahi-daemon
+libnss-mdns
+
+# Games from a USB stick (menu/pi/usb.py mounts it through udisks).
+udisks2
+
+# Archives: Get Games' butler and PortMaster's ports come zipped, some ports in 7z.
+unzip
+7zip
+bzip2
+
+# cec-ctl, which joins the TV's HDMI-CEC bus for its remote, and v4l2-ctl, which reads a
+# USB webcam (menu/pi/tv_remote.py, camera.py).
+v4l-utils
+
+# The hand tracker's Python packages go in a virtual environment (store/pi/backend/tracker.py).
+python3-venv
+
+# Debian's security fixes, daily (setup-pi.sh sets them up, and would fetch this itself).
+unattended-upgrades
+
+# ALSA's settings for sound cards by name, the board's ES8388 headphone socket among them.
+alsa-ucm-conf

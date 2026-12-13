@@ -6,7 +6,8 @@
 #
 # IMAGE is a .img file; left out, the newest in os-image/deploy/. A PATH is where the
 # file will be on the Pi: the root partition is /, the boot partition /boot/firmware.
-# Both are mounted read-only, and nothing on the image changes.
+# Both are mounted read-only, and nothing on the image changes. An Orange Pi 5 image
+# (orangepi5/) has one partition, with /boot in it.
 #
 #   -c   print the files instead of listing them
 #
@@ -74,9 +75,15 @@ docker run --rm --privileged --network none \
 				"$image" "$2"
 		}
 		mkdir -p /root-part
-		mount_part 2 /root-part ",noload"
-		if [ -d /root-part/boot/firmware ]; then
-			mount_part 1 /root-part/boot/firmware ""
+		# A Raspberry Pi image has a boot partition, then the root partition. An
+		# Orange Pi 5 image (Armbian) has the root partition alone, /boot in it.
+		if [ "$(partx -g -o NR "$image" | wc -l)" -le 1 ]; then
+			mount_part 1 /root-part ",noload"
+		else
+			mount_part 2 /root-part ",noload"
+			if [ -d /root-part/boot/firmware ]; then
+				mount_part 1 /root-part/boot/firmware ""
+			fi
 		fi
 		status=0
 		for path in "$@"; do

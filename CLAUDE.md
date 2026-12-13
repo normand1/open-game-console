@@ -385,7 +385,10 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     changing a graphics package or letting go of the hold: what the menu said is not
     known, nor whether a Pi 4 is caught.
   - `check.sh` checks an image, and `build.sh` runs it at the end. `list.sh` lists a
-    path on an image, since the Mac cannot read ext4.
+    path on an image, since the Mac cannot read ext4. `try-menu.sh` starts the menu
+    from an image in a container, on a screen in memory drawn by the processor: it
+    tells whether an image's system has what the menu needs to start, and nothing of
+    the board.
   - A built image is published to download, in a release of its own (`image-0.3.8`
     holds `open-game-console-0.3.8.img.xz`), and the website's `/install` page offers
     it. Such a release, like a part's, is made with `--latest=false`: a console looks
@@ -409,6 +412,25 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     `010_pi-nopasswd`) as on wizardbox. The console's root helpers have narrow sudoers
     lines of their own, which only guard anything once that rule is gone: an open
     question.
+  - `os-image/orangepi5/`: the image for an Orange Pi 5 (the owner bought one, and
+    asked for a card to try on it, 12 Dec 2026). Raspberry Pi OS does not start on
+    that board, so `orangepi5/build.sh` makes the image from Armbian's (Debian 13, the
+    mainline kernel 6.18, pinned by its sha256 in `os-image/parts/`): it installs the
+    console's packages inside it and runs the Raspberry Pi image's own stage scripts,
+    in under two minutes. `check.sh --board=orangepi5` checks it. The same console
+    files run on both boards, and tell apart the sound cards' names (`CARDS` in
+    `session.py`), the boot settings (`setup-pi.sh` writes `/boot/armbianEnv.txt`
+    where there is one), where the Wi-Fi country is kept, and a console with no
+    Wi-Fi radio, which this board is: it needs a network cable, and the guide says
+    so. **No Orange Pi has been started from the image**: it builds, passes its
+    checks, and its menu starts from the image's files in a container. Its
+    [README](os-image/orangepi5/README.md) has what does not work there (the TV's
+    remote and the volume from a phone, ribbon cameras, a power button on the pins)
+    and what is unchecked, which is everything on the board: read it before changing
+    the image, or taking anything about the board as known. The base and its kernel
+    were the session's choice, not the owner's. It is not published, the website
+    has no page for it, and Get Games does not know the board: each is the owner's
+    to ask for.
 - `third-party-games/`: other people's games, natively or through Box64. Read its
   [README](third-party-games/README.md) before trying a downloaded Linux, x86 or Windows
   game: what ran and how well, how to judge a game from its page, the test steps, and
@@ -614,7 +636,7 @@ None is started unasked. Three things go out, each on its own:
    `git update-index --cacheinfo`. Then run the tests of all that changed since the
    last release: the store's (`python3 -m unittest discover -s dev` in `store/`,
    which checks `tested-games/` and `feeds/` too), the menu's `pi/dev/test_*.py`,
-   `test_release.sh`, `test_streaming.sh` and its Godot checks
+   `test_release.sh`, `test_streaming.sh`, `test_boot_settings.sh` and its Godot checks
    (`godot --headless --path pi/launcher -s "$PWD/pi/dev/test_guide.gd"` and the
    others). Another session's branch or worktree holding work main has not got is
    the owner's to merge, or not: ask
