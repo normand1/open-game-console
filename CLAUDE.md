@@ -457,12 +457,23 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     Prince of Persia installed and started, the phone its gamepad, Home held to
     leave. That is from the console's log: what the owner saw and heard is not
     written down, and the menu was measured only on a card set up by hand before
-    (145 frames a second at 1080p). Its
+    (145 frames a second at 1080p). Its driver has OpenGL ES through EGL and
+    nothing else, and seven PortMaster ports and a DOS game, as Get Games installed
+    them, were drawn by the processor (14 Dec 2026: 5.6 to 35 frames a second with
+    four to seven cores busy). The image now has `/etc/console/game-env`, what every
+    game needs in its environment there, which `session.py` gives a game
+    (`board_env()`) and the store's start scripts read (`for_the_console()` and
+    `BOARD_DOSBOX` in `store/pi/backend/entries.py`): the same games then drew 30 to
+    105. It is the pattern for a board that needs every game steered to its driver,
+    and
+    [third-party-games](third-party-games/README.md#the-same-ports-and-three-dos-games-on-an-orange-pi-4-pro-2026-12-14)
+    has the table, the four ways a game lands on the processor there, and
+    `pi/xframes.py`, which counts frames on an X server with no kernel tracing. Its
     [README](os-image/orangepi4pro/README.md) has what was found, what the build
     changes and what is unchecked: Wi-Fi, Bluetooth, a real controller, the
-    streaming row, and an image with no way in on a board. Read it before taking
-    anything about the board as known. The X server in cage's place and what is
-    turned off were the session's choices. The image is not published, the website
+    streaming row, the itch.io games, and an image with no way in on a board. Read it before taking
+    anything about the board as known. The X server in cage's place, what is
+    turned off, and steering every game to the driver were the session's choices. The image is not published, the website
     has no page for the board, and Get Games does not know it: each is the owner's
     to ask for.
 - `third-party-games/`: other people's games, natively or through Box64. Read its

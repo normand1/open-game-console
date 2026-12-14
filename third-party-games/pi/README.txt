@@ -40,3 +40,16 @@ Tests of 2026-12-10, on the owner's Pi 5 (third-party-games/README.md, "The itch
                   kernel's page flips (drm_vblank_event_delivered). Changes nothing in the game.
   next.sh         next.sh ID: starts ~/games/ID as Get Games' Play does (console-play-next.json), ending the
                   game running now. Start the first game from the menu.
+
+Tests of 2026-12-14, on the owner's Orange Pi 4 Pro (third-party-games/README.md, "The same ports, and three
+DOS games, on an Orange Pi 4 Pro"). Its screen is an X server's, and its kernel has no tracing for frames.py:
+  xframes.py      python3 xframes.py SECONDS LABEL: pictures handed to the X server each second, from its
+                  DAMAGE reports. Needs python3-xlib. Changes nothing in the game.
+  xlook.sh        sh xlook.sh SECONDS LABEL: xframes.py, then the three busiest programs, memory left, the
+                  hottest sensor and a screenshot in ~/bench/shots.
+  xtry.sh         sh xtry.sh ID WAIT SECONDS LABEL [NAME=VALUE ...]: starts ~/games/ID as the console does
+                  with more in its environment for this start, then xlook.sh. It keeps the game's script as
+                  run.sh.orig: mv it back when done.
+  get.py          python3 get.py [--remove] SOURCE ID...: installs through Get Games' own page calls, as a
+                  phone does. Get Games must be open.
+  Use the console's own ~/console/dev/press.py there: the press.py in this folder is older and has no digits.

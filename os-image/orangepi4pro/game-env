@@ -1,0 +1,20 @@
+# What every game on an Orange Pi 4 Pro needs in its environment: the console's session
+# gives a game these as it starts it (menu/pi/session.py, board_env). The board's
+# graphics driver has OpenGL ES through EGL and nothing else: no desktop OpenGL, and
+# none through GLX, where Mesa's software OpenGL answers in its place. A game that is
+# not steered to the driver is drawn by the processor: 14 to 31 frames a second at
+# 1080p with four to seven cores busy, measured, where the driver draws 60.
+
+# SDL makes an OpenGL ES context through EGL, not as a profile of GLX's OpenGL.
+SDL_OPENGL_ES_DRIVER=1
+# SDL's own 2D drawing, which scales a picture a game drew itself, is OpenGL ES's.
+SDL_RENDER_DRIVER=opengles2
+# The driver's EGL and OpenGL ES are here, ahead of the system's in the linker's own
+# order. A game that names where its libraries are keeps this folder first.
+CONSOLE_LIBS_FIRST=/usr/local/lib
+# For a program that makes its window before it asks for OpenGL ES (GameMaker's loader):
+# loaded before it, this asks first (sdl-es-first.c beside this file).
+CONSOLE_ES_FIRST=/usr/local/lib/console/sdl-es-first.so
+# DOSBox's settings on this board, read after the console's own (dosbox.conf beside
+# this file): with OpenGL asked for, as the console does, the processor draws.
+CONSOLE_DOSBOX_CONF=/etc/console/dosbox.conf

@@ -180,6 +180,18 @@ for module in uinput xpad; do
 		fail "$module.ko was not built for kernel $kernel"
 done
 
+# --- what makes a game draw with the graphics driver ------------------------------------
+# game-env beside this script has what and why. The library it names is built here.
+step "What steers a game to the graphics driver"
+install -D -m 644 /os-image/orangepi4pro/sdl-es-first.c "$ROOT/tmp/sdl-es-first.c"
+on_chroot <<EOF
+mkdir -p /usr/local/lib/console
+gcc -shared -fPIC -O2 -Wall -Werror -o /usr/local/lib/console/sdl-es-first.so /tmp/sdl-es-first.c -ldl
+rm -f /tmp/sdl-es-first.c
+EOF
+install -D -m 644 /os-image/orangepi4pro/game-env "$ROOT/etc/console/game-env"
+install -D -m 644 /os-image/orangepi4pro/dosbox.conf "$ROOT/etc/console/dosbox.conf"
+
 # --- the system ---------------------------------------------------------------------
 step "The pi user, the console's name, and no passwords anybody knows"
 groups=""
@@ -288,6 +300,11 @@ fi
 grep -q '^bootlogo=true' "$ROOT/boot/orangepiEnv.txt" || fail "setup-pi.sh did not write the boot settings"
 [ -x "$ROOT/usr/bin/xinit" ] && [ -x "$ROOT/usr/bin/matchbox-window-manager" ] || fail "the X server's programs are missing"
 [ -x "$ROOT/home/$USER_NAME/godot/godot" ] || fail "Godot is missing"
+for name in CONSOLE_LIBS_FIRST CONSOLE_ES_FIRST CONSOLE_DOSBOX_CONF; do
+	path="$(sed -n "s/^$name=//p" "$ROOT/etc/console/game-env")"
+	[ -n "$path" ] && [ -e "$ROOT$path" ] || fail "game-env names $name, and the image has no $path"
+done
+[ -e "$ROOT/usr/local/lib/libEGL.so.1" ] || fail "the graphics driver's EGL is not where game-env says"
 
 # --- what belongs to one card ---------------------------------------------------------
 # An empty machine id: each card makes its own as it first starts.

@@ -304,6 +304,101 @@ About 3.2 to 3.5 GB of memory was left free in each. What it showed:
 
 The seven are on the owner's Pi 5, in Get Games under PortMaster, where they can be removed.
 
+### The same ports, and three DOS games, on an Orange Pi 4 Pro, 2026-12-14
+
+The seven ports of the section above, and three MS-DOS games from the Internet Archive,
+on the owner's Orange Pi 4 Pro (4 GB, two Cortex-A76 cores and six Cortex-A55, an
+Imagination BXM-4-64 for graphics) started from
+[its dev image](../os-image/orangepi4pro/README.md), on a monitor at 1080p. Each was
+installed by Get Games, started as the console starts it, and played with a virtual
+gamepad or keyboard. Nobody was at the screen.
+
+**As installed, every one of them was drawn by the processor.** The board's graphics
+driver has OpenGL ES through EGL and nothing else, and each game asked for something
+else, which Mesa's software OpenGL (llvmpipe) answered. The console now steers a game
+to the driver on this board (below), and the second column is the game started by the
+console with nothing added by hand.
+
+| Game | As installed, drawn by the processor | As the console starts it now | On the Pi 5 |
+|---|---|---|---|
+| Castlevania II: Simon's Quest Revamped | 31 in its prologue, 5.4 cores busy, 76 °C | 60 in its prologue and in the first town, 33 to 53% of a core, 55 °C | 60 |
+| Freedoom: Phase 1, in Crispy Doom | 19 in its demo, 5.7 cores, 76 °C | 59 to 60 in its demo and in play, 75 to 85% | 60 |
+| Freedoom: Phase 2, in GZDoom | 14.5, 7 cores, 90 °C | 105 in MAP01, walking and fighting (99 to 108 each second: it does not wait for the screen), 65%, 68 °C | 60 |
+| Sonic Robo Blast 2 | 35, the game's own rate, 3.5 cores | 35 at its title, its opening and in its tutorial level, 22 to 32% | 35 |
+| Abuse | 25 while its opening text scrolls, 3.5 cores | 40 on that text, as on the Pi 5; 206 in play (it does not wait for the screen), 68% | 60 in play, 40 on the text |
+| Bar Hop | 20.5 at its title, 6 cores, 82 °C | 60 at its title and in play, 36 to 39% | 60 |
+| 8-BIT BUCCANEER | 30 at its title, 4 cores | 30 at its title, 32%; 15 at its pirate maker, where the Pi 5 drew 30 (not looked into) | 30 |
+| DOOM, in DOSBox | 5.6 in its demo, in slow motion | 35 in its demo, DOOM's own limit, with DOSBox on one whole core | 30 in E1M1 |
+| Disney's Aladdin, in DOSBox | Not reached in play: about 10 a second at its title after a minute | 42 running in the first level (40 to 52 a second) | 38 |
+| Prince of Persia, in DOSBox | Started, and stood at its title: not measured in play | 12 to 18 in the first level, which is how often the game changes its picture | Not tried |
+
+Beside them: the console's menu drew 60 pictures a second resting and moving along its
+row, with a third of a core, and an empty Godot scene 161 a second when it did not wait
+for the screen. Between 3.0 and 3.3 GB of memory was free throughout.
+
+**Why a game lands on the processor here**, each seen in one of these games:
+
+1. SDL makes an OpenGL ES context through GLX unless it is told to use EGL
+   (`SDL_OPENGL_ES_DRIVER=1`), and on this board GLX is Mesa's software OpenGL. Simon's
+   Quest's log named its renderer: "Mesa", and with the setting "Imagination
+   Technologies".
+2. SDL's own 2D drawing, which scales a picture a game drew itself, picks desktop OpenGL
+   unless it is told OpenGL ES (`SDL_RENDER_DRIVER=opengles2`). Crispy Doom, Sonic Robo
+   Blast 2 in its software mode and Abuse draw so.
+3. A game that names where its libraries are, with the system's folder among them
+   (`LD_LIBRARY_PATH`, as the tested ports do for the libraries they carry), finds
+   Debian's EGL before the driver's, which is in `/usr/local/lib` and comes first only
+   in the linker's own order. Debian's cannot load the driver and draws with the
+   processor. Both Freedooms stayed there with the two settings above until
+   `/usr/local/lib` was named first.
+4. A program that makes its window before it asks for OpenGL ES gets a window for
+   desktop OpenGL. GameMaker's loader (`gmloadernext`: Simon's Quest, Bar Hop, 8-BIT
+   BUCCANEER) does, and telling SDL to use EGL throughout (`SDL_VIDEO_X11_FORCE_EGL=1`)
+   stopped it as it started. A library loaded before it that asks for OpenGL ES as the
+   window is made
+   ([`sdl-es-first.c`](../os-image/orangepi4pro/sdl-es-first.c)) is what worked.
+
+DOSBox is a fifth case. The console asks it for OpenGL (`output=openglnb`), which is
+desktop OpenGL, and DOSBox waits for each picture: DOOM ran in slow motion. With the two
+SDL settings and that output, DOSBox stopped as it started (exit code 139), each setting
+alone changing nothing. With `output=surface` it hands each picture to SDL, whose drawing
+is then the driver's, and `fullresolution=original` has SDL make it the screen's size:
+with `desktop` the picture stood in the middle of the screen at its own size.
+
+**What the console does about it.** The board's image has a file of what every game
+needs in its environment, `/etc/console/game-env`
+([its source](../os-image/orangepi4pro/game-env)), which the session gives a game as it
+starts it: the two SDL settings, and three names the store's start scripts read. A
+script of Get Games' puts the driver's folder first where it names libraries, starts
+GameMaker's loader with that library, and gives DOSBox the board's own settings after
+the console's (`for_the_console()` and `BOARD_DOSBOX` in `store/pi/backend/entries.py`).
+A Raspberry Pi has no such file, and its scripts do as before. A game installed before
+the change keeps its old script until it is installed again.
+
+What else it showed, and what it did not:
+
+- **The frames are counted another way here.** Orange Pi's kernel has no tracing, so
+  [`pi/frames.py`](pi/frames.py) cannot count page flips. [`pi/xframes.py`](pi/xframes.py)
+  counts the X server's reports that the screen changed (the DAMAGE extension), which
+  changes nothing in the game. Against Godot's own counter it read 59.8 for 59 to 60 and
+  161.1 for 160 to 162. It counts each picture a program hands over, so one that does
+  not wait for the screen reads above 60: GZDoom and Abuse do. Whether those two tear
+  on the screen was not looked at.
+- **Zink is no way round.** Mesa's OpenGL over Vulkan refuses this driver ("Imagination
+  proprietary driver w/o geometryShader is unsupported").
+- **A game that needs desktop OpenGL is still drawn by the processor**: nothing here
+  gives it another way. None of these seven needs it. Games through Box64 were not
+  tried.
+- **Get Games does not know the board**: the tested ports show "Unknown", as tested
+  only on another board, and nothing is certified for it.
+- **Not tried**: the itch.io games (nobody is signed in to itch.io on this console), a
+  phone as these games' gamepad, a real controller, and sound, which nobody heard.
+  Abuse was played from a keyboard, as on the Pi 5.
+
+The tools are in [`pi/`](pi/): `xframes.py`, `xlook.sh` (frames, the busiest programs,
+memory, the hottest sensor and a screenshot), `xtry.sh` (a game started with more in its
+environment for one start) and `get.py` (installs through Get Games as a phone does).
+
 ## Why the routes differ
 
 Three limits decided every result.

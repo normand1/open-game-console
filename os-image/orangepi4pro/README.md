@@ -64,6 +64,40 @@ session has an X server in the compositor's place:
 The other way would be to build the open half of the driver again with its Wayland
 platform (Mesa 24.0.1 with Imagination's patches). Not tried.
 
+## Games are steered to the graphics driver
+
+The driver has OpenGL ES through EGL, and that is all: no desktop OpenGL, and none
+through GLX, where Mesa's software OpenGL answers in its place. A game that asks for
+anything else still runs, drawn by the processor: seven ports and a DOS game, as Get
+Games installed them, drew 5.6 to 35 pictures a second at 1080p with four to seven of
+the eight cores busy and the board at up to 90 °C
+([the measurements](../../third-party-games/README.md#the-same-ports-and-three-dos-games-on-an-orange-pi-4-pro-2026-12-14)).
+So the image has three files that steer a game to the driver:
+
+- `/etc/console/game-env` ([`game-env`](game-env)): what every game needs in its
+  environment, a `NAME=VALUE` a line. The session reads it each time it starts a game
+  (`board_env()` in `menu/pi/session.py`), and a console with no such file, which is
+  every Raspberry Pi, gives a game nothing more. It tells SDL to make an OpenGL ES
+  context through EGL and to do its own 2D drawing with OpenGL ES, and names three
+  things to the store's start scripts: the folder the driver's libraries are in, to
+  keep first where a game names its own; the library below; and the file below.
+- `/usr/local/lib/console/sdl-es-first.so` ([`sdl-es-first.c`](sdl-es-first.c), built
+  by the build): loaded before a program that makes its window before it asks for
+  OpenGL ES, it asks first. GameMaker's loader, which several PortMaster ports are
+  played through, is such a program, and Get Games starts it so.
+- `/etc/console/dosbox.conf` ([`dosbox.conf`](dosbox.conf)): DOSBox's settings on this
+  board, read after the console's own for a game. The console asks DOSBox for OpenGL,
+  which here is the processor's; this file has it hand each picture to SDL.
+
+With them the same games drew 30 to 105 pictures a second with a fifth to four fifths
+of one core. A game that needs desktop OpenGL has no way to the driver, and is still
+drawn by the processor. Mesa's OpenGL over Vulkan (Zink) refuses this driver.
+
+The two SDL settings go to every game the console starts, and one program was found
+that they stop: DOSBox with its OpenGL output, which is why its file is read with
+them. Another program that draws with SDL's own drawing first and desktop OpenGL after
+may stop the same way. None is known.
+
 ## Build it
 
 1. Download `Orangepi4pro_1.1.0_debian_trixie_desktop_xfce_linux6.6.98.7z` in a
@@ -112,6 +146,9 @@ at what the image must have before it closes it.
   host keys and then restarts the SSH server, which starts one that was off. The
   rest of it sets up a desktop and times the card by writing to it. The card still
   grows to fill itself on the first start: another service does that.
+- **What steers a game to the graphics driver**: `/etc/console/game-env`,
+  `/etc/console/dosbox.conf` and a small library built from `sdl-es-first.c`
+  ([above](#games-are-steered-to-the-graphics-driver)).
 - **The name** is `open-game-console`, as every console's.
 
 ## What the console's software tells apart on it
@@ -127,6 +164,10 @@ at what the image must have before it closes it.
 - PlayStation's and Nintendo's controllers have no driver in this kernel. Plugged
   in, they are whatever the kernel's plain driver for such devices makes of them.
 - Nothing draws under cage here, so nothing made for Wayland alone runs.
+- A game that needs desktop OpenGL is drawn by the processor
+  ([above](#games-are-steered-to-the-graphics-driver)).
+- Get Games does not know the board: a game tested on a Raspberry Pi shows "Unknown"
+  here, and nothing is listed as tested on it.
 - The first console set up on this board, by hand on its card, stopped with the
   card giving read errors while a large package was installed on it. Whether the
   card, the power supply or the kernel's driver for the card was at fault is not
@@ -189,6 +230,21 @@ Then the board, started from a dev image on the same card, written again:
   running. The build turns all four off since, and no board has been started from an
   image made after that.
 
+Then games, on 14 Dec 2026, on the same card, with nobody at its screen:
+
+- Seven PortMaster ports and three DOS games were installed through Get Games,
+  started as the console starts them and played with a virtual gamepad and keyboard:
+  as installed, and again once the console steered them to the graphics driver. The
+  table and what it showed are in
+  [the other games' write-up](../../third-party-games/README.md#the-same-ports-and-three-dos-games-on-an-orange-pi-4-pro-2026-12-14).
+  The menu drew 60 pictures a second, resting and moving, with a third of a core.
+- That card had the three files copied to it by hand, with the session's and the
+  store's changed files, and its games installed again. An image was then built with
+  them, and read back: the three files are on it. No board has been started from it.
+- Prince of Persia, installed the day before, had its start script changed by hand to
+  what the store writes now: with the SDL settings and its old script it stopped as it
+  started.
+
 Not checked, which is still most of it:
 
 - What its owner saw and heard is not written down here: whether the screen tears,
@@ -198,7 +254,10 @@ Not checked, which is still most of it:
 - A real controller, on USB or Bluetooth.
 - Wi-Fi, the console's own Wi-Fi network, Bluetooth, the TV's remote over HDMI-CEC
   (the board has `/dev/cec0`; its monitor did not answer), a camera, an update taken,
-  a game installed from Get Games, the streaming row, the ROM player and the stream
-  player's settings for an X server.
+  the streaming row, the ROM player and the stream player's settings for an X server.
+- The itch.io games, GOG's (ScummVM among them, which the SDL settings reach too), a
+  game through Box64, and a phone as the gamepad of the ports that were measured.
+- Whether a game that does not wait for the screen tears on it: GZDoom drew 105
+  pictures a second and Abuse 206.
 - An image with no way in: it builds and its checks pass, and no board has been
   started from one.
