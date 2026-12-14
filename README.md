@@ -226,6 +226,9 @@ A new console has one entry in its menu: Get Games.
   game downloads and joins the menu. itch.io's games come down under the player's own
   account. [store/README.md](store/README.md) has each source and what has been
   checked.
+- **Check the camera.** Installing a game that uses your hands also adds
+  [Motion Tracking Test](motion-tracking/README.md) to **Apps**. Open it to see
+  which hands the camera picks up and to calibrate your reach.
 - **Send a game from a computer.** Menu, then Send from a computer, shows an address.
   Open it in a browser on a computer, type the code the TV shows (once for each
   computer), and drop games on the page: ROMs for eight 8-bit, 16-bit and handheld

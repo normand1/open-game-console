@@ -9,8 +9,8 @@ It opens on a choice of where to get games from:
   to run, downloaded from PortMaster's releases ("PortMaster", below).
 - **Motion Tracking**: the games played with the hands and arms, in front of a camera,
   from lists of them (RSS feeds: the console's own, and any its owner adds),
-  downloaded from their makers' releases. The first one installed fetches the hand
-  tracker they all use ("Motion Tracking", below).
+  downloaded from their makers' releases. Installing a camera game adds Motion
+  Tracking Test to Apps and fetches the hand tracker if needed.
 - **GOG**: the player's own games from GOG.com that run here, downloaded under their
   account. Off until a console's owner turns it on, from a phone ("GOG", below).
 - **Internet Archive**: the MS-DOS games of the Internet Archive's software library,
@@ -423,9 +423,16 @@ start and signs nobody in.
   games are `~/games/motion-<id>`; another list's are `~/games/motion-<key>-<id>`, with
   the key the first eight hex digits of the SHA-256 of the list's address. A row's id is
   `<id>`, or `<key>.<id>`.
-- **The hand tracker.** Every one of these games starts the library's tracker,
+- **[Motion Tracking Test](../motion-tracking/README.md)** appears under **Apps**
+  when you install a camera game. Use it to check which hands the camera sees
+  and to calibrate your reach. Each install checks for the app, even if the tracker
+  is already there. The menu entry `~/games/motion-tracking` links to the copy
+  inside Get Games, so the app follows console updates without a separate download.
+  A copy installed by hand stays in place. The test has no entry on the lists of
+  games and does not count towards Installed.
+- **The hand tracker.** Games that name a tracker version start the library's tracker,
   `console-motion`, which a console keeps one copy of in `~/console-motion/venv`. It
-  is not on the image. The first game installed fetches it (`backend/tracker.py`), and
+  is not on the image. The first game that needs it fetches it (`backend/tracker.py`), and
   the source says so above its games until then. The tracker's own file comes from its
   release on GitHub and is checked against the size and SHA-256 written in the code
   (`WHEEL`); what it runs on (Google's LiteRT, NumPy, Pillow and what those need) comes
@@ -459,16 +466,17 @@ start and signs nobody in.
   listed as not for this console, with the reason, until the console is updated. One
   that asks for a newer tracker than is on the card fetches it first, as a first
   install does. A game that names no tracker is installed without one.
-- **Remove** takes the game's folder away. The tracker stays, as the programs other
-  sources fetch do. A factory reset erases these games and `~/store/motion` (the lists
+- **Remove** takes the game's folder away. The test app and tracker stay. A factory
+  reset clears the test's menu entry, the games and `~/store/motion` (the lists
   added, and the copies), and leaves the tracker.
 - **An older console** (0.3.8 and before) reads the four games from the index it
   shipped with, as before, and does not know of lists. The index no longer holds them,
   so an index published for consoles (`publish-index.sh`) would take them off such a
   console's list, all but those it has installed: none is published yet.
 
-**Nothing of it is on the image**: `os-image/check.sh` fails an image with
-`~/store/motion`, a `motion-` menu entry, or `~/console-motion`.
+**On a new card** the test is inside Get Games. `os-image/check.sh` checks for
+it there and refuses an image with `~/store/motion`, a `motion-` menu entry, or
+`~/console-motion`.
 
 **A newer build of a game, a new game, or a newer tracker.** A game's new build is a
 new zip in a new release of its repo, with a higher version, put into the console's

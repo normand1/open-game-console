@@ -13,6 +13,8 @@ set -eu
 PI=${PI:-pi@wizardbox.local}
 cd "$(dirname "$0")"
 
+# A developer copy replaces the menu link, never the app inside Get Games.
+ssh "$PI" 'if [ "$(readlink games/motion-tracking)" = get-games/motion-tracking ]; then unlink games/motion-tracking; fi'
 # venv/ is what an older version of this game made there for a tracker of its own. It
 # is left alone: `rm -r ~/games/motion-tracking/venv` on the Pi takes it away.
 rsync -a --delete --exclude venv --exclude dev --exclude .godot pi/ "$PI:games/motion-tracking/"

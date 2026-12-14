@@ -668,6 +668,8 @@ class Portal:
 
     def _put_game(self, job: dict, folder: Path, item: dict) -> dict:
         """A console game: a folder with a game.json, as a USB stick holds one."""
+        import entries  # Get Games' menu entries, from the backend folder gogfile adds
+
         self._step(job, "Unpacking" if item.get("zip") else "Adding it to the menu")
         staged = self.work / job["id"]
         shutil.rmtree(staged, ignore_errors=True)
@@ -697,9 +699,12 @@ class Portal:
             part = self.games_dir / ("." + entry.name + ".part")
             shutil.rmtree(part, ignore_errors=True)
             shutil.move(str(staged), part)
-            if entry.exists():
-                shutil.rmtree(entry)
-            part.rename(entry)
+            try:
+                entries.publish(part, entry, camera=not listing.get("app") and "hands" in (ways or []))
+            except ValueError as error:
+                raise Refused(str(error)) from error
+            finally:
+                shutil.rmtree(part, ignore_errors=True)
             return {"entry": entry.name, "title": title, "kind": "game", "size": size}
         finally:
             shutil.rmtree(staged, ignore_errors=True)

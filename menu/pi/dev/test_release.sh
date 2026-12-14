@@ -74,7 +74,9 @@ listing=$(tar -tzf "$r/$archive")
 expect "the archive holds console/ and get-games/ and nothing else" \
     test "$(echo "$listing" | cut -d / -f 1 | sort -u | tr '\n' ' ')" = "console get-games "
 for path in console/VERSION console/session.py console/update.py console/release-signers console/update-url \
-    console/launcher/launcher.gd get-games/game.json get-games/backend/main.py get-games/index/games.json; do
+    console/launcher/launcher.gd get-games/game.json get-games/backend/main.py get-games/index/games.json \
+    get-games/motion-tracking/game.json get-games/motion-tracking/cover.png \
+    get-games/motion-tracking/app/project.godot get-games/motion-tracking/app/main.gd; do
     expect "it holds $path" sh -c "echo \"\$1\" | grep -qx \"\$2\"" - "$listing" "$path"
 done
 refuse "it leaves out __pycache__, .godot, console.log, .DS_Store and ._ files" \

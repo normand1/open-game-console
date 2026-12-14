@@ -13,6 +13,7 @@ is installed.
 """
 import hashlib
 import http.server
+import io
 import json
 import os
 import shutil
@@ -254,6 +255,18 @@ class TrackerTest(unittest.TestCase):
             self.world.tracker().install()
         self.assertIn("--progress-bar off", self.world.pip_log()[0])
 
+    def test_the_test_app_can_fetch_the_tracker_with_progress_on_the_menu(self) -> None:
+        hands = self.world.tracker()
+        with mock.patch.object(tracker, "Tracker", return_value=hands), mock.patch.object(sys, "argv", ["tracker.py"]), \
+                mock.patch.dict(os.environ, {"CONSOLE_PROGRESS": "1"}), \
+                mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+            self.assertEqual(tracker.main(), 0)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], "@shares 8 7 50 30 5")
+        self.assertEqual([line.split()[1] for line in lines if line.startswith("@progress ")], list("12345"))
+        self.assertTrue(any(line.startswith("pmstatus:tracker:50:numpy") for line in lines))
+        self.assertEqual(hands.version(), "0.3.0")
+
     def test_a_file_that_is_not_the_one_pinned_is_refused(self) -> None:
         self.world.files.files["open_game_console_motion-0.3.0-py3-none-any.whl"] = b"PK another file."
         hands = self.world.tracker()
@@ -314,6 +327,7 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(state["sources"][0]["about"], "Games played with your hands and arms, in front of a camera.")
         self.assertEqual([s["title"] for s in state["sections"]], ["All games"])
         self.assertIn("hand tracker", state["notice"])
+        self.assertIn("Motion Tracking Test", state["notice"])
         self.assertIn("45 MB", state["notice"])
         self.assertTrue(state["addsLists"])
         self.assertEqual([(one["title"], one["official"], one["games"], one["url"]) for one in state["lists"]],
@@ -365,7 +379,13 @@ class MotionTest(unittest.TestCase):
         folder = self.world.games_dir / "motion-punch-quarry"
         self.assertTrue((folder / "app" / "project.godot").is_file() and (folder / "cover.png").is_file())
         self.assertEqual(client.hub.get("motion").entry("punch-quarry"), folder)
-        self.assertEqual([p.name for p in self.world.games_dir.iterdir()], ["motion-punch-quarry"])
+        self.assertCountEqual([p.name for p in self.world.games_dir.iterdir()], ["motion-punch-quarry", "motion-tracking"])
+        app = self.world.games_dir / "motion-tracking"
+        self.assertTrue(app.samefile(HERE.parent / "pi" / "motion-tracking"))
+        test = self.entry("tracking")
+        self.assertEqual((test["title"], test["app"], test["input"]), ("Motion Tracking Test", True, ["hands"]))
+        self.assertNotIn("store", test)
+        self.assertTrue((app / "cover.png").is_file() and (app / "app" / "project.godot").is_file())
         self.assertEqual(list((self.world.home / "motion" / "downloads").iterdir()), [])
         state = client.state()
         self.assertEqual(state["notice"], "")
@@ -387,6 +407,78 @@ class MotionTest(unittest.TestCase):
         self.assertEqual([status["step"] for status in seen if status["step"]][0], "Downloading")
         self.assertEqual(self.entry("spark-parade")["title"], "Spark Parade")
         self.assertTrue((self.world.games_dir / "motion-spark-parade" / "app" / "main.gd").is_file())
+        self.assertEqual(self.entry("tracking")["title"], "Motion Tracking Test")
+
+    def test_a_missing_test_app_returns_with_the_next_game(self) -> None:
+        client = self.world.open()
+        client.press("/api/install", "punch-quarry")
+        client.wait("punch-quarry", "installed")
+        app = self.world.games_dir / "motion-tracking"
+        app.unlink()
+        client.press("/api/install", "spark-parade")
+        client.wait("spark-parade", "installed")
+        self.assertTrue((app / "app" / "main.gd").is_file())
+        self.assertEqual(client.store.summary()["installed"], 2)
+
+    def test_a_test_app_installed_by_hand_is_left_alone(self) -> None:
+        app = self.world.games_dir / "motion-tracking"
+        app.mkdir()
+        listing = {"title": "Motion Tracking Test", "command": "my-test", "app": True}
+        (app / "game.json").write_text(json.dumps(listing))
+        client = self.world.open()
+        client.press("/api/install", "punch-quarry")
+        client.wait("punch-quarry", "installed")
+        self.assertEqual(self.entry("tracking"), listing)
+        self.assertFalse(app.is_symlink())
+
+    def test_a_game_cannot_take_the_test_apps_place(self) -> None:
+        self.world.add("tracking", "Tracking", cartridge("Tracking"))
+        client = self.world.open()
+        status, answer = client.press("/api/install", "tracking")
+        self.assertEqual(status, 400)
+        self.assertIn("Motion Tracking Test", answer["error"])
+        self.assertEqual(self.world.pip_log(), [])
+
+    def test_a_hands_game_without_a_tracker_pin_adds_the_app_without_fetching_the_tracker(self) -> None:
+        self.world.add("wave", "Wave", cartridge("Wave"), tracker_needed="", input=["pad", "hands"])
+        client = self.world.open()
+        client.press("/api/install", "wave")
+        client.wait("wave", "installed")
+        self.assertEqual(self.world.pip_log(), [])
+        self.assertEqual(self.entry("tracking")["needs"]["program"], "~/console-motion/venv/bin/console-motion")
+
+    def test_a_game_can_name_the_camera_in_its_game_json_when_the_list_omits_inputs(self) -> None:
+        self.world.add("wave", "Wave", cartridge("Wave"), tracker_needed="", input=[])
+        client = self.world.open()
+        client.press("/api/install", "wave")
+        client.wait("wave", "installed")
+        self.assertEqual(self.entry("tracking")["title"], "Motion Tracking Test")
+
+    def test_a_failed_menu_install_does_not_leave_the_test_app_behind(self) -> None:
+        client = self.world.open()
+        with mock.patch.object(Path, "rename", side_effect=OSError("card full")):
+            client.press("/api/install", "punch-quarry")
+            self.assertIn("card full", client.wait_error("punch-quarry"))
+        self.assertEqual(list(self.world.games_dir.iterdir()), [])
+
+    def test_an_unrelated_file_cannot_be_replaced_by_the_test(self) -> None:
+        occupied = self.world.games_dir / "motion-tracking"
+        occupied.write_text("keep")
+        client = self.world.open()
+        client.press("/api/install", "punch-quarry")
+        self.assertIn("Motion Tracking Test", client.wait_error("punch-quarry"))
+        self.assertEqual(occupied.read_text(), "keep")
+        self.assertEqual(list(self.world.games_dir.iterdir()), [occupied])
+
+    def test_an_unrelated_game_cannot_be_mistaken_for_the_test(self) -> None:
+        occupied = self.world.games_dir / "motion-tracking"
+        occupied.mkdir()
+        listing = {"title": "Another game", "command": "./start"}
+        (occupied / "game.json").write_text(json.dumps(listing))
+        client = self.world.open()
+        client.press("/api/install", "punch-quarry")
+        self.assertIn("Motion Tracking Test", client.wait_error("punch-quarry"))
+        self.assertEqual(self.entry("tracking"), listing)
 
     def test_a_game_that_needs_no_tracker_is_installed_without_it(self) -> None:
         self.world.add("puzzle", "Puzzle", cartridge("Puzzle"), tracker_needed="", input=["pad"])
@@ -395,6 +487,7 @@ class MotionTest(unittest.TestCase):
         client.wait("puzzle", "installed")
         self.assertEqual(client.store.tracker.version(), "")
         self.assertEqual(self.world.pip_log(), [])
+        self.assertFalse((self.world.games_dir / "motion-tracking").exists())
         self.assertIn("hand tracker", client.state()["notice"])  # the others still need it
 
     def test_a_download_that_is_not_the_file_listed_is_refused(self) -> None:
@@ -436,10 +529,12 @@ class MotionTest(unittest.TestCase):
 
     def test_a_game_json_that_says_the_lists_version_is_taken(self) -> None:
         self.world.tracker().install()
-        self.world.add("odd", "Odd", zipped({"game.json": '{"command": "x", "version": "1.2"}'}), version="1.2.0")
+        self.world.add("odd", "Odd", zipped({"game.json": '{"command": "x", "version": "1.2"}'}),
+                       version="1.2.0", input=[])
         client = self.world.open()
         client.press("/api/install", "odd")
         self.assertEqual(client.wait("odd", "installed")["installed"], "1.2.0")
+        self.assertTrue(self.entry("tracking")["app"])  # the tracker alone identified a camera game
 
     def test_room_is_asked_for_the_tracker_too_while_it_is_not_there(self) -> None:
         size = self.world.games["punch-quarry"]["size"]
@@ -454,13 +549,14 @@ class MotionTest(unittest.TestCase):
         self.assertEqual(client.press("/api/install", "punch-quarry")[0], 200)
         client.wait("punch-quarry", "installed")
 
-    def test_removing_takes_the_game_and_leaves_the_tracker(self) -> None:
+    def test_removing_takes_the_game_and_leaves_the_tracker_and_test_app(self) -> None:
         client = self.world.open()
         client.press("/api/install", "punch-quarry")
         client.wait("punch-quarry", "installed")
         self.assertEqual(client.press("/api/remove", "punch-quarry")[0], 200)
         client.wait("punch-quarry", "get")
-        self.assertEqual(list(self.world.games_dir.iterdir()), [])
+        self.assertEqual([p.name for p in self.world.games_dir.iterdir()], ["motion-tracking"])
+        self.assertEqual(self.entry("tracking")["title"], "Motion Tracking Test")
         self.assertEqual(client.store.tracker.version(), "0.3.0")
         self.assertEqual(client.press("/api/remove", "punch-quarry")[0], 400)
 
@@ -715,10 +811,14 @@ class ListsTest(unittest.TestCase):
         key = self.key + ".punch-quarry"
         client.press("/api/install", key)
         client.wait(key, "installed")
+        app = self.world.games_dir / "motion-tracking"
+        self.assertTrue((app / "game.json").is_file())
+        before = app.lstat().st_ino
         client.press("/api/install", "punch-quarry")
         client.wait("punch-quarry", "installed")
-        self.assertEqual(sorted(p.name for p in self.world.games_dir.iterdir()),
-                         ["motion-" + self.key + "-punch-quarry", "motion-punch-quarry"])
+        self.assertEqual(app.lstat().st_ino, before)
+        self.assertCountEqual([p.name for p in self.world.games_dir.iterdir()],
+                              ["motion-" + self.key + "-punch-quarry", "motion-punch-quarry", "motion-tracking"])
         listing = json.loads((self.world.games_dir / f"motion-{self.key}-punch-quarry" / "game.json").read_text())
         self.assertEqual((listing["store"]["id"], listing["store"]["list"], listing["store"]["version"]),
                          (key, self.url, "0.1.0"))

@@ -46,6 +46,7 @@ class ResetTest(unittest.TestCase):
         nmcli.chmod(0o755)
         made = {
             "games/get-games/game.json": "{}",
+            "games/get-games/motion-tracking/game.json": "{}",
             "games/get-games/index/games.json": json.dumps(INDEX),
             "games/wizard-siege/game.json": "{}",
             "games/punch-quarry/game.json": "{}",
@@ -98,6 +99,7 @@ class ResetTest(unittest.TestCase):
             path = self.home / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
+        (self.home / "games/motion-tracking").symlink_to("get-games/motion-tracking", target_is_directory=True)
         # Beside the home folder, where "~/../elsewhere" in the index points.
         (self.dir / "elsewhere").mkdir()
         (self.dir / "elsewhere" / "keep").write_text("x")
@@ -118,11 +120,12 @@ class ResetTest(unittest.TestCase):
             "store/sent", "store/roms", "games/rom-snes-racer", "games/sent-cave-hop", ".config/retroarch",
             "games/itch-spelunky", "games/itch-sonic", "games/usb-tetro",
             "games/gog-1207658753", "games/archive-msdos_Keen_1990", "games/portmaster-cavestory",
-            "games/motion-punch-quarry", "games/.gog-1207658999.part",
+            "games/motion-punch-quarry", "games/motion-tracking", "games/.gog-1207658999.part",
             ".local/share/godot/app_userdata", ".local/share/scummvm", ".config/scummvm",
             ".local/share/console-streaming", ".local/share/Valve Corporation", ".config/Valve Corporation",
             ".config/Spelunky", ".config/Sonic", ".config/console"]
     KEPT = ["games/get-games/game.json", "games/wizard-siege/game.json", "games/punch-quarry/game.json",
+            "games/get-games/motion-tracking/game.json",
             "store/butler/15.32.0/butler", "store/runtimes/box64-0.4.4/box64",
             "store/runtimes/innoextract-1.13.0/innoextract", "store/runtimes/retroarch-profiles/udev/a-pad.cfg",
             ".local/share/godot/export_templates/x", ".config/other-program/keep",

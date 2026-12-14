@@ -353,6 +353,14 @@ class StoreTest(unittest.TestCase):
         self.assertIn(f"cd {installed} || exit 1", script)
         self.assertIn("exec ./TheGame >", script)
 
+    def test_a_tested_itch_game_that_uses_hands_adds_the_camera_test(self) -> None:
+        self.world.games[0]["input"] = ["hands", "pad"]
+        self.world.write()
+        client = self.signed_in()
+        client.post("/api/install", {"id": "cave-game"})
+        client.wait("cave-game", "installed")
+        self.assertTrue((self.world.games_dir / "motion-tracking" / "game.json").is_file())
+
     def test_a_game_with_keys_gets_them_and_a_pad_in_its_menu_entry(self) -> None:
         self.world.games[0]["run"]["keys"] = {"a": "z", "dup": "up", "start": "esc"}
         self.world.write()
@@ -2348,6 +2356,14 @@ class PortMasterTest(unittest.TestCase):
                 if k not in ("DISPLAY", "WAYLAND_DISPLAY", "LD_PRELOAD", "CONSOLE_LIBS_FIRST", "CONSOLE_ES_FIRST")}
         done = subprocess.run(["sh", "-c", said], env={**kept, **given}, capture_output=True, text=True, check=True)
         return done.stdout.strip().split("|")
+
+    def test_a_tested_port_that_uses_hands_adds_the_camera_test(self) -> None:
+        self.world.tested("cave-tested", "cave")
+        self.world.index[-1]["input"] = ["hands", "pad"]
+        client = self.world.open()
+        client.press("/api/install", "cave-tested")
+        client.wait("cave-tested", "installed")
+        self.assertTrue((self.world.games_dir / "motion-tracking" / "game.json").is_file())
 
     def test_a_port_told_to_draw_for_wayland_draws_for_x11_on_an_x_server(self) -> None:
         self.world.tested("cave-tested", "cave", env={"SDL_VIDEODRIVER": "wayland"})

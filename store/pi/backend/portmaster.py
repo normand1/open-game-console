@@ -954,9 +954,7 @@ class PortMaster:
             shutil.copyfile(cover, part / ("cover" + cover.suffix))
             listing["cover"] = "cover" + cover.suffix
         (part / "game.json").write_text(json.dumps(listing, indent=2) + "\n", encoding="utf-8")
-        if entry.exists():
-            shutil.rmtree(entry)
-        part.rename(entry)
+        entries.publish(part, entry, camera="hands" in listing["input"])
 
     def _read_note(self, game_id: str) -> dict:
         try:

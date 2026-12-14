@@ -66,6 +66,20 @@ class UsbTest(unittest.TestCase):
         self.assertEqual(self.leftovers(), [])
         self.assertEqual([g["installed"] for g in self.usb("look")["sticks"][0]["games"]], [True, True])
 
+    def test_a_camera_game_adds_motion_tracking_test_once_under_apps(self) -> None:
+        (self.games / "get-games").symlink_to(HERE.parents[2] / "store" / "pi", target_is_directory=True)
+        self.usb("copy", "fake", "tetro")
+        app = self.games / "motion-tracking"
+        self.assertFalse(app.exists())
+        listing = {"title": "Wave", "command": "true", "input": ["pad", "hands"]}
+        (self.stick / "console-games" / "cave-run" / "game.json").write_text(json.dumps(listing))
+        answer = self.usb("copy", "fake", "cave-run")
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(json.loads((app / "game.json").read_text())["title"], "Motion Tracking Test")
+        self.assertEqual([game["id"] for game in answer["installed"]], ["cave-run", "tetro"])
+        self.usb("remove", "cave-run")
+        self.assertTrue((app / "app" / "project.godot").is_file())
+
     def test_not_enough_room_copies_nothing(self) -> None:
         answer = self.usb("copy", "fake", "tetro", CONSOLE_USB_SPARE=str(10 ** 15))
         self.assertEqual(answer["why"], "room")

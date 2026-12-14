@@ -299,19 +299,29 @@ def main() -> int:
     if tracker.covers(tracker.wheel["version"]):
         print(f"console-motion {tracker.version()} is there already, in {tracker.venv}.")
         return 0
+    # Motion Tracking Test can be the first thing that needs the tracker after
+    # a USB install. Show the same steps on the menu's fetch screen (fetch.gd).
+    menu = os.environ.get("CONSOLE_PROGRESS") == "1"
+    if menu:
+        print("@shares", *(share for _, share in STEPS), flush=True)
     last = {"stage": 0, "detail": ""}
 
     def tell(now: dict) -> None:
         if now["stage"] != last["stage"]:
-            print(f"[{now['stage']} of {now['stages']}] {now['words']}")
-        if now["detail"] and now["detail"] != last["detail"]:
+            if menu:
+                print("@progress", now["stage"], now["stages"], now["words"], flush=True)
+            else:
+                print(f"[{now['stage']} of {now['stages']}] {now['words']}")
+        if menu and now["part"] is not None:
+            print(f"pmstatus:tracker:{round(100 * now['part'])}:{now['detail']}", flush=True)
+        elif not menu and now["detail"] and now["detail"] != last["detail"]:
             print("    " + now["detail"])
         last.update(stage=now["stage"], detail=now["detail"])
 
     try:
         tracker.install(tell)
     except Refused as refusal:
-        print(refusal, file=sys.stderr)
+        print(("@failed " if menu else "") + str(refusal), file=sys.stderr)
         return 1
     print(f"console-motion {tracker.version()} is in {tracker.venv}.")
     return 0

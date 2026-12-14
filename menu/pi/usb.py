@@ -105,10 +105,14 @@ def games_on(top: Path) -> list[dict]:
             continue
         try:
             data = json.loads((entry / "game.json").read_text())
-            title = str(data.get("title") or entry.name) if isinstance(data, dict) else entry.name
         except (OSError, ValueError):
-            title = entry.name
-        games.append({"id": entry.name, "title": title, "size": size_of(entry),
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        ways = data.get("input")
+        hands = isinstance(ways, list) and "hands" in ways and not data.get("app") and bool(data.get("command"))
+        games.append({"id": entry.name, "title": str(data.get("title") or entry.name), "size": size_of(entry),
+                      "hands": hands,
                       "installed": (GAMES / f"usb-{entry.name}").is_dir()})
     return games
 
@@ -163,12 +167,19 @@ def copy(device: str, ids: list[str]) -> dict:
             shutil.rmtree(part, ignore_errors=True)
             try:
                 shutil.copytree(source, part, symlinks=True)
-            except (OSError, shutil.Error) as error:
+                store = GAMES / "get-games"
+                if game["hands"] and (store / "motion-tracking" / "game.json").is_file():
+                    # Use the same app as a download or a game sent from a computer.
+                    sys.path.insert(0, str(store / "backend"))
+                    import entries
+                    entries.publish(part, target, camera=True)
+                else:
+                    if target.exists():
+                        shutil.rmtree(target)
+                    os.replace(part, target)
+            except (OSError, shutil.Error, ValueError) as error:
                 shutil.rmtree(part, ignore_errors=True)
                 raise Failed("copy", str(error))
-            if target.exists():
-                shutil.rmtree(target)
-            os.replace(part, target)
             copied.append(game["id"])
     finally:
         unmount(stick, mine)

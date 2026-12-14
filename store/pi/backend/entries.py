@@ -1,7 +1,8 @@
 """Turns an installed game into an entry in the console's menu, and takes it out again.
 
-The menu lists every folder in ~/games that holds a game.json (see menu/README.md). For
-a game from the store that folder is ~/games/itch-<id>/ and holds:
+The menu lists every folder in ~/games that holds a game.json (see menu/README.md).
+publish() adds a finished game and, for camera games, Motion Tracking Test.
+For a game from itch.io that folder is ~/games/itch-<id>/ and holds:
 
     game.json   title, description, controls line, "input" (how it is played),
                 "command": "sh run.sh", and "keys" for a game a phone's gamepad plays
@@ -32,6 +33,40 @@ from catalogue import INPUTS
 
 PREFIX = "itch-"
 PLACE = re.compile(r"\{(game|runtime)(?::([A-Za-z0-9._-]+))?\}")
+MOTION_TEST = Path(__file__).resolve().parent.parent / "motion-tracking"
+
+
+def _add_motion_test(games_dir: Path) -> Optional[Path]:
+    """Link the test in Apps to the copy that updates with Get Games. Return only
+    a link made here. A test installed by hand keeps its own files."""
+    test = games_dir / MOTION_TEST.name
+    if not (MOTION_TEST / "game.json").is_file():
+        raise ValueError("Motion Tracking Test is missing from Get Games. Update the console first.")
+    try:
+        test.symlink_to(os.path.relpath(MOTION_TEST, games_dir.resolve()), target_is_directory=True)
+    except FileExistsError:
+        # A USB copy and a game sent from a computer can finish together.
+        try:
+            existing = json.loads((test / "game.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            existing = None
+        if isinstance(existing, dict) and existing.get("app") is True and existing.get("command"):
+            return None
+        raise ValueError("The folder for Motion Tracking Test is already in use.") from None
+    return test
+
+
+def publish(part: Path, entry: Path, *, camera: bool) -> None:
+    """Put a finished game in the menu, together with the test for a camera game."""
+    added = _add_motion_test(entry.parent) if camera else None
+    try:
+        if entry.exists():
+            shutil.rmtree(entry)
+        part.rename(entry)
+    except OSError:
+        if added is not None:
+            added.unlink(missing_ok=True)
+        raise
 
 
 def entry_dir(games_dir: Path, game_id: str) -> Path:
@@ -226,9 +261,7 @@ def write(game: dict, folder: Path, games_dir: Path, runtimes: Path, logs: Path,
         shutil.copyfile(cover, part / ("cover" + cover.suffix))
         listing["cover"] = "cover" + cover.suffix
     (part / "game.json").write_text(json.dumps(listing, indent=2) + "\n", encoding="utf-8")
-    if entry.exists():
-        shutil.rmtree(entry)
-    part.rename(entry)
+    publish(part, entry, camera="hands" in listing["input"])
     return entry
 
 

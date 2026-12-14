@@ -684,8 +684,12 @@ whole, after checking the room) and is in the menu at once. The same screen remo
 it, and **USB stick** in the system menu opens it again. `pi/usb.py` does the work: it
 mounts the stick read-only through udisks, which lets the console's own session with
 no password, and unmounts it after. `CONSOLE_USB_FAKE=/some/folder` makes a folder
-stand in for a stick, and `python3 pi/dev/test_usb.py` tests it (7 tests). Only a
+stand in for a stick, and `python3 pi/dev/test_usb.py` tests it. Only a
 stand-in has been tried: no real stick has been plugged in yet.
+
+A game that lists `hands` in its inputs adds [Motion Tracking Test](../motion-tracking/README.md)
+to **Apps** when installed from a stick, sent from a computer or installed by Get
+Games. Opening the test offers to fetch the hand tracker if needed.
 
 **On the Pi by hand:**
 
@@ -1222,7 +1226,8 @@ which deletes:
   `~/store/config.json`, where a console's owner turned the GOG and Internet Archive
   sources on: they are off again, as on a new card;
 - the games installed from Get Games or a USB stick (`~/games/itch-*`, `gog-*`,
-  `archive-*`, `portmaster-*`, `usb-*`);
+  `archive-*`, `portmaster-*`, `motion-*`, `usb-*`), including the menu link to
+  Motion Tracking Test;
 - the games sent from a computer (`~/games/rom-*`, `sent-*`, and `~/store/sent`), their
   saves and RetroArch's settings (`~/store/roms`, `~/.config/retroarch`), and, with
   `~/.config/console`, the computers trusted to send. The receiver is stopped while

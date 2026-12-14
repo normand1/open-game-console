@@ -218,13 +218,12 @@ Left off, and an open question:
   (`~/games/wizard-siege-phones/`), and it is the owner's own game, not the console's.
   It would also need its `game.json` and `override.cfg`. The image would grow by about
   a quarter.
-- **Punch Quarry** and **Motion Tracking Test.** Both need a camera, which the console
-  does not ship with, and the motion library's tracker with its Python packages: a
-  virtual environment of 155 MB on wizardbox (`~/console-motion/venv`), made by `pip`,
-  not apt. Get Games' Motion Tracking source fetches Punch Quarry, the other games
-  played with the camera, and that tracker, when a player asks
-  ([store/README.md](../store/README.md#motion-tracking)): what the tracker needs
-  from apt (`python3-venv`, `rpicam-apps-lite`, `v4l-utils`) is on the image already.
+- **Punch Quarry** and the other camera games. [Get Games](../store/README.md#motion-tracking)
+  fetches them and the tracker they need when a player asks. The tracker takes
+  155 MB in `~/console-motion/venv`. Its system packages (`python3-venv`,
+  `rpicam-apps-lite`, `v4l-utils`) are already on the image. Get Games carries
+  **Motion Tracking Test** inside its own folder and adds it to the menu with a
+  camera game.
 
 What is in `menu/games/`, which `menu/deploy.sh` copies to a Pi, is left off too: those
 are menu entries for games that are not in this repo.

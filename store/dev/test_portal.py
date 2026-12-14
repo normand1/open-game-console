@@ -578,6 +578,15 @@ class PortalTests(unittest.TestCase):
         self.assertEqual(self.world.play("sent-moon-run", log=False), "moon run runs\n")
         self.assertEqual({g["entry"]: g["from"] for g in computer.state()["games"]},
                          {"sent-cave-hop": "Console game", "sent-moon-run": "Console game"})
+        self.assertFalse((self.world.games_dir / "motion-tracking").exists())
+
+    def test_a_camera_game_adds_the_test_to_apps_and_only_the_game_to_the_computers_list(self) -> None:
+        computer = self.world.open()
+        listing = {"title": "Wave", "input": ["hands", "pad"], "command": "./wave"}
+        computer.send({"wave.zip": zipped({"game.json": json.dumps(listing)})})
+        self.assertEqual(computer.wait("wave.zip")["entry"], "sent-wave")
+        self.assertEqual(self.world.entry("motion-tracking")["title"], "Motion Tracking Test")
+        self.assertEqual([g["entry"] for g in computer.state()["games"]], ["sent-wave"])
 
     def test_a_game_the_menu_could_not_start_is_refused(self) -> None:
         computer = self.world.open()

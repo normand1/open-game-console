@@ -348,6 +348,8 @@ ok "Godot at ~/godot/godot"
 listed "$H/games/get-games/game.json" "$H/games/get-games/index/games.json" \
 	"$H/games/get-games/backend/main.py" ||
 	fail "Get Games at ~/games/get-games, with its index" "$(missing)"
+listed "$H/games/get-games/motion-tracking/game.json" "$H/games/get-games/motion-tracking/app/project.godot" ||
+	fail "Motion Tracking Test inside Get Games" "$(missing)"
 # What a phone turns GOG and the Internet Archive on with: nothing else on a card does.
 listed "$H/games/get-games/setup-gog.sh" "$H/games/get-games/setup-archive.sh" ||
 	fail "Get Games' scripts that turn GOG and the Internet Archive on" "$(missing)"

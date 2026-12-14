@@ -20,6 +20,15 @@ the tracker's options, the tools for working with no camera, and what it measure
 
 ## Put it on the Pi
 
+Install a camera game in **Get Games** and open **Apps** in the menu. Choose
+**Motion Tracking Test** to check the camera. Games
+installed from a USB stick or sent from a computer also add the test if they list
+`hands` in `game.json`. If the hand tracker is missing, opening the test offers to
+download it. Removing a game leaves the test in Apps.
+
+Get Games carries the app in `store/pi/motion-tracking`, linked here as `pi/`.
+To try a development copy on a Pi, run these commands from this folder.
+
 ```sh
 /path/to/open-game-console-motion/deploy.sh   # the console's tracker, once
 ./deploy.sh                       # this app, to pi@wizardbox.local

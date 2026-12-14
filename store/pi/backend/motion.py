@@ -23,6 +23,8 @@ about 45 MB, and 26 seconds on a Pi 5). That wait is told step by step: a row's
 "stages" is what a source being turned on says (hub.Stages.shown()): the step, the
 thing in hand, how far the step is and how far the whole. Then the game's zip is
 downloaded, checked against the size and SHA-256 its list gives, and unpacked.
+Each camera game also puts Motion Tracking Test in the menu, even on a console
+that already has the tracker (entries.publish).
 
 A game's zip holds the game's folder as the menu takes one (menu/README.md, "Add a
 game"): a game.json, with its "command", at the top or in the one folder the zip
@@ -51,6 +53,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Optional
 
 import catalogue
+import entries
 import feeds
 import pinned
 import tracker as tracking
@@ -70,8 +73,8 @@ GAME_STEPS = ("Downloading the game", "Adding it to the menu")
 # The most a game's zip may unpack to, and the most files it may hold.
 MOST_BYTES = 2_000_000_000
 MOST_FILES = 20_000
-FIRST_GAME = ("The hand tracker these games need is not on this console yet. The next game installed "
-              "fetches it too: about 45 MB more, and a minute or so.")
+FIRST_GAME = ("The hand tracker downloads with your next camera game (about 45 MB, a minute or so). "
+              "Look for Motion Tracking Test in Apps.")
 # The names a board's own codecs and image processors begin with, which are video
 # devices and no cameras: a Raspberry Pi's, then a Rockchip board's (an Orange Pi 5).
 # The menu tells a camera the same way (NOT_CAMERAS in launcher.gd).
@@ -604,6 +607,8 @@ class Motion:
                 raise Refused("There is no newer version of that game to fetch.")
             if entry is None:
                 raise Refused("That game is in none of the lists here now.")
+            if folder_name(game["id"]) == entries.MOTION_TEST.name:
+                raise Refused("That game's folder is reserved for Motion Tracking Test.")
             if entry["tracker"] and not self.tracker.can(entry["tracker"]):
                 raise Refused("It needs a newer hand tracker than this console's Get Games fetches. "
                               "Update the console first.")
@@ -757,6 +762,7 @@ class Motion:
                 self._set(game_id, step=STEPS[3], progress=None)
             self._unpack(game_id, zip_file, part)
             listing = self._listing(part, entry["version"])
+            self._stop_if_asked(game_id)
             if with_tracker:
                 game_step(2, None, 0.95)
             else:
@@ -768,9 +774,9 @@ class Motion:
                                 "sha256": pin["sha256"], "url": pin["url"], "title": entry["title"],
                                 "tracker": pin["tracker"]}
             (part / "game.json").write_text(json.dumps(listing, indent=2) + "\n", encoding="utf-8")
-            if entry_dir.exists():
-                shutil.rmtree(entry_dir)
-            part.rename(entry_dir)
+            # A list may omit the inputs. The game itself can still name the camera.
+            ways = entry["input"] or listing.get("input", [])
+            entries.publish(part, entry_dir, camera=bool(entry["tracker"]) or "hands" in ways)
         finally:
             zip_file.unlink(missing_ok=True)
             shutil.rmtree(part, ignore_errors=True)
