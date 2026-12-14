@@ -19,6 +19,11 @@ phone: [What has and has not been checked](#what-has-and-has-not-been-checked).
 It is not an Orange Pi 5, whose chip is another maker's: no image for that board
 starts this one, [os-image/orangepi5](../orangepi5/README.md)'s among them.
 
+[BOARD.md](BOARD.md) has the board itself, by subject, with how each fact is known:
+how to tell it from another Orange Pi, its hardware as read on it, what Orange Pi's
+image comes with, what its kernel lacks, which graphics calls its driver answers,
+how to work on it over SSH, and what nobody has tried.
+
 ## What it runs on
 
 Orange Pi's own image, `Orangepi4pro_1.1.0_debian_trixie_desktop_xfce_linux6.6.98`:

@@ -438,7 +438,16 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
   - `os-image/orangepi4pro/`: the image for the owner's Orange Pi 4 Pro, made in
     Docker in three minutes by `orangepi4pro/build.sh --base=ARCHIVE` from Orange
     Pi's own Debian 13, the one system known to start the board (its archive is
-    downloaded in a browser). Its graphics driver (Imagination's, closed) draws for
+    downloaded in a browser).
+    [BOARD.md](os-image/orangepi4pro/BOARD.md) is the board itself, by subject, with
+    how each fact is known: read it before working on the board, or adding a
+    controller, a driver or a renderer there. It has how to tell the board from an
+    Orange Pi 5 (a card made for the wrong one shows a red light and nothing else),
+    its hardware as read on it (its boot flash is empty, so it starts from its card
+    alone), what Orange Pi's image comes with, what its kernel lacks (`uinput`, every
+    joystick driver, `hidraw`, `uhid`, tracing), which graphics calls the driver
+    answers and which Mesa's software answers in its place, how to work on it over
+    SSH, and what nobody has tried. Its graphics driver (Imagination's, closed) draws for
     X11 programs alone, and under cage every program that draws with it crashes, so
     on this board the menu starts on an X server: `/etc/console/display` holds
     `x11`, `menu/pi/start-console.sh` starts `xinit` with `menu/pi/x11-session.sh`,
