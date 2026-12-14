@@ -35,3 +35,4 @@ CLAUDE.local.md
 
 # Local builds, recordings and scratch checkouts.
 /.build/
+os-image/orangepi4pro/deploy/

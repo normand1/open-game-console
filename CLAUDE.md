@@ -435,23 +435,27 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     were the session's choice, not the owner's. It is not published, the website
     has no page for it, and Get Games does not know the board: each is the owner's
     to ask for.
-  - `os-image/orangepi4pro/`: the owner's Orange Pi 4 Pro, made a console over SSH
-    (13 Dec 2026) from Orange Pi's own Debian 13, the one system known to start it.
-    There is no image file for it: `install.sh USER@ADDRESS` copies the console to a
-    board started from Orange Pi's desktop image and sets it up there. Its graphics
-    driver (Imagination's, closed) draws for X11 programs alone, and under cage every
-    program that draws with it crashes, so on this board the menu starts on an X
-    server: `/etc/console/display` holds `x11`, `menu/pi/start-console.sh` starts
-    `xinit` with `menu/pi/x11-session.sh`, and `session.py` tells the two displays
-    apart by `WAYLAND_DISPLAY`. It is the pattern for a console on a board whose
-    driver has no Wayland. The owner's board starts on the console by itself, with
-    the menu at 145 frames a second at 1080p; nobody was at its screen. **Phones
-    cannot be its gamepads**: Orange Pi's kernel has no `uinput`, nor a driver for
-    Xbox pads, and building the two as modules is not done. Its
-    [README](os-image/orangepi4pro/README.md) has what was found and what is
-    unchecked, which is nearly everything past the menu: read it before taking
-    anything about the board as known. The X server in cage's place was the
-    session's choice.
+  - `os-image/orangepi4pro/`: the image for the owner's Orange Pi 4 Pro, made in
+    Docker in three minutes by `orangepi4pro/build.sh --base=ARCHIVE` from Orange
+    Pi's own Debian 13, the one system known to start the board (its archive is
+    downloaded in a browser). Its graphics driver (Imagination's, closed) draws for
+    X11 programs alone, and under cage every program that draws with it crashes, so
+    on this board the menu starts on an X server: `/etc/console/display` holds
+    `x11`, `menu/pi/start-console.sh` starts `xinit` with `menu/pi/x11-session.sh`,
+    and `session.py` tells the two displays apart by `WAYLAND_DISPLAY`. It is the
+    pattern for a console on a board whose driver has no Wayland. Orange Pi's kernel
+    has no `uinput`, which a phone is made a gamepad through, nor a driver for Xbox
+    pads: the build makes both as modules from kernel.org's source. It names
+    Debian's own servers for packages, where Orange Pi's image names a mirror at
+    Huawei Cloud, and takes Docker off: the owner asked for trusted American
+    sources for packages and indexes (13 Dec 2026). The boot loader, the kernel and
+    the graphics driver can come from Orange Pi alone. The owner's board ran the
+    console from a card set up by hand (the menu at 145 frames a second at 1080p,
+    nobody at its screen), until that card gave read errors. Its
+    [README](os-image/orangepi4pro/README.md) has what was found, what the build
+    changes and what is unchecked, which is nearly everything past the menu: read
+    it before taking anything about the board as known. The X server in cage's
+    place was the session's choice.
 - `third-party-games/`: other people's games, natively or through Box64. Read its
   [README](third-party-games/README.md) before trying a downloaded Linux, x86 or Windows
   game: what ran and how well, how to judge a game from its page, the test steps, and

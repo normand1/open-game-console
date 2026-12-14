@@ -1,9 +1,11 @@
-# The console on an Orange Pi 4 Pro
+# The SD card image for an Orange Pi 4 Pro
 
-An Orange Pi 4 Pro runs the console's menu: one board has, since 13 Dec 2026, made
-into a console over SSH from Orange Pi's own Debian. **There is no image file for
-this board yet**, and phones cannot be its gamepads until its kernel has two drivers
-it was built without: [What does not work](#what-does-not-work).
+`build.sh` makes the console's image for an Orange Pi 4 Pro out of Orange Pi's own
+Debian image for the board, in Docker, in about three minutes. The menu runs there
+on an X server, since the board's graphics driver draws for nothing else, and the
+image carries two drivers Orange Pi's kernel lacks, so that phones can be gamepads.
+One board has run the console (13 Dec 2026):
+[What has and has not been checked](#what-has-and-has-not-been-checked).
 
 | | |
 |---|---|
@@ -26,9 +28,9 @@ board: Armbian has no image for it, and the mainline kernel does not know the ch
 The desktop image is the one to take: the graphics driver comes with its X server
 (the package is `xserver-xorg-img-bxm`), and the server image has neither.
 
-It is the maker's system and not a plain Debian: its packages come from mirrors at
-Huawei Cloud and Aliyun, the accounts `root` and `orangepi` have a password that is
-printed in the manual, and SSH is on with it. `install.sh` changes none of that.
+It is the maker's system and not a plain Debian, and the image changes what it
+can of that ([What the build changes](#what-the-build-changes)). What it cannot:
+the boot loader, the kernel and the graphics driver exist from Orange Pi alone.
 
 ## The graphics driver draws for X11 programs alone
 
@@ -62,22 +64,47 @@ session has an X server in the compositor's place:
 The other way would be to build the open half of the driver again with its Wayland
 platform (Mesa 24.0.1 with Imagination's patches). Not tried.
 
-## Make a console of one
+## Build it
 
-1. Write Orange Pi's image to a card, and start the board from it with a network
-   cable in. It names itself `orangepi4pro`.
-2. On the Mac, `os-image/build.sh --parts` fetches Godot and Box64, if they are not
-   in `os-image/parts/` already.
-3. `os-image/orangepi4pro/install.sh orangepi@ADDRESS` copies the console to the
-   board and runs `make-console.sh` there as root: the packages, butler and Get
-   Games' runtimes, `setup-pi.sh` with the X11 display, the desktop turned off at
-   start-up, the sound server masked so that games play through ALSA's own devices,
-   and the system's dnsmasq and hostapd turned off, which would hold the port the
-   console's own Wi-Fi network needs.
-4. Restart the board. It starts on the console.
+1. Download `Orangepi4pro_1.1.0_debian_trixie_desktop_xfce_linux6.6.98.7z` in a
+   browser, from the board's page on orangepi.org (Debian Image). No script fetches
+   it: the page sends a browser to Google Drive.
+2. `os-image/orangepi4pro/build.sh --base=FILE`, or with `--dev` for an image with
+   this Mac's SSH key and SSH on. It checks the archive and the image inside it
+   against the sums it names, fetches the other parts into `os-image/parts/`
+   (Godot and Box64, which are the Raspberry Pi image's, and three files of Linux
+   6.6.98 from kernel.org, each checked against a sum too), and makes
+   `deploy/DATE-open-game-console-orangepi4pro.img`, 7.4 GB.
 
-`sh ~/console/setup-pi.sh undo`, `sudo systemctl enable lightdm` and
-`sudo systemctl set-default graphical.target` give the desktop back.
+It needs Docker on an arm64 machine, since the image's own programs run as it is
+made, and 16 GB free. `../check.sh` does not know this board: `make-image.sh` looks
+at what the image must have before it closes it.
+
+## What the build changes
+
+- **Where packages come from.** Orange Pi's image takes Debian's packages from a
+  mirror at Huawei Cloud and Docker from one at Aliyun. The image names Debian's own
+  servers (`deb.debian.org`, `security.debian.org`): the packages are the same, and
+  signed by the same keys. Docker is taken off, since nothing of the console uses
+  it, and so is any setting that names a mirror for Python's packages. Chrome's
+  source stays: it is Google's own. The owner asked for this (13 Dec 2026). What was
+  on Orange Pi's image already is as Orange Pi built it.
+- **Two drivers.** Orange Pi's kernel is built without `uinput`
+  (`CONFIG_INPUT_MISC` is off), which is how the console makes a phone a gamepad,
+  and without `xpad`, for Xbox pads on USB. Both are Linux's own. They are built as
+  modules from kernel.org's source at the kernel's version, against the kernel's
+  headers, which the image carries as a package in `/opt`, and `uinput` is loaded as
+  the board starts. The drivers for PlayStation's and Nintendo's pads are not built.
+- **Accounts.** `root` and `orangepi` have no password after the build, where each
+  had the one Orange Pi's manual prints, and root may not sign in over SSH. The
+  console's user is `pi`, as on the other images, with a random password kept
+  nowhere. An image has no SSH host keys and SSH off; a dev image has SSH on, for the
+  one key.
+- **The console.** The steps a Raspberry Pi image runs (`../stage-console`), with
+  `CONSOLE_DISPLAY=x11`. The desktop is off at start-up, the sound server is masked
+  so that games play through ALSA's own devices, and the system's dnsmasq and
+  hostapd are off, which would hold the port the console's own Wi-Fi network needs.
+- **The name** is `open-game-console`, as every console's.
 
 ## What the console's software tells apart on it
 
@@ -87,35 +114,39 @@ platform (Mesa 24.0.1 with Imagination's patches). Not tried.
 - The sound cards: HDMI is `allwinnerhdmi`, and the headphone socket's codec, an
   ES8389, is `sndi2s4` (`CARDS` in `session.py`).
 
-## What does not work
+## What does not work, or is not known to
 
-- **Phones as gamepads, and everything else the console presses for a player.**
-  Orange Pi's kernel is built without `uinput` (`CONFIG_INPUT_MISC` is off), which
-  is how the console makes its virtual controllers and keyboards: the gamepad a
-  phone is given in a game with no page of its own, the touchpad, remapped buttons,
-  the keys of the TV's remote in a game. A game with a page of its own for phones
-  does not need it, and nor does the menu's remote.
-- **Xbox controllers on USB.** The kernel has no `xpad` driver either, nor the
-  drivers for PlayStation's and Nintendo's pads.
-- Both are small drivers of Linux's own, and the image carries its kernel's headers
-  (`/opt/linux-headers-current-sun60iw2_1.1.0_arm64.deb`), so they can be built for
-  it as modules. That has not been done.
+- PlayStation's and Nintendo's controllers have no driver in this kernel. Plugged
+  in, they are whatever the kernel's plain driver for such devices makes of them.
+- Nothing draws under cage here, so nothing made for Wayland alone runs.
+- The first console set up on this board, by hand on its card, stopped with the
+  card giving read errors while a large package was installed on it. Whether the
+  card, the power supply or the kernel's driver for the card was at fault is not
+  known.
 
 ## What has and has not been checked
 
-On the one board, on 13 Dec 2026, over SSH with nobody at its screen:
+On the one board, on 13 Dec 2026, with nobody at its screen. First by hand, on a
+card started from Orange Pi's image, with the console's files copied over SSH:
 
 - The menu drew 145 times a second, the most its low-processor mode allows, in a
   window on the desktop and as the only program of an X server at 1080p. Its screen
   was a 4K monitor, which the session put at 1080p.
-- After `install.sh` and a restart the board came up on the console by itself: the
-  menu was loaded 6.4 s after it was started, 40 s after the kernel, on the guide's
-  first page. The phone page answered on port 8080, the receiver for games from a
-  computer announced itself, and the look for an update found none.
-- Box64 and butler each ran and said their versions.
-- The menu's tests pass on the Mac, with 12 more for this board's boot settings,
-  display and start-up (`pi/dev/test_boot_settings.sh`) and 8 for its screen's size
-  and sound cards (`pi/dev/test_display.py`).
+- Set up and restarted, the board came up on the console by itself: the menu was
+  loaded 6.4 s after it was started, 40 s after the kernel, on the guide's first
+  page. The phone page answered on port 8080, the receiver for games from a computer
+  announced itself, and the look for an update found none.
+
+Then the image, on the Mac:
+
+- It builds, and what `make-image.sh` looks at holds: the X server's programs, the
+  display file, the service, the boot settings. Read back from the image: a start-up
+  archive U-Boot will take, both drivers built for the kernel's own version and
+  named in its list of modules, Debian's servers and Google's as the only package
+  sources, and no account with a password anybody knows.
+- The menu's tests pass, with 12 for this board's boot settings, display and
+  start-up (`pi/dev/test_boot_settings.sh`) and 8 for its screen's size and sound
+  cards (`pi/dev/test_display.py`).
 
 Not checked, which is most of it:
 
@@ -123,9 +154,8 @@ Not checked, which is most of it:
   the menu and the screen, is not known.
 - No phone has opened the page, no game has been started, and no sound has been
   heard: the session chose the HDMI card, and nothing was played.
+- The two drivers on the board: they are built, and neither has been loaded.
 - Wi-Fi, the console's own Wi-Fi network, Bluetooth, the TV's remote over HDMI-CEC
   (the board has `/dev/cec0`; its monitor did not answer), a camera, an update taken,
   Get Games, the streaming row, the ROM player and the stream player's settings for
   an X server.
-- `install.sh` itself: the board was set up by hand with the same steps, before the
-  script was written from them.

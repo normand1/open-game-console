@@ -661,11 +661,12 @@ program that draws with it under cage crashes as it starts. `/etc/console/displa
 holds `x11` on such a console (`CONSOLE_DISPLAY=x11 sh pi/setup-pi.sh` writes it),
 `pi/start-console.sh` then starts `xinit` with `pi/x11-session.sh`, a window manager
 that gives each window the whole screen and the session, and `session.py` sets the
-screen's size with `xrandr` and names `x11` to Godot. One board runs the menu so
-(13 Dec 2026), with nobody at its screen, and phones cannot be its gamepads: its
-kernel has no `uinput`.
-[os-image/orangepi4pro](../os-image/orangepi4pro/README.md) has what was found, how
-a board is made a console, and what is unchecked.
+screen's size with `xrandr` and names `x11` to Godot. One board has run the menu so
+(13 Dec 2026), with nobody at its screen. Its maker's kernel has no `uinput`, which
+the console's virtual controllers are made through: the board's image carries it as
+a module built for that kernel.
+[os-image/orangepi4pro](../os-image/orangepi4pro/README.md) builds that image, and
+has what was found and what is unchecked.
 
 ## Add a game
 

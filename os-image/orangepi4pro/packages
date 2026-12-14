@@ -1,0 +1,33 @@
+# What the console needs beyond Orange Pi's desktop image for the 4 Pro, installed
+# without the packages each recommends. ../stage-console/00-packages/00-packages-nr
+# has what a Raspberry Pi's image is given, and what each of those is for. cage and
+# its tools are left out here: nothing draws under them on this board.
+
+# The menu's screen: an X server with no desktop, and a window manager that gives each
+# window the whole screen (menu/pi/start-console.sh, x11-session.sh). xrandr sets its
+# size.
+xinit matchbox-window-manager x11-xserver-utils
+
+# Godot opens these itself. The graphics driver's own copies come first on the board.
+libegl1 libgles2 libxkbcommon0
+
+# The boot logo.
+plymouth plymouth-themes
+
+# Get Games' runtimes, X11 libraries a game may open, SDL2 and what is used with it.
+libglu1-mesa libopenal1
+libxfixes3 libxcursor1 libxi6 libxinerama1 libxcomposite1 libxdamage1 libxtst6 libxkbcommon-x11-0
+libsdl2-2.0-0 libsdl2-mixer-2.0-0 libsdl2-net-2.0-0 libfluidsynth3
+
+# The receiver for games sent from a computer announces the console through Avahi.
+python3-dbus avahi-daemon libnss-mdns
+
+# The network, USB sticks, archives, cameras, the hand tracker's own Python, the
+# system's updates, and names for sound cards: ../orangepi5/packages has what each is for.
+network-manager dnsmasq-base nftables polkitd
+udisks2
+unzip 7zip bzip2
+v4l-utils
+python3-venv
+unattended-upgrades
+alsa-ucm-conf

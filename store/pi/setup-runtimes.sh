@@ -9,7 +9,10 @@
 #   store/dev/pack-box64.sh makes of that tree. Without it: ~/box64-test/box64-0.4.4
 #   if that has a build, else ~/box64-0.4.4-rpi4.tar.xz if that is there.
 #
-#   x11           Xwayland is installed, so a game that draws with X11 gets the screen.
+#   x11           Xwayland is installed, so a game that draws with X11 gets the screen:
+#                 or the console's own screen is an X server's, as on an Orange Pi 4
+#                 Pro (/etc/console/display, or CONSOLE_DISPLAY=x11 while its image
+#                 is made, before that file is).
 #   box64-0.4.4   Box64 0.4.4 with its 32-bit mode, for games built for x86 Linux, when
 #                 the libraries x86 games were found to want from apt are installed. It
 #                 is copied from the tree it was built in (third-party-games/README.md
@@ -32,7 +35,10 @@ mkdir -p "$RUNTIMES"
 
 have() { dpkg -s "$1" >/dev/null 2>&1; }
 
-if command -v Xwayland >/dev/null 2>&1; then
+if [ "${CONSOLE_DISPLAY:-}" = x11 ] || [ "$(cat /etc/console/display 2>/dev/null)" = x11 ]; then
+  mkdir -p "$RUNTIMES/x11"
+  echo "x11: yes, the console's own screen"
+elif command -v Xwayland >/dev/null 2>&1; then
   mkdir -p "$RUNTIMES/x11"
   echo "x11: yes"
 else
