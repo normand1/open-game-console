@@ -391,6 +391,10 @@ What else it showed, and what it did not:
   tried.
 - **Get Games does not know the board**: the tested ports show "Unknown", as tested
   only on another board, and nothing is certified for it.
+- **The website has them**: the second column's numbers are on its tested games page
+  (`https://opengameconsole.org/games/tested/`), in a column for this board beside the
+  Pi 5's and the Pi 4's, since 14 Dec 2026. Nothing checks that column against this
+  table: change both together.
 - **Not tried**: the itch.io games (nobody is signed in to itch.io on this console), a
   phone as these games' gamepad, a real controller, and sound, which nobody heard.
   Abuse was played from a keyboard, as on the Pi 5.

@@ -484,7 +484,10 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     anything about the board as known. The X server in cage's place, what is
     turned off, and steering every game to the driver were the session's choices. The image is not published, the website
     has no page for the board, and Get Games does not know it: each is the owner's
-    to ask for.
+    to ask for. The website's tested games page has the board's frame rates, in a
+    column beside the Pi 5's and the Pi 4's (the owner's ask, 14 Dec 2026), and
+    says that its image is not the one on the install page: a game tested on the
+    board goes in that column too.
 - `third-party-games/`: other people's games, natively or through Box64. Read its
   [README](third-party-games/README.md) before trying a downloaded Linux, x86 or Windows
   game: what ran and how well, how to judge a game from its page, the test steps, and
