@@ -289,6 +289,10 @@ class ArchiveTest(unittest.TestCase):
         printed = self.play("traffic-department-2192-1994")
         self.assertIn(f"-conf {folder / 'console-dosbox.conf'} in {folder}", printed)
         self.assertIn(f'mount c "{drive}"\nc:\ncls\ncd \\TrafficD\ncall IAFIX.BAT\nexit', printed)
+        # A board whose image has DOSBox settings of its own (an Orange Pi 4 Pro): read last.
+        with mock.patch.dict(os.environ, {"CONSOLE_DOSBOX_CONF": "/etc/console/dosbox.conf"}):
+            printed = self.play("traffic-department-2192-1994")
+        self.assertIn(f"-conf {folder / 'console-dosbox.conf'} -conf /etc/console/dosbox.conf in {folder}", printed)
         conf = (folder / "console-dosbox.conf").read_text()
         self.assertIn("[joystick]\njoysticktype=none", conf)
         self.assertIn("[cpu]\ncore=auto\ncycles=max", conf)  # a game from 1994

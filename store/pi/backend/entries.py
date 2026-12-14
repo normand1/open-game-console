@@ -95,6 +95,39 @@ def _wrapper(runtimes: Path, name: str) -> dict:
     return {"exec": data["exec"], "env": env}
 
 
+# For the line that starts DOSBox, after the console's own settings file: the board's
+# own, where its image names one (CONSOLE_DOSBOX_CONF in /etc/console/game-env), and
+# nothing on a Raspberry Pi. DOSBox reads its files in order, a later one having the
+# last word. An Orange Pi 4 Pro's says "surface" for OpenGL: its graphics driver has
+# OpenGL ES alone, and DOSBox's OpenGL was drawn by the processor there, DOOM's demo
+# at 5.6 pictures a second (os-image/orangepi4pro/dosbox.conf has the rest).
+BOARD_DOSBOX = '${CONSOLE_DOSBOX_CONF:+-conf "$CONSOLE_DOSBOX_CONF"}'
+
+
+def for_the_console(env: dict, es_first: bool = False) -> list[str]:
+    """Lines for a start script, after its exports, for a console whose screen is an X
+    server's and whose graphics driver has OpenGL ES through EGL and nothing else: an
+    Orange Pi 4 Pro. The script decides as it starts, by what the session gave it, so
+    the same script starts the game on any console.
+
+    - A game told to draw for Wayland (SDL_VIDEODRIVER, as the tested ports are, so that
+      Xwayland is not chosen for them) draws for X11 where there is no Wayland.
+    - A game that names where its libraries are still finds the driver's own first
+      (CONSOLE_LIBS_FIRST, from the board's /etc/console/game-env): the system's EGL,
+      found before them, draws with the processor.
+    - `es_first`, for a program that makes its window before it asks for OpenGL ES: it
+      is started with the library that asks first (CONSOLE_ES_FIRST, from the same
+      file), or it too is drawn by the processor."""
+    lines = []
+    if env.get("SDL_VIDEODRIVER") == "wayland":
+        lines.append('[ -n "${WAYLAND_DISPLAY:-}" ] || [ -z "${DISPLAY:-}" ] || export SDL_VIDEODRIVER=x11')
+    if "LD_LIBRARY_PATH" in env:
+        lines.append('[ -z "${CONSOLE_LIBS_FIRST:-}" ] || export LD_LIBRARY_PATH="$CONSOLE_LIBS_FIRST:$LD_LIBRARY_PATH"')
+    if es_first:
+        lines.append('[ -z "${CONSOLE_ES_FIRST:-}" ] || export LD_PRELOAD="$CONSOLE_ES_FIRST${LD_PRELOAD:+:$LD_PRELOAD}"')
+    return lines
+
+
 def script(game: dict, program: Path, runtimes: Path, logs: Path) -> str:
     """The run.sh that starts `program`. Every value in it is quoted."""
     run = game["run"]
@@ -120,6 +153,7 @@ def script(game: dict, program: Path, runtimes: Path, logs: Path) -> str:
         f"cd {shlex.quote(str(game_dir))} || exit 1",
     ]
     lines += [f"export {name}={shlex.quote(value)}" for name, value in sorted(env.items())]
+    lines += for_the_console(env)
     lines.append(f"mkdir -p {shlex.quote(str(logs))}")
     lines.append(f"exec {start} >{shlex.quote(str(logs / (game['id'] + '.log')))} 2>&1")
     return "\n".join(lines) + "\n"

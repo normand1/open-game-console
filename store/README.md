@@ -352,6 +352,14 @@ source.
   gptokeyb2's `.ini`) and puts it in the menu entry as `keys`, so a phone's buttons
   press the same keys. A map that leaves the D-pad or A to the pad is not used: the
   game is then played as a pad.
+- **On a board whose graphics driver has OpenGL ES alone** (an Orange Pi 4 Pro), a
+  port's start script steers it to the driver, by what the session gives it
+  (`for_the_console()` in `pi/backend/entries.py`): the driver's folder first where
+  the port names its libraries, GameMaker's loader started with a library that asks
+  for OpenGL ES before the loader makes its window, and X11 named where a tested port
+  was told Wayland and there is none. On a Raspberry Pi the session gives none of it,
+  and the script does as before. Seven ports were drawn by the processor there until
+  then ([what was measured](../third-party-games/README.md#the-same-ports-and-three-dos-games-on-an-orange-pi-4-pro-2026-12-14)).
 - **Refused at install, saying why.** A script that needs what the stand-in lacks
   (PortMaster's runtimes, its unpacking and patching tools, Weston, RetroArch, a disk
   image to mount), and a port whose programs need libraries this console does not
@@ -787,6 +795,10 @@ sh ~/games/get-games/setup-archive.sh --off
     through `call`). DOSBox finds DOS's file names in any case;
   - **the DOS picture as it is**, each pixel made bigger by OpenGL to the nearest
     (`scaler=none`, `output=openglnb`: `SCREEN` in `gog.py`, for GOG's DOS games too).
+    A board's image can name DOSBox settings of its own, read after these
+    (`CONSOLE_DOSBOX_CONF`, `BOARD_DOSBOX` in `entries.py`): an Orange Pi 4 Pro's has
+    no OpenGL for DOSBox but the processor's, and says `output=surface` (DOOM's demo
+    drew 5.6 pictures a second there before, and 35 after).
     DOSBox's own 2x scaler, on unless told, took a fifth of Wolfenstein 3D's frames
     where the processor was short, and OpenGL's smoothing of the undoubled picture
     blurred it ([Wolfenstein 3D's frame rate](#wolfenstein-3ds-frame-rate-2026-11-30));

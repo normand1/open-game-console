@@ -1534,7 +1534,7 @@ class Gog:
         (mine / "screen.conf").write_text(DOSBOX_SCREEN, encoding="utf-8")
         args += ["-conf", str(mine / "screen.conf"), "-c", "exit"]
         return {"start": start, "command": [program] + args, "env": {}, "keys": dict(DOS_KEYS), "seed": [],
-                "input": ["keyboard"]}
+                "input": ["keyboard"], "dosbox": True}
 
     def _script(self, game_id: str, title: str, run: dict) -> str:
         lines = [
@@ -1545,7 +1545,11 @@ class Gog:
         ]
         lines += [f"export {name}={shlex.quote(value)}" for name, value in sorted(run["env"].items())]
         lines.append(f"mkdir -p {shlex.quote(str(self.logs))}")
-        command = " ".join(shlex.quote(word) for word in run["command"])
+        words = [shlex.quote(word) for word in run["command"]]
+        if run.get("dosbox"):
+            # The board's own settings after the console's, and before "-c exit".
+            words.insert(len(words) - 2, entries.BOARD_DOSBOX)
+        command = " ".join(words)
         lines.append(f"exec {command} >{shlex.quote(str(self.logs / (PREFIX + game_id + '.log')))} 2>&1")
         return "\n".join(lines) + "\n"
 

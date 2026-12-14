@@ -2339,6 +2339,54 @@ class PortMasterTest(unittest.TestCase):
         client.wait("cave-again", "get")
         self.assertFalse((self.world.home / "portmaster" / "ports" / "cave").exists())
 
+    def said_by(self, game_id: str, words: str, **given: str) -> list[str]:
+        """What a game's start script would have in `words` of its environment as it
+        starts its program, given this much from the session."""
+        script = self.world.games_dir / ("portmaster-" + game_id) / "run.sh"
+        said = script.read_text().replace("exec ", f'echo "{words}"; exit 0; exec ')
+        kept = {k: v for k, v in os.environ.items()
+                if k not in ("DISPLAY", "WAYLAND_DISPLAY", "LD_PRELOAD", "CONSOLE_LIBS_FIRST", "CONSOLE_ES_FIRST")}
+        done = subprocess.run(["sh", "-c", said], env={**kept, **given}, capture_output=True, text=True, check=True)
+        return done.stdout.strip().split("|")
+
+    def test_a_port_told_to_draw_for_wayland_draws_for_x11_on_an_x_server(self) -> None:
+        self.world.tested("cave-tested", "cave", env={"SDL_VIDEODRIVER": "wayland"})
+        client = self.world.open()
+        client.press("/api/install", "cave-tested")
+        client.wait("cave-tested", "installed")
+        driver = lambda **screen: self.said_by("cave-tested", "$SDL_VIDEODRIVER", **screen)[0]  # noqa: E731
+        self.assertEqual(driver(WAYLAND_DISPLAY="wayland-0"), "wayland")
+        self.assertEqual(driver(WAYLAND_DISPLAY="wayland-0", DISPLAY=":0"), "wayland")  # cage, with Xwayland
+        self.assertEqual(driver(DISPLAY=":0"), "x11")                                   # an X server alone
+        self.assertEqual(driver(), "wayland")                                           # no screen: as written
+
+    def test_a_ports_script_keeps_the_boards_graphics_libraries_first(self) -> None:
+        self.world.tested("cave-tested", "cave", env={"LD_LIBRARY_PATH": "/usr/lib/somewhere:{dir}/libs"})
+        client = self.world.open()
+        client.press("/api/install", "cave-tested")
+        client.wait("cave-tested", "installed")
+        libs = str(self.world.home / "portmaster" / "ports" / "cave" / "libs")
+        words = "$LD_LIBRARY_PATH|${LD_PRELOAD:-none}"
+        self.assertEqual(self.said_by("cave-tested", words), ["/usr/lib/somewhere:" + libs, "none"])  # a Raspberry Pi
+        self.assertEqual(self.said_by("cave-tested", words, CONSOLE_LIBS_FIRST="/usr/local/lib",
+                                      CONSOLE_ES_FIRST="/opt/es-first.so"),
+                         ["/usr/local/lib:/usr/lib/somewhere:" + libs, "none"])  # not GameMaker's loader
+
+    def test_gamemakers_loader_is_started_with_the_library_that_asks_for_opengl_es_first(self) -> None:
+        self.world.add("loaded", {"Loaded.sh": "#!/bin/bash\ncd \"/$PM_CONSOLE_PORTS/ports/loaded\"\n./gmloadernext.aarch64 -c gmloader.json\n",
+                            "loaded/gmloadernext.aarch64": "#!/bin/sh\necho loaded runs\n"})
+        client = self.world.open()
+        client.press("/api/install", "loaded")
+        client.wait("loaded", "installed")
+        client.press("/api/install", "cave")
+        client.wait("cave", "installed")
+        words = "${LD_PRELOAD:-none}"
+        self.assertEqual(self.said_by("loaded", words), ["none"])
+        self.assertEqual(self.said_by("loaded", words, CONSOLE_ES_FIRST="/opt/es-first.so"), ["/opt/es-first.so"])
+        self.assertEqual(self.said_by("loaded", words, CONSOLE_ES_FIRST="/opt/es-first.so", LD_PRELOAD="/a.so"),
+                         ["/opt/es-first.so:/a.so"])
+        self.assertEqual(self.said_by("cave", words, CONSOLE_ES_FIRST="/opt/es-first.so"), ["none"])
+
     def test_a_full_card_refuses_before_anything_downloads(self) -> None:
         client = self.world.open(free=1_100_000_000)
         self.assertEqual(client.press("/api/install", "cave")[0], 200)  # small

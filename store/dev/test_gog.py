@@ -24,6 +24,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "pi" / "backend"))
@@ -493,6 +494,9 @@ class GogTest(unittest.TestCase):
         self.assertIn(f"-conf {mine / '0-dosboxQUEST.conf'} -conf {mine / '1-dosboxQUEST_single.conf'} "
                       f"-conf {mine / 'screen.conf'} -c exit in {folder / 'DOSBOX'}", printed)
         self.assertNotIn("-noconsole", printed)
+        # A board whose image has DOSBox settings of its own: after the console's.
+        with mock.patch.dict(os.environ, {"CONSOLE_DOSBOX_CONF": "/etc/console/dosbox.conf"}):
+            self.assertIn(f"-conf {mine / 'screen.conf'} -conf /etc/console/dosbox.conf -c exit in", self.play("dos-quest"))
         screen = (mine / "screen.conf").read_text()
         self.assertIn("joysticktype=none", screen)  # phones press keys
         self.assertIn("output=openglnb", screen)  # the picture as it is, its pixels made bigger by OpenGL

@@ -752,15 +752,37 @@ def shown_game(choice: dict) -> str:
     return show
 
 
+# What a board's image says every game needs in its environment: NAME=VALUE, a line
+# each. An Orange Pi 4 Pro's has what makes a game draw with its graphics driver, which
+# has OpenGL ES through EGL and nothing else (os-image/orangepi4pro writes the file).
+BOARD_ENV = Path(os.environ.get("CONSOLE_GAME_ENV_FILE", "/etc/console/game-env"))
+
+
+def board_env() -> dict:
+    """BOARD_ENV's names and values: {} where there is no such file, as on a Raspberry
+    Pi. A line that is not NAME=VALUE is passed over, and so is one that starts with #."""
+    found: dict[str, str] = {}
+    try:
+        text = BOARD_ENV.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return found
+    for line in text.splitlines():
+        name, equals, value = line.strip().partition("=")
+        if equals and name.replace("_", "a").isalnum() and name.isascii() and not name[0].isdigit():
+            found[name] = value
+    return found
+
+
 def game_env(game: dict) -> dict:
-    """The environment a game is started in: the session's own, and what the console
-    tells a game."""
+    """The environment a game is started in: the session's own, what the board's image
+    says a game needs, and what the console tells a game."""
     # The margin a TV cuts off, as a percentage of each side, chosen in the menu: a game
     # should keep its words and controls that far in (CLAUDE.md).
     # The camera chosen in the menu, for a game that tracks hands (the motion library's
     # tracker reads it).
-    env = with_sound(with_pads(dict(os.environ, GODOT=GODOT, CONSOLE_SAFE_AREA=str(read_screen()["margin"]),
-                                    CONSOLE_CAMERA=read_camera())))
+    env = with_sound(with_pads({**os.environ, **board_env(), "GODOT": GODOT,
+                                "CONSOLE_SAFE_AREA": str(read_screen()["margin"]),
+                                "CONSOLE_CAMERA": read_camera()}))
     # The game whose page Get Games is to open on, when the menu started it for that:
     # never one left over in the session's own environment.
     env.pop("CONSOLE_SHOW", None)

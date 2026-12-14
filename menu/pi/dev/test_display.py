@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tests how session.py sets the screen's size on a console whose session has an X
-server in the compositor's place (an Orange Pi 4 Pro), and that the sound cards of
-that board have their names. Runs on the Mac or the Pi:
+server in the compositor's place (an Orange Pi 4 Pro), that the sound cards of that
+board have their names, and that a game is given what the board's image says every
+game needs. Runs on the Mac or the Pi:
 
     python3 dev/test_display.py
 """
@@ -82,6 +83,41 @@ class CardsTest(unittest.TestCase):
 
     def test_a_raspberry_pi_still_has_its_own(self):
         self.assertEqual(session.card_of("hdmi1", ["vc4hdmi0", "vc4hdmi1", "Headphones"]), "vc4hdmi0")
+
+
+class BoardEnvTest(unittest.TestCase):
+    GAME = {"action": "game", "id": "cave", "title": "Cave", "dir": "/tmp", "command": "sh run.sh"}
+
+    def with_file(self, text):
+        folder = Path(tempfile.mkdtemp())
+        file = folder / "game-env"
+        if text is not None:
+            file.write_text(text)
+        return mock.patch.object(session, "BOARD_ENV", file)
+
+    def test_a_game_gets_what_the_boards_image_says(self):
+        text = "# For games on this board\nSDL_OPENGL_ES_DRIVER=1\n\nCONSOLE_LIBS_FIRST=/usr/local/lib\n"
+        with self.with_file(text):
+            self.assertEqual(session.board_env(), {"SDL_OPENGL_ES_DRIVER": "1", "CONSOLE_LIBS_FIRST": "/usr/local/lib"})
+            env = session.game_env(self.GAME)
+        self.assertEqual(env["SDL_OPENGL_ES_DRIVER"], "1")
+        self.assertEqual(env["CONSOLE_LIBS_FIRST"], "/usr/local/lib")
+        self.assertIn("CONSOLE_SAFE_AREA", env)
+
+    def test_a_board_with_no_such_file_adds_nothing(self):
+        with self.with_file(None):
+            self.assertEqual(session.board_env(), {})
+            self.assertNotIn("SDL_OPENGL_ES_DRIVER", session.game_env(self.GAME))
+
+    def test_what_is_not_a_name_and_a_value_is_passed_over(self):
+        with self.with_file("export A=1\n=2\n9LIVES=3\nrm -rf /\nGOOD_ONE=a=b c\nCAF\u00c9=4\n"):
+            self.assertEqual(session.board_env(), {"GOOD_ONE": "a=b c"})
+
+    def test_the_console_has_the_last_word(self):
+        with self.with_file("CONSOLE_SAFE_AREA=99\nGODOT=/somewhere/else\n"):
+            env = session.game_env(self.GAME)
+        self.assertNotEqual(env["CONSOLE_SAFE_AREA"], "99")
+        self.assertEqual(env["GODOT"], session.GODOT)
 
 
 if __name__ == "__main__":

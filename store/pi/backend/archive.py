@@ -59,6 +59,7 @@ from pathlib import Path, PurePosixPath
 from typing import Callable, Optional
 
 import catalogue
+import entries
 from gog import DOS_KEYS, SCREEN, _link_inside
 from store import COVER_KINDS, KEEP_FREE, MAX_COVER, ROOM_PER_BYTE, Refused, _amount
 
@@ -1088,7 +1089,8 @@ class Archive:
                  "# here are lost when it is installed again; remove the game from Get Games to delete it.",
                  f"cd {shlex.quote(str(folder))} || exit 1",
                  f"mkdir -p {shlex.quote(str(self.logs))}",
-                 f"exec {shlex.quote(self.dosbox)} -conf {shlex.quote(str(conf))} >{shlex.quote(str(log))} 2>&1"]
+                 f"exec {shlex.quote(self.dosbox)} -conf {shlex.quote(str(conf))} {entries.BOARD_DOSBOX}"
+                 f" >{shlex.quote(str(log))} 2>&1"]
         (part / "run.sh").write_text("\n".join(lines) + "\n", encoding="utf-8")
         listing = {
             "title": want["title"],

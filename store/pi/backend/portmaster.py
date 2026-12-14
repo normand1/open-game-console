@@ -898,7 +898,8 @@ class PortMaster:
                           + ", which this console does not have.")
         keys = keys_for(text, self.ports_dir / folder, self.control)
         return {"start": self.ports_dir, "command": ["bash", "./" + script_name], "env": {}, "keys": keys,
-                "seed": [], "input": ["pad"], "controls": UNTESTED_KEYED if keys else UNTESTED_PAD}
+                "seed": [], "input": ["pad"], "controls": UNTESTED_KEYED if keys else UNTESTED_PAD,
+                "gmloader": "gmloader" in text}
 
     def _script(self, game: dict, title: str, run: dict) -> str:
         def fill(value: str) -> str:
@@ -912,6 +913,9 @@ class PortMaster:
             f"export PM_CONSOLE_PORTS={shlex.quote(str(self.root))}",
         ]
         lines += [f"export {name}={shlex.quote(fill(value))}" for name, value in sorted(run["env"].items())]
+        # GameMaker's loader makes its window before it asks for OpenGL ES.
+        lines += entries.for_the_console(run["env"], es_first=any("gmloader" in word for word in run["command"])
+                                         or bool(run.get("gmloader")))
         lines.append(f"mkdir -p {shlex.quote(str(self.logs))}")
         command = " ".join(shlex.quote(fill(word)) for word in run["command"])
         lines.append(f"exec {command} >{shlex.quote(str(self.logs / (PREFIX + game['id'] + '.log')))} 2>&1")
