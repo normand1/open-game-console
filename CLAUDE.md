@@ -412,8 +412,12 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     `010_pi-nopasswd`) as on wizardbox. The console's root helpers have narrow sudoers
     lines of their own, which only guard anything once that rule is gone: an open
     question.
-  - `os-image/orangepi5/`: the image for an Orange Pi 5 (the owner bought one, and
-    asked for a card to try on it, 12 Dec 2026). Raspberry Pi OS does not start on
+  - `os-image/orangepi5/`: the image for an Orange Pi 5 (the owner asked for a card
+    for one on 12 Dec 2026, with the Orange Pi 5's page. The board they have turned
+    out the next day to be an Orange Pi 4 Pro: an Allwinner A733 with an Imagination
+    BXM-4-64 GPU, a different maker's chip, which starts from no Orange Pi 5 image,
+    this one or Orange Pi's own. Nobody here has an Orange Pi 5, and nothing of the
+    console has been tried on the 4 Pro). Raspberry Pi OS does not start on
     that board, so `orangepi5/build.sh` makes the image from Armbian's (Debian 13, the
     mainline kernel 6.18, pinned by its sha256 in `os-image/parts/`): it installs the
     console's packages inside it and runs the Raspberry Pi image's own stage scripts,
