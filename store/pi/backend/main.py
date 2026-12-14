@@ -349,8 +349,11 @@ def main() -> int:
         godot = os.environ.get("GODOT") or str(Path.home() / "godot" / "godot")
         arguments = [godot, "--path", str(HERE.parent / "screen")]
         if sys.platform == "linux":
-            # Named outright, as the menu does, so Godot does not try X11 first.
-            arguments += ["--display-driver", "wayland", "--rendering-driver", "opengl3_es"]
+            # Named outright, as the menu does, so Godot does not try X11 first: but X11
+            # it is, on a console whose session has an X server and no compositor.
+            x11 = not os.environ.get("WAYLAND_DISPLAY") and bool(os.environ.get("DISPLAY"))
+            arguments += ["--display-driver", "x11" if x11 else "wayland",
+                          "--rendering-driver", "opengl3_es"]
         arguments += ["--audio-driver", "Dummy", "--", f"--port={port}"]
         try:
             screen = subprocess.Popen(arguments)

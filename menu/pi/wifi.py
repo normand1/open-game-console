@@ -55,9 +55,10 @@ NMCLI = os.environ.get("NMCLI", "nmcli")
 JOURNAL = os.environ.get("CONSOLE_WIFI_JOURNAL", "journalctl")
 COUNTRY_HELPER = "/usr/local/sbin/console-wifi-country"
 # Where the kernel's command line is kept, which holds the Wi-Fi country: Raspberry Pi
-# OS's cmdline.txt, or the boot settings Armbian makes its own from (an Orange Pi 5).
+# OS's cmdline.txt, or the boot settings Armbian makes its own from (an Orange Pi 5), or
+# Orange Pi's own system, made from Armbian, does (an Orange Pi 4 Pro).
 # wifi-country.sh writes whichever is there.
-BOOT_FILES = ("/boot/firmware/cmdline.txt", "/boot/armbianEnv.txt")
+BOOT_FILES = ("/boot/firmware/cmdline.txt", "/boot/armbianEnv.txt", "/boot/orangepiEnv.txt")
 CMDLINE = Path(os.environ.get("CONSOLE_CMDLINE")
                or next((name for name in BOOT_FILES if os.path.exists(name)), BOOT_FILES[0]))
 ZONES = Path("/usr/share/zoneinfo")

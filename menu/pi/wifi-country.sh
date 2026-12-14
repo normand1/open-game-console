@@ -21,8 +21,11 @@ fi
 # Writes the country into the boot command line (cfg80211.ieee80211_regdom), applies it
 # now where it can, and turns the radio on. Raspberry Pi OS has a tool for all three.
 # Armbian (an Orange Pi 5) makes its command line from the extraargs line of
-# /boot/armbianEnv.txt, so the country goes there, in place of any it has.
+# /boot/armbianEnv.txt, so the country goes there, in place of any it has. Orange Pi's
+# own system (an Orange Pi 4 Pro) is made from Armbian and does the same from
+# /boot/orangepiEnv.txt.
 ENV=/boot/armbianEnv.txt
+[ -f "$ENV" ] || [ ! -f /boot/orangepiEnv.txt ] || ENV=/boot/orangepiEnv.txt
 if command -v raspi-config >/dev/null 2>&1; then
     raspi-config nonint do_wifi_country "$code"
 elif [ -f "$ENV" ]; then

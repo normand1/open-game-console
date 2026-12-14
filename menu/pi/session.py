@@ -53,6 +53,9 @@ GAMES_DIR = os.environ.get("GAMES_DIR", str(Path.home() / "games"))
 # 4K runs a Pi 4 out of graphics memory in games, and many TVs only take it at 30 Hz.
 # The Screen row of the system menu chooses 1080p or 720p (screen.json, below), and
 # CONSOLE_MODE is over both.
+# The display this session was given: a Wayland compositor's (cage), or an X server's on
+# a console whose graphics driver draws for X11 programs alone (start-console.sh).
+X11 = not os.environ.get("WAYLAND_DISPLAY") and bool(os.environ.get("DISPLAY"))
 DEFAULT_MODE = "1920x1080"
 MODES = ("1920x1080", "1280x720")
 NEXT = Path(os.environ.get("XDG_RUNTIME_DIR", "/tmp")) / "console-next.json"
@@ -106,9 +109,11 @@ HDMI_STATUS = os.environ.get("CONSOLE_HDMI_STATUS", "/sys/class/drm/card*-HDMI-A
 # Pi 5's. Its one HDMI port is "HDMI0" on Armbian's kernel (the card is named "RK3588
 # HDMI0", and ALSA takes the last word), "hdmi0" on a kernel that names it as mainline
 # does and "rockchiphdmi0" on Rockchip's own; its headphone socket is an ES8388. An
-# output's card is the first of its names this console has.
-CARDS = {"hdmi1": ("vc4hdmi0", "HDMI0", "hdmi0", "rockchiphdmi0"), "hdmi2": ("vc4hdmi1",),
-         "headphones": ("Headphones", "rockchipes8388")}
+# Orange Pi 4 Pro's HDMI is "allwinnerhdmi", and its headphone socket an ES8389 the
+# kernel names "sndi2s4". An output's card is the first of its names this console has.
+CARDS = {"hdmi1": ("vc4hdmi0", "HDMI0", "hdmi0", "rockchiphdmi0", "allwinnerhdmi"),
+         "hdmi2": ("vc4hdmi1",),
+         "headphones": ("Headphones", "rockchipes8388", "sndi2s4")}
 # The camera hand-tracking games use: {"camera": "auto" | "ribbon" | a /dev/v4l/by-id
 # name, "name": its name}. Chosen on the menu's Camera screen (launcher/camera.gd).
 CAMERA = STATE_DIR / "camera.json"
@@ -255,14 +260,37 @@ def write_screen(screen: dict) -> None:
         log(f"could not write {SCREEN}: {error}")
 
 
+def x11_outputs(listing: str) -> dict:
+    """The size each connected screen shows, from xrandr's listing: {"HDMI-1":
+    "3840x2160"}, with "" for one that shows nothing."""
+    outputs, output = {}, None
+    for line in listing.splitlines():
+        words = line.split()
+        if line and not line[0].isspace():
+            output = words[0] if len(words) > 1 and words[1] == "connected" else None
+            if output:
+                outputs[output] = ""
+        elif output and "*" in line:
+            outputs[output] = words[0]
+    return outputs
+
+
 def set_display_mode(mode: str) -> None:
     """Switch every screen that isn't already at `mode` (CONSOLE_MODE over it)."""
     MODE = os.environ.get("CONSOLE_MODE") or mode
     try:
         listing = subprocess.run(
-            ["wlr-randr"], capture_output=True, text=True, timeout=5).stdout
+            ["xrandr", "--current"] if X11 else ["wlr-randr"],
+            capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired) as error:
         log(f"could not read the display mode: {error}")
+        return
+    if X11:
+        size = MODE.split("@")[0]
+        for output, shown in x11_outputs(listing).items():
+            if shown != size:
+                log(f"switching {output} from {shown or 'nothing'} to {size}")
+                subprocess.run(["xrandr", "--output", output, "--mode", size], timeout=10)
         return
     output = None
     for line in listing.splitlines():
@@ -393,8 +421,9 @@ def run_menu(intro: bool, selected: str, notice: str, keep_screen: bool = False,
     log("opening the menu")
     command = [
         GODOT, "--path", str(HERE / "launcher"),
-        # Named outright so Godot doesn't try X11 and desktop OpenGL first.
-        "--display-driver", "wayland", "--rendering-driver", "opengl3_es",
+        # Named outright so Godot doesn't try X11 and desktop OpenGL first, nor, on an
+        # X server, a Wayland compositor that is not there.
+        "--display-driver", "x11" if X11 else "wayland", "--rendering-driver", "opengl3_es",
     ]
     # The intro makes sound, and the menu's blips if they are on. Without either, no
     # sound driver at all: its thread costs a menu about 6% of a core.

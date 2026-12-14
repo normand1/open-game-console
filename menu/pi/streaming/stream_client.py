@@ -266,6 +266,10 @@ class Screen:
             # decoder hands Vulkan frames it shows as one colour, a blue screen: seen
             # on a Pi 5, at sixty frames a second.
             wayland.append("--gpu-context=wayland")
+        if not os.environ.get("WAYLAND_DISPLAY") and os.environ.get("DISPLAY"):
+            # A console whose session has an X server in the compositor's place (an
+            # Orange Pi 4 Pro): OpenGL there too, through X. Tried on no such console.
+            wayland = ["--gpu-context=x11egl"]
         return [
             player, "--no-config", "--no-terminal", "--idle=yes",
             "--force-window=immediate", "--fullscreen", "--no-border", "--background-color=#101418",

@@ -61,6 +61,13 @@ COVERS = (".png", ".jpg", ".jpeg")
 INFO = "Gamepads, or phones as gamepads."
 PACKAGES = ["retroarch"] + sorted({about["package"] for about in SYSTEMS.values()})
 
+def context() -> str:
+    """What RetroArch draws through: the console's compositor, or its X server, on a
+    console whose session has one in the compositor's place (an Orange Pi 4 Pro)."""
+    x11 = not os.environ.get("WAYLAND_DISPLAY") and bool(os.environ.get("DISPLAY"))
+    return "x-egl" if x11 else "wayland"
+
+
 # RetroArch's settings on the console. Its own menu is left out of reach of a stray
 # press (a phone has no way back out of it), and it never writes this file.
 CONFIG = """\
@@ -69,7 +76,7 @@ CONFIG = """\
 config_save_on_exit = "false"
 history_list_enable = "false"
 video_driver = "gl"
-video_context_driver = "wayland"
+video_context_driver = "{context}"
 video_fullscreen = "true"
 video_windowed_fullscreen = "true"
 video_vsync = "true"
@@ -210,7 +217,8 @@ def write_settings(home: Path) -> Path:
     for folder in list(places.values()) + [places["autoconfig"] / "udev"]:
         folder.mkdir(parents=True, exist_ok=True)
     for file, text in ((places["autoconfig"] / "udev" / PAD_PROFILE_NAME, PAD_PROFILE),
-                       (root / "retroarch.cfg", CONFIG.format(**{k: str(v) for k, v in places.items()}))):
+                       (root / "retroarch.cfg", CONFIG.format(
+                           context=context(), **{k: str(v) for k, v in places.items()}))):
         part = file.with_name(file.name + ".part")
         part.write_text(text, encoding="utf-8")
         os.replace(part, file)  # whole, or not at all

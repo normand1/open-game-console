@@ -3,7 +3,11 @@
 # and no login prompt. Run on the Pi (deploy.sh does it for you). Safe to run again.
 # It knows two systems by their boot files: Raspberry Pi OS (cmdline.txt and config.txt)
 # and Armbian, on an Orange Pi 5 (armbianEnv.txt, from which its boot script makes the
-# kernel's command line).
+# kernel's command line), or Orange Pi's own system made from it, on an Orange Pi 4 Pro
+# (orangepiEnv.txt).
+#
+# CONSOLE_DISPLAY=x11 in front of it has the menu start on an X server, for a console
+# whose graphics driver draws for X11 programs alone (an Orange Pi 4 Pro's).
 #
 #   sh ~/console/setup-pi.sh          set up, or update after a change
 #   sh ~/console/setup-pi.sh undo     back to a plain text boot with a login prompt
@@ -38,6 +42,7 @@
 #   /usr/local/sbin/console-update-root       an update's root steps (update-root.sh), run as root
 #   /etc/sudoers.d/console-update             lets the menu run that one command as root
 #   /etc/console/release-signers              root's copy of the key updates must be signed with
+#   /etc/console/display                      "x11", when CONSOLE_DISPLAY=x11 asked for it
 #   /usr/local/sbin/console-update-check      takes back an update whose menu will not start
 #   /etc/apt/apt.conf.d/52console-unattended  OS updates: Debian's security fixes only, no reboot
 #   /etc/apt/apt.conf.d/20auto-upgrades       runs them daily (installs unattended-upgrades)
@@ -71,6 +76,14 @@ CONFIG=/boot/firmware/config.txt
 # Armbian's boot settings, one NAME=value a line. Its boot script (/boot/boot.cmd) reads
 # them as the board starts. CONSOLE_ARMBIAN_ENV names another file, for tests.
 ARMBIAN_ENV=${CONSOLE_ARMBIAN_ENV:-/boot/armbianEnv.txt}
+# Orange Pi's own system (an Orange Pi 4 Pro) is made from Armbian, and keeps the same
+# settings under its own name. CONSOLE_ORANGEPI_ENV names another file, for tests.
+ORANGEPI_ENV=${CONSOLE_ORANGEPI_ENV:-/boot/orangepiEnv.txt}
+[ -f "$ARMBIAN_ENV" ] || [ ! -f "$ORANGEPI_ENV" ] || ARMBIAN_ENV=$ORANGEPI_ENV
+# Which display the menu is started on: a file with "x11" in it on a console whose
+# graphics driver draws for X11 programs alone (start-console.sh). CONSOLE_DISPLAY=x11
+# writes it, and CONSOLE_DISPLAY=wayland takes it away; with neither it is left as it is.
+DISPLAY_FILE=/etc/console/display
 THEME=/usr/share/plymouth/themes/gameconsole
 SET_THEME=/usr/sbin/plymouth-set-default-theme
 UNITS=/etc/systemd/system
@@ -108,7 +121,8 @@ if [ "${1:-}" = undo ]; then
         "$UNITS/console-standby.service" "$STANDBY_HELPER"
     sudo rm -f "$POLKIT_RULE" "$COUNTRY_HELPER" "$SUDOERS" "$SSH_HELPER" "$SSH_SUDOERS" \
         "$ZONE_HELPER" "$ZONE_SUDOERS" "$UPDATE_HELPER" "$UPDATE_SUDOERS" "$UPDATE_SIGNERS" \
-        "$UPDATE_CHECK" "$APT_RULES" "$APT_DAILY" "$APT_HOLD" "$BT_HELPER" "$BT_SUDOERS"
+        "$UPDATE_CHECK" "$APT_RULES" "$APT_DAILY" "$APT_HOLD" "$BT_HELPER" "$BT_SUDOERS" \
+        "$DISPLAY_FILE"
     if [ -f "$UINPUT_RULE" ]; then
         sudo rm -f "$UINPUT_RULE"
         sudo udevadm control --reload
@@ -365,6 +379,14 @@ lend "$HERE/update-root.sh" "$UPDATE_HELPER" "$UPDATE_SUDOERS"
 $SUDO install -d -o root -g root -m 755 "$(dirname "$UPDATE_SIGNERS")"
 $SUDO install -o root -g root -m 644 "$HERE/release-signers" "$UPDATE_SIGNERS"
 $SUDO install -o root -g root -m 755 "$HERE/update-check.sh" "$UPDATE_CHECK"
+
+# --- the display the menu starts on (start-console.sh) ---------------------------------
+case "${CONSOLE_DISPLAY:-}" in
+    x11) echo x11 | $SUDO tee "$DISPLAY_FILE" >/dev/null ;;
+    wayland) $SUDO rm -f "$DISPLAY_FILE" ;;
+    "") ;;
+    *) echo "setup-pi.sh: CONSOLE_DISPLAY is x11 or wayland, not \"$CONSOLE_DISPLAY\"" >&2; exit 2 ;;
+esac
 
 # --- virtual controllers, for phones on the gamepad page (vpad.py) -------------------
 # /dev/uinput is root's alone. The console's user is in the `input` group, which

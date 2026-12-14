@@ -193,5 +193,48 @@ browser "$WORK/no-such-file"
 check "on another system it is fetched, and it ends well" sh -c "[ $? -eq 0 ] && grep -q 'install .*chromium' '$WORK/asked'"
 check "without a package only Raspberry Pi's archive has" sh -c "! grep -q rpi-chromium-mods '$WORK/asked'"
 
+# --- Orange Pi's own system (an Orange Pi 4 Pro) ---------------------------------------
+# Made from Armbian: the same settings, in a file of its own name. setup-pi.sh takes it
+# where there is no armbianEnv.txt, and says where the menu is to start.
+sed -n '/^ARMBIAN_ENV=/,/^DISPLAY_FILE=/p' "$HERE/setup-pi.sh" >"$WORK/which.sh"
+echo 'echo "$ARMBIAN_ENV"' >>"$WORK/which.sh"
+which_env() { CONSOLE_ARMBIAN_ENV=$WORK/boot/armbianEnv.txt CONSOLE_ORANGEPI_ENV=$WORK/boot/orangepiEnv.txt sh -eu "$WORK/which.sh"; }
+armbian
+check "Armbian's settings are Armbian's file" sh -c "[ \"$(which_env)\" = '$WORK/boot/armbianEnv.txt' ]"
+mv "$WORK/boot/armbianEnv.txt" "$WORK/boot/orangepiEnv.txt"
+check "Orange Pi's own system has them in orangepiEnv.txt" sh -c "[ \"$(which_env)\" = '$WORK/boot/orangepiEnv.txt' ]"
+rm -rf "$WORK/boot"; mkdir -p "$WORK/boot"
+check "with neither, the name is Armbian's, which is not there" sh -c "[ \"$(which_env)\" = '$WORK/boot/armbianEnv.txt' ]"
+
+sed -n '/^# --- the display the menu starts on/,/^esac/p' "$HERE/setup-pi.sh" >"$WORK/display.sh"
+check "setup-pi.sh still has its display step" grep -q DISPLAY_FILE "$WORK/display.sh"
+display() { SUDO="" DISPLAY_FILE=$WORK/display CONSOLE_DISPLAY=$1 sh -eu "$WORK/display.sh"; }
+rm -f "$WORK/display"
+display ""
+check "the display is left alone when nothing is asked" sh -c "[ ! -e '$WORK/display' ]"
+display x11
+check "CONSOLE_DISPLAY=x11 writes it" has_line x11 "$WORK/display"
+display ""
+check "and a later set-up, an update's, keeps it" has_line x11 "$WORK/display"
+display wayland
+check "CONSOLE_DISPLAY=wayland takes it away" sh -c "[ ! -e '$WORK/display' ]"
+check "any other word is refused" sh -c "! SUDO='' DISPLAY_FILE='$WORK/display' CONSOLE_DISPLAY=mir sh -eu '$WORK/display.sh'"
+
+# start-console.sh starts an X server where that file says x11, and cage everywhere else.
+mkdir -p "$WORK/start" "$WORK/startbin"
+cp "$HERE/start-console.sh" "$HERE/x11-session.sh" "$WORK/start/"
+for name in cage xinit; do
+  printf '#!/bin/sh\necho "%s $*" >>"%s/started"\n' "$name" "$WORK" >"$WORK/startbin/$name"
+  chmod +x "$WORK/startbin/$name"
+done
+start() { : >"$WORK/started"; PATH=$WORK/startbin:/usr/bin:/bin CONSOLE_DISPLAY_FILE=$1 XDG_VTNR=1 XDG_RUNTIME_DIR=$WORK sh "$WORK/start/start-console.sh" >/dev/null 2>&1 </dev/null; }
+start "$WORK/no-such-file"
+check "with no display file the menu starts under cage" grep -q '^cage -d -s -- python3 .*session.py' "$WORK/started"
+echo x11 >"$WORK/display"
+start "$WORK/display"
+check "with x11 in it, on an X server, on this terminal's screen, with no cursor" \
+  grep -q '^xinit .*/x11-session.sh -- :0 vt1 .*-nocursor' "$WORK/started"
+check "and cage is not started there" sh -c "! grep -q '^cage' '$WORK/started'"
+
 echo "$((ran - failed)) of $ran tests passed"
 [ "$failed" -eq 0 ]

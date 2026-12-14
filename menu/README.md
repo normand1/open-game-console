@@ -652,8 +652,20 @@ on the Pi, then restart. The top of `pi/setup-pi.sh` lists every file it touches
 the software tells apart there (the sound cards' names, the boot settings, the Wi-Fi
 country, a console with no Wi-Fi radio) and what does not work on it. `setup-pi.sh`
 writes its quiet boot into `/boot/armbianEnv.txt` where a system has one, and
-`sh pi/dev/test_boot_settings.sh` tests that on copies of both systems' files (37
-tests). No Orange Pi has run any of it.
+`sh pi/dev/test_boot_settings.sh` tests that on copies of both systems' files (49
+tests). No Orange Pi 5 has run any of it.
+
+**On an Orange Pi 4 Pro** the menu starts on an X server and not under cage: the
+graphics driver there, the chip maker's own, draws for X11 programs alone, and a
+program that draws with it under cage crashes as it starts. `/etc/console/display`
+holds `x11` on such a console (`CONSOLE_DISPLAY=x11 sh pi/setup-pi.sh` writes it),
+`pi/start-console.sh` then starts `xinit` with `pi/x11-session.sh`, a window manager
+that gives each window the whole screen and the session, and `session.py` sets the
+screen's size with `xrandr` and names `x11` to Godot. One board runs the menu so
+(13 Dec 2026), with nobody at its screen, and phones cannot be its gamepads: its
+kernel has no `uinput`.
+[os-image/orangepi4pro](../os-image/orangepi4pro/README.md) has what was found, how
+a board is made a console, and what is unchecked.
 
 ## Add a game
 

@@ -14,11 +14,22 @@ echo "open game console $(cat "$here/VERSION" 2>/dev/null || echo "of an unknown
 failed=${XDG_RUNTIME_DIR:-/tmp}/console-failed
 rm -f "$failed"
 started=$(date +%s)
-cage -d -s -- python3 "$here/session.py" >>"$here/console.log" 2>&1
+# A console whose graphics driver draws for X11 programs alone has "x11" in
+# /etc/console/display (setup-pi.sh writes it when told to: an Orange Pi 4 Pro's driver,
+# from the chip's maker, is such a one, and under cage every program that draws with it
+# crashes). There an X server with no desktop takes cage's place, on this terminal's
+# own screen: -s 0 and -dpms keep it from blanking the TV, -nocursor leaves no arrow.
+display=$(cat "${CONSOLE_DISPLAY_FILE:-/etc/console/display}" 2>/dev/null || true)
+if [ "$display" = x11 ]; then
+    xinit "$here/x11-session.sh" -- "${CONSOLE_X_DISPLAY:-:0}" "vt${XDG_VTNR:-1}" \
+        -keeptty -quiet -nocursor -nolisten tcp -s 0 -dpms >>"$here/console.log" 2>&1
+else
+    cage -d -s -- python3 "$here/session.py" >>"$here/console.log" 2>&1
+fi
 status=$?
 lasted=$(( $(date +%s) - started ))
 # session.py leaves this when it fails on purpose (a menu that would not start), in
-# case cage does not pass its exit code on. The service then starts the console again.
+# case cage does not pass its exit code on (xinit never does). The service then starts the console again.
 [ -f "$failed" ] && status=1
 
 # Only reached from "Exit to terminal", or if something went wrong.

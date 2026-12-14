@@ -11,6 +11,9 @@ the end of each build.
 
 An Orange Pi 5 has an image of its own, made from Armbian by `orangepi5/build.sh`:
 [orangepi5/README.md](orangepi5/README.md). No Orange Pi has been started from it.
+An Orange Pi 4 Pro, another maker's chip, has no image: one is made a console over
+SSH from Orange Pi's own Debian, where the menu runs on an X server
+([orangepi4pro/README.md](orangepi4pro/README.md)).
 The rest of this file is the Raspberry Pi's image.
 
 ## Build it
