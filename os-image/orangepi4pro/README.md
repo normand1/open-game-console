@@ -4,8 +4,8 @@
 Debian image for the board, in Docker, in about three minutes. The menu runs there
 on an X server, since the board's graphics driver draws for nothing else, and the
 image carries two drivers Orange Pi's kernel lacks, so that phones can be gamepads.
-One board has run the console (13 Dec 2026):
-[What has and has not been checked](#what-has-and-has-not-been-checked).
+One board has been started from it (13 Dec 2026), and its owner set it up from a
+phone: [What has and has not been checked](#what-has-and-has-not-been-checked).
 
 | | |
 |---|---|
@@ -104,6 +104,14 @@ at what the image must have before it closes it.
   `CONSOLE_DISPLAY=x11`. The desktop is off at start-up, the sound server is masked
   so that games play through ALSA's own devices, and the system's dnsmasq and
   hostapd are off, which would hold the port the console's own Wi-Fi network needs.
+- **What Orange Pi's desktop starts and a console does not use** is off: a VPN
+  server that listens on the network (strongSwan, UDP ports 500 and 4500), OpenVPN,
+  the print server and the braille display's service. Their packages stay: they are
+  Debian's.
+- **Orange Pi's first-start script** (`orangepi-firstrun`) is off. It makes new SSH
+  host keys and then restarts the SSH server, which starts one that was off. The
+  rest of it sets up a desktop and times the card by writing to it. The card still
+  grows to fill itself on the first start: another service does that.
 - **The name** is `open-game-console`, as every console's.
 
 ## What the console's software tells apart on it
@@ -140,22 +148,57 @@ card started from Orange Pi's image, with the console's files copied over SSH:
 Then the image, on the Mac:
 
 - It builds, and what `make-image.sh` looks at holds: the X server's programs, the
-  display file, the service, the boot settings. Read back from the image: a start-up
-  archive U-Boot will take, both drivers built for the kernel's own version and
-  named in its list of modules, Debian's servers and Google's as the only package
-  sources, and no account with a password anybody knows.
+  display file, the service, the boot settings, and that what the build turns off
+  is off. Read back from the image: a start-up archive U-Boot will take, both
+  drivers built for the kernel's own version and named in its list of modules,
+  Debian's servers and Google's as the only package sources, and no account with a
+  password anybody knows.
 - The menu's tests pass, with 12 for this board's boot settings, display and
   start-up (`pi/dev/test_boot_settings.sh`) and 8 for its screen's size and sound
   cards (`pi/dev/test_display.py`).
 
-Not checked, which is most of it:
+Then the board, started from a dev image on the same card, written again:
 
-- No person has looked at the screen: whether it tears, with no compositor between
-  the menu and the screen, is not known.
-- No phone has opened the page, no game has been started, and no sound has been
-  heard: the session chose the HDMI card, and nothing was played.
-- The two drivers on the board: they are built, and neither has been loaded.
+- It came up on the console by itself, with the card grown to fill itself and no
+  error from the card in the kernel's log.
+- `uinput` was loaded as it started. The console's virtual Xbox 360 controller,
+  keyboard and mouse (`menu/pi/vpad.py`) were made over SSH, and a button pressed
+  through the controller was read back from the kernel's device for it, which had a
+  joystick device beside it that `pi` can read. `xpad` loaded when asked. No real
+  Xbox pad was plugged in.
+- Its owner set it up and played on it from a phone, as the console's log has it:
+  the phone scanned the TV's code and was trusted, set the time zone, answered the
+  question about children, and opened Get Games. There the Internet Archive source
+  was turned on from the phone (1 min 52 s, DOSBox from Debian's own servers), and
+  Prince of Persia was installed and started. The console served the phone its
+  gamepad, with the touchpad a key away, and 50 s later Home held on the phone
+  ended the game. The menu was back 2.4 s after it was started.
+- Read on the board: of its 1,590 packages, 17 are in no package source the image
+  names, which is what Orange Pi alone supplied: the kernel and its device tree, the
+  boot loader, the firmware, the graphics driver's X server, Allwinner's video and
+  camera libraries, `wiringpi`, and Orange Pi's own settings, tools and desktop
+  packages. The others are at versions Debian's archive or Google's has. Their
+  files were not compared with Debian's.
+- No program for reaching the board from outside but the SSH server a
+  dev image has, and nothing that reports where it is. A script of Orange Pi's asks
+  two websites for the board's public address and country to offer a time zone, at
+  root's first sign-in, which this image has not got: root has no password, and the
+  mark that starts the script is taken away.
+- That first start is where the first-start script changed the SSH host keys, and
+  where the VPN server, the print server and the braille service were found
+  running. The build turns all four off since, and no board has been started from an
+  image made after that.
+
+Not checked, which is still most of it:
+
+- What its owner saw and heard is not written down here: whether the screen tears,
+  with no compositor between a program and the screen, how the game ran, whether
+  its sound came out of the TV (the session chose the HDMI card), and how the
+  phone's buttons felt in it.
+- A real controller, on USB or Bluetooth.
 - Wi-Fi, the console's own Wi-Fi network, Bluetooth, the TV's remote over HDMI-CEC
   (the board has `/dev/cec0`; its monitor did not answer), a camera, an update taken,
-  Get Games, the streaming row, the ROM player and the stream player's settings for
-  an X server.
+  a game installed from Get Games, the streaming row, the ROM player and the stream
+  player's settings for an X server.
+- An image with no way in: it builds and its checks pass, and no board has been
+  started from one.

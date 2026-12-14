@@ -209,18 +209,21 @@ old="\$(cat /etc/hostname)"
 echo open-game-console >/etc/hostname
 sed -i "s/\b\$old\b/open-game-console/g" /etc/hosts
 
-# The network is NetworkManager's here already. Nothing waits for it as the board starts.
-systemctl disable NetworkManager-wait-online.service 2>/dev/null || true
+# The network is NetworkManager's here already. Nothing waits for it as the board
+# starts: turned off after NetworkManager is turned on, which turns the wait on with it.
 systemctl enable NetworkManager.service avahi-daemon.service >/dev/null 2>&1
+systemctl disable NetworkManager-wait-online.service >/dev/null 2>&1 || true
 
 # The SSH server makes its host keys as it starts, if it has none: the image carries
 # none, so that no two cards share them, and the menu's SSH row may start it on any day.
 mkdir -p /etc/systemd/system/ssh.service.d
 printf '[Service]\nExecStartPre=\nExecStartPre=/usr/bin/ssh-keygen -A\nExecStartPre=/usr/sbin/sshd -t\n' \
 	>/etc/systemd/system/ssh.service.d/console-host-keys.conf
-if [ -f /etc/default/orangepi-firstrun ]; then
-	sed -i 's/^OPENSSHD_REGENERATE_HOST_KEYS=.*/OPENSSHD_REGENERATE_HOST_KEYS=false/' /etc/default/orangepi-firstrun
-fi
+# Orange Pi's first-start script is off. It makes new host keys and then restarts the
+# SSH server, which starts one that was off: seen on the first board started from this
+# image, whose keys changed a minute in. The rest of it sets up a desktop, and times
+# the card by writing to it.
+systemctl disable orangepi-firstrun.service >/dev/null 2>&1 || true
 
 # The desktop off, the console in its place (console.service, which setup-pi.sh makes).
 systemctl disable lightdm.service >/dev/null 2>&1 || true
@@ -231,6 +234,13 @@ systemctl --global mask pulseaudio.service pulseaudio.socket >/dev/null 2>&1
 # The console's own Wi-Fi network is NetworkManager's, with a dnsmasq of its own on
 # port 53: the system's would hold that port.
 systemctl disable dnsmasq.service hostapd.service >/dev/null 2>&1 || true
+# Four more that Orange Pi's desktop starts and no console uses: a VPN server, which
+# listens on the network (strongSwan, on UDP ports 500 and 4500), OpenVPN, the print
+# server, and the braille display's service. Their packages stay, as Debian's.
+for unit in strongswan-starter.service openvpn.service cups.service cups.socket cups.path \
+	cups-browsed.service brltty.service; do
+	systemctl disable "\$unit" >/dev/null 2>&1 || true
+done
 EOF
 
 # pi's password: random, and kept nowhere, so nobody can log in as pi with one.
@@ -268,6 +278,13 @@ bash -e "$STAGE/03-leave-out/00-run.sh"
 [ "$(cat "$ROOT/etc/console/display")" = x11 ] || fail "the menu is not set to start on an X server"
 [ -L "$ROOT/etc/systemd/system/multi-user.target.wants/console.service" ] || fail "console.service is not turned on"
 [ ! -e "$ROOT/etc/systemd/system/display-manager.service" ] || fail "the desktop still starts"
+for unit in orangepi-firstrun strongswan-starter openvpn cups brltty docker containerd NetworkManager-wait-online; do
+	[ -z "$(find "$ROOT/etc/systemd/system" -name "$unit.service" -path '*.wants/*')" ] ||
+		fail "$unit.service is still turned on"
+done
+if [ "$CONSOLE_DEV" != 1 ]; then
+	[ -z "$(find "$ROOT/etc/systemd/system" -name 'ssh.service' -path '*.wants/*')" ] || fail "SSH is on in an image that is not a dev image"
+fi
 grep -q '^bootlogo=true' "$ROOT/boot/orangepiEnv.txt" || fail "setup-pi.sh did not write the boot settings"
 [ -x "$ROOT/usr/bin/xinit" ] && [ -x "$ROOT/usr/bin/matchbox-window-manager" ] || fail "the X server's programs are missing"
 [ -x "$ROOT/home/$USER_NAME/godot/godot" ] || fail "Godot is missing"

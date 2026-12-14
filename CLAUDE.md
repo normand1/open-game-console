@@ -449,13 +449,22 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     Debian's own servers for packages, where Orange Pi's image names a mirror at
     Huawei Cloud, and takes Docker off: the owner asked for trusted American
     sources for packages and indexes (13 Dec 2026). The boot loader, the kernel and
-    the graphics driver can come from Orange Pi alone. The owner's board ran the
-    console from a card set up by hand (the menu at 145 frames a second at 1080p,
-    nobody at its screen), until that card gave read errors. Its
+    the graphics driver can come from Orange Pi alone. It also turns off what
+    Orange Pi's desktop starts and a console does not use (a VPN server that
+    listens on the network among them) and Orange Pi's first-start script, which
+    starts the SSH server by itself. The owner's board was started from a dev image
+    (13 Dec 2026) and set up from a phone: the Internet Archive source turned on,
+    Prince of Persia installed and started, the phone its gamepad, Home held to
+    leave. That is from the console's log: what the owner saw and heard is not
+    written down, and the menu was measured only on a card set up by hand before
+    (145 frames a second at 1080p). Its
     [README](os-image/orangepi4pro/README.md) has what was found, what the build
-    changes and what is unchecked, which is nearly everything past the menu: read
-    it before taking anything about the board as known. The X server in cage's
-    place was the session's choice.
+    changes and what is unchecked: Wi-Fi, Bluetooth, a real controller, the
+    streaming row, and an image with no way in on a board. Read it before taking
+    anything about the board as known. The X server in cage's place and what is
+    turned off were the session's choices. The image is not published, the website
+    has no page for the board, and Get Games does not know it: each is the owner's
+    to ask for.
 - `third-party-games/`: other people's games, natively or through Box64. Read its
   [README](third-party-games/README.md) before trying a downloaded Linux, x86 or Windows
   game: what ran and how well, how to judge a game from its page, the test steps, and
