@@ -466,8 +466,8 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     Prince of Persia installed and started, the phone its gamepad, Home held to
     leave. That is from the console's log: what the owner saw and heard is not
     written down, and the menu was measured only on a card set up by hand before
-    (145 frames a second at 1080p). Its driver has OpenGL ES through EGL and
-    nothing else, and seven PortMaster ports and a DOS game, as Get Games installed
+    (145 frames a second at 1080p). The driver supports OpenGL ES through EGL
+    and Vulkan on X11. Seven PortMaster ports and a DOS game, as Get Games installed
     them, were drawn by the processor (14 Dec 2026: 5.6 to 35 frames a second with
     four to seven cores busy). The image now has `/etc/console/game-env`, what every
     game needs in its environment there, which `session.py` gives a game
@@ -479,12 +479,18 @@ it. Wizard Siege is the first game on it, and the worked example for every rule 
     has the table, the four ways a game lands on the processor there, and
     `pi/xframes.py`, which counts frames on an X server with no kernel tracing. Its
     [README](os-image/orangepi4pro/README.md) has what was found, what the build
-    changes and what is unchecked: Wi-Fi, Bluetooth, a real controller, the
-    streaming row, the itch.io games, and an image with no way in on a board. Read it before taking
-    anything about the board as known. The X server in cage's place, what is
-    turned off, and steering every game to the driver were the session's choices. The image is not published, the website
-    has no page for the board, and Get Games does not know it: each is the owner's
-    to ask for. The website's tested games page has the board's frame rates, in a
+    changes and what still needs a board test, including Wi-Fi, Bluetooth,
+    physical controllers and a first boot of the published cards. The
+    [0.3.10 release](https://github.com/normand1/open-game-console/releases/tag/orangepi4pro-image-0.3.10)
+    has a standard image and one with `--ov5647` for a single ribbon camera on
+    CAM1. Both carry the 344 files of the signed software update. Compare a card
+    with the release using `os-image/same-as-release.sh --board=orangepi4pro IMAGE ARCHIVE`.
+    The Raspberry Pi Image workflow builds a different card. For this board,
+    use `orangepi4pro/build.sh` from a clean checkout of the software tag, and
+    keep the image release off the latest channel. The Linux itch.io build of
+    [A Short Hike](os-image/orangepi4pro/README.md#a-short-hike) uses Vulkan
+    through Box64, set by `menu/pi/short_hike.py` for this board alone. The
+    website's tested games page has the board's frame rates, in a
     column beside the Pi 5's and the Pi 4's (the owner's ask, 14 Dec 2026), and
     says that its image is not the one on the install page: a game tested on the
     board goes in that column too.

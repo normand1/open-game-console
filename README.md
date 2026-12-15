@@ -1,15 +1,15 @@
 # Open Game Console
 
-A Raspberry Pi 4 or 5 behind a TV that starts straight into a menu of games. It ships with
-no controller: each player's phone is one, with nothing to install. This repo is the
-console's own software, the builder for its SD card image, and cases to print for it.
+Turn a Raspberry Pi 4, Raspberry Pi 5 or Orange Pi 4 Pro into a console that
+starts straight into a menu of games on your TV. Each player's phone can be a
+controller, with nothing to install. This repo has the console software, SD
+card builders and printable cases.
 
 | The menu, on the TV | The remote, on a phone | The Arcade Wedge case |
 |---|---|---|
 | ![the menu](menu/docs/menu.png) | ![the remote](menu/docs/remote.png) | ![the case](case/arcade_wedge/preview/assembled.png) |
 
-It is early, and one console runs it so far. [Where it stands](#where-it-stands) has
-what has been tried and what has not.
+[Where it stands](#where-it-stands) describes what has been tested on each board.
 
 ## What it does
 
@@ -44,14 +44,12 @@ what has been tried and what has not.
 
 ## What you need
 
-- **A Raspberry Pi 4 or 5.** The one it is developed on is a Pi 4 with 4 GB of memory,
-  which ran held to 1 GB until 22 Nov 2026. A Pi 5 with 4 GB has started from the
-  published image ([Where it stands](#where-it-stands)). An image for an Orange Pi 5
-  can be built from this repo, and no Orange Pi has been started from it
-  ([An Orange Pi 5](#an-orange-pi-5)).
-- **A microSD card.** The image takes 3.7 GB, and each game needs room beyond that: Get
-  Games will not install one that would leave less than 1 GB free.
-- **A TV**, a micro-HDMI to HDMI cable, and a power supply for the Pi.
+- **A Raspberry Pi 4 or 5, or an Orange Pi 4 Pro.** Download the image for your
+  board. The [Orange Pi 5](#an-orange-pi-5) has a separate experimental build.
+- **A microSD card.** Allow 3.7 GiB for Raspberry Pi or 7,400 MiB for Orange Pi
+  4 Pro, plus room for games. Get Games keeps at least 1 GB free.
+- **A TV**, an HDMI cable (micro-HDMI at the Raspberry Pi, full-size HDMI at
+  the Orange Pi 4 Pro), and the board's power supply.
 - **A phone** with a camera and a web browser, for each player.
 - **Your home network**: Wi-Fi, or a cable from the Pi to the router. Phones reach the
   console over it.
@@ -64,9 +62,18 @@ printed [case](case/README.md) are extras.
 
 ### Download the image
 
-1. **Download it**:
-   [open-game-console-0.3.8.img.xz](https://opengameconsole.org/download), 0.84 GB.
-   Leave it packed.
+1. **Choose the file for your board** and leave it packed.
+
+   | Board | Download |
+   |---|---|
+   | Orange Pi 4 Pro, standard | [open-game-console-0.3.10-orangepi4pro.img.xz](https://github.com/normand1/open-game-console/releases/download/orangepi4pro-image-0.3.10/open-game-console-0.3.10-orangepi4pro.img.xz) |
+   | Orange Pi 4 Pro with a single [OV5647 on CAM1](os-image/orangepi4pro/camera/README.md) | [open-game-console-0.3.10-orangepi4pro-ov5647.img.xz](https://github.com/normand1/open-game-console/releases/download/orangepi4pro-image-0.3.10/open-game-console-0.3.10-orangepi4pro-ov5647.img.xz) |
+   | Raspberry Pi 4 or 5 | [open-game-console-0.3.8.img.xz](https://opengameconsole.org/download) |
+
+   The [Orange Pi 4 Pro release](https://github.com/normand1/open-game-console/releases/tag/orangepi4pro-image-0.3.10)
+   includes checksums and package lists. Use a 16 GB or larger card for that
+   board. **Writing the image erases the selected card.** To update the
+   software on an existing console, choose **Update** in the system menu.
 2. **Write it to the card** with
    [Raspberry Pi Imager](https://www.raspberrypi.com/software/): choose "Use custom"
    for the operating system, then the file, then the card. Leave Imager's own
@@ -77,17 +84,18 @@ printed [case](case/README.md) are extras.
 
 The card is as a console would be handed to someone: no SSH, no key, no password
 anyone knows. Everything is done from the menu.
-[opengameconsole.org/install](https://opengameconsole.org/install) has the same steps,
-and the image's
-[release](https://github.com/normand1/open-game-console/releases/tag/image-0.3.8) has
-its sha256 and what is on it.
+The [Raspberry Pi installation page](https://opengameconsole.org/install) and
+[Raspberry Pi release](https://github.com/normand1/open-game-console/releases/tag/image-0.3.8)
+cover the Raspberry Pi card. The [Orange Pi 4 Pro guide](os-image/orangepi4pro/README.md)
+covers its hardware, game settings and build steps.
 
 ### Make the card from this repo
 
-A card can also be made from this repo, on a computer that has it:
-`git clone https://github.com/normand1/open-game-console.git`. There are two ways.
-Neither has been walked from start to finish on a new card, so read the last row
-before choosing.
+Clone the repository with `git clone https://github.com/normand1/open-game-console.git`.
+For an **Orange Pi 4 Pro**, follow the
+[Orange Pi 4 Pro builder instructions](os-image/orangepi4pro/README.md#build-it).
+For an **Orange Pi 5**, use the [Armbian build](#an-orange-pi-5).
+For a **Raspberry Pi**, choose one of the two methods below.
 
 | | [Build the console's image](#build-the-consoles-image) | [Start from Raspberry Pi OS](#start-from-raspberry-pi-os) |
 |---|---|---|
@@ -267,7 +275,7 @@ A new console has one entry in its menu: Get Games.
 
 ## Where it stands
 
-- **One console runs it**: a Raspberry Pi 4 with 4 GB, called `wizardbox` in the
+- **The development console** is a Raspberry Pi 4 with 4 GB, called `wizardbox` in the
   READMEs. Its card also ran in a Raspberry Pi 5 for a few days at the end of November
   2026, and some of what the READMEs measure was measured there.
 - **The SD card image** is published to download since 3 Dec 2026
@@ -279,8 +287,11 @@ A new console has one entry in its menu: Get Games.
   Those since, 0.3.5, 0.3.7 and the one offered now, 0.3.8, carry those changes: no Pi
   has been started from any of them yet. Each was built in a fresh copy of this repo,
   with its parts fetched or checked by the build. Nobody outside the project has built
-  one yet. An action can now build and publish one on GitHub's machines; it has not
-  published one yet.
+  one yet. The Image action builds and publishes Raspberry Pi cards on GitHub.
+- **Orange Pi 4 Pro** runs the menu on X11. The board has been tested with
+  [A Short Hike on Vulkan](os-image/orangepi4pro/README.md#a-short-hike),
+  PortMaster ports, DOS games and an OV5647 camera. The new 0.3.10 cards
+  have been checked in a container and still need a physical first boot.
 - **An Orange Pi 5** has an image since 12 Dec 2026, made from Armbian
   ([os-image/orangepi5](os-image/orangepi5/README.md)). It is not published, and no
   Orange Pi has been started from it.
@@ -312,7 +323,7 @@ is built since, and its tables are as they were written.
 | [desktop/](desktop/README.md) | Sending games to a console from a computer: an app for macOS, an installer for Omarchy, and a sender for a terminal |
 | [tested-games/](tested-games/README.md) | The list of tested games, one file a game, and how to add a game or a test on your hardware by pull request |
 | [third-party-games/](third-party-games/README.md) | Notes on running other people's Linux, x86 and Windows games on the Pi: what ran, how well, and how to test one |
-| [os-image/](os-image/README.md) | Builds the SD card image, with pi-gen in Docker, and [one for an Orange Pi 5](os-image/orangepi5/README.md) from Armbian |
+| [os-image/](os-image/README.md) | Builds SD cards for Raspberry Pi, [Orange Pi 4 Pro](os-image/orangepi4pro/README.md) and [Orange Pi 5](os-image/orangepi5/README.md) |
 | [skills/](skills/open-game-console/SKILL.md) | The skill an AI coding agent follows to make a game for the console |
 | [CLAUDE.md](CLAUDE.md) | What a game must do to run well on the console, and how to check one |
 | [motion-tracking/](motion-tracking/README.md) | A test of the camera, made with the motion library: it puts a box on each hand, or stretches strings between two pinches |

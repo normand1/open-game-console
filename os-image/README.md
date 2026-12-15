@@ -11,9 +11,9 @@ the end of each build.
 
 An Orange Pi 5 has an image of its own, made from Armbian by `orangepi5/build.sh`:
 [orangepi5/README.md](orangepi5/README.md). No Orange Pi has been started from it.
-An Orange Pi 4 Pro, another maker's chip, has an image made from Orange Pi's own
-Debian by `orangepi4pro/build.sh`, where the menu runs on an X server:
-[orangepi4pro/README.md](orangepi4pro/README.md).
+The [Orange Pi 4 Pro images](orangepi4pro/README.md#download-a-card) use
+Orange Pi's Debian and an X server. The [0.3.10 release](https://github.com/normand1/open-game-console/releases/tag/orangepi4pro-image-0.3.10)
+includes a standard card and one for an OV5647 on CAM1.
 The rest of this file is the Raspberry Pi's image.
 
 ## Build it
@@ -331,7 +331,14 @@ image (`chroot`), so files show the image's own owners, such as `pi`.
 
 ## The published image
 
-A built image is published, so that a card can be made without building one:
+For **Orange Pi 4 Pro**, see [the board's downloads](orangepi4pro/README.md#download-a-card).
+Both 0.3.10 variants were built from the tagged source with SSH disabled.
+Each passed its build checks and a read-only comparison of all 344 console
+files against the signed update archive. See the
+[board's release notes](https://github.com/normand1/open-game-console/releases/tag/orangepi4pro-image-0.3.10)
+for checksums, package lists and the limits of the tests.
+
+For **Raspberry Pi 4 and 5**, the published image is
 `open-game-console-0.3.8.img.xz`, in the release
 [`image-0.3.8`](https://github.com/normand1/open-game-console/releases/tag/image-0.3.8)
 of this repo. It is the fourth: `image-0.3.4`, `image-0.3.5` and `image-0.3.7` came

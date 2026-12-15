@@ -1,11 +1,40 @@
 # The SD card image for an Orange Pi 4 Pro
 
 `build.sh` makes the console's image for an Orange Pi 4 Pro out of Orange Pi's own
-Debian image for the board, in Docker, in about three minutes. The menu runs there
+Debian image for the board, in Docker, in a few minutes. The menu runs there
 on an X server, since the board's graphics driver draws for nothing else, and the
 image carries two drivers Orange Pi's kernel lacks, so that phones can be gamepads.
 One board has been started from it (13 Dec 2026), and its owner set it up from a
 phone: [What has and has not been checked](#what-has-and-has-not-been-checked).
+
+## Download a card
+
+Choose one of the [0.3.10 images](https://github.com/normand1/open-game-console/releases/tag/orangepi4pro-image-0.3.10)
+for the **Orange Pi 4 Pro (A733)**. Raspberry Pi and Orange Pi 5 cards use
+different boot files.
+
+| Hardware | SD card image |
+|---|---|
+| Most boards, including those with USB webcams | [Standard image](https://github.com/normand1/open-game-console/releases/download/orangepi4pro-image-0.3.10/open-game-console-0.3.10-orangepi4pro.img.xz) |
+| One [OV5647 ribbon camera on CAM1](camera/README.md) | [OV5647 image](https://github.com/normand1/open-game-console/releases/download/orangepi4pro-image-0.3.10/open-game-console-0.3.10-orangepi4pro-ov5647.img.xz) |
+
+Download the matching `.sha256` file to the same folder. On a Mac, run
+`shasum -a 256 -c open-game-console-0.3.10-orangepi4pro.img.xz.sha256`
+for the standard file. On Linux use `sha256sum -c` with the same filename.
+For the camera file, add `-ov5647` before `.img`. Look for `OK`.
+
+Choose **Use custom** in [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
+and select the packed `.img.xz`. Choose a spare microSD card of at least
+16 GB. **Writing the card erases it.** Skip OS customization and let Imager
+verify the write. Connect HDMI and, if available, Ethernet before first power-on.
+The system grows to fill the card and shows the setup guide on the TV.
+
+Already running Open Game Console? Choose **Update** in the system menu to
+keep your games and saves. The software update covers the menu and store.
+For the optional camera driver on an existing card, see
+[the installation instructions](camera/README.md#on-a-card-already-running-the-console).
+
+## Board details
 
 | | |
 |---|---|
@@ -288,6 +317,27 @@ Then games, on 14 Dec 2026, on the same card, with nobody at its screen:
   card, the menu found the camera on CAM1. After a reboot, Punch Quarry
   received a live picture through the normal launcher. A fresh `--ov5647`
   image also built successfully. The running board kept its existing card.
+
+On 15 Dec 2026 both [0.3.10 cards](#download-a-card) were built from the
+same clean checkout of the [software tag](https://github.com/normand1/open-game-console/tree/v0.3.10).
+Each card passed these checks before publication.
+
+- A read-only filesystem check, the Allwinner boot header, the 4 Pro device
+  tree, the root partition UUID and the header and payload checksums of
+  `boot.scr`, `uImage` and `uInitrd`.
+- All 344 console files matched the signed update. Each package list matched
+  the 1,585 installed packages. SSH was disabled and the machine ID empty.
+  No host keys, saved networks, store database or installed games were found.
+  Only the OV5647 image contained the camera driver and service.
+- In an offline ARM container with a temporary home and X11 software rendering,
+  the setup guide, game menu and Get Games appeared at 1080p. The phone remote
+  still answered after 45 seconds and the store served its own page. A test
+  program ran twice through the store's Box64 launcher with the A Short Hike
+  arguments. The loading message appeared and cleared. The standard card also
+  ran at 720p.
+
+These tests used the cards' programs. Physical boot and the PowerVR driver
+on the new cards remain unverified.
 
 Not checked, which is still most of it:
 
