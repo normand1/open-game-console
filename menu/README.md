@@ -2191,6 +2191,15 @@ in 36 s:
   consoles' address, fetched it and put it in place, and what it then held was this
   repo's `menu/pi`, `store/pi` and `store/index`, file for file. Not yet taken by a
   console.
+- [0.3.10](https://github.com/normand1/open-game-console/releases/tag/v0.3.10)
+  followed on 15 Dec 2026. It adds X11 support for the Orange Pi 4 Pro, including
+  [A Short Hike on Vulkan](../os-image/orangepi4pro/README.md#a-short-hike),
+  the game shop view, For children, Spawn streaming and Motion Tracking Test
+  alongside camera games. The [Release action](https://github.com/normand1/open-game-console/actions/runs/49482554126)
+  took 49 seconds. A copy of 0.3.9 in a scratch home on the Mac found the signed
+  release at the consoles' address, fetched it and applied it. All 344 files
+  and their executable bits matched the tagged `menu/pi`, `store/pi` and
+  `store/index`. A second check reported it up to date. Not yet taken by a console.
 - Not seen: what a look costs the opening run. Whether a phone or a pad answered the
   question was not noted.
 
