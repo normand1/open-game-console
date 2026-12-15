@@ -71,9 +71,8 @@ platform (Mesa 24.0.1 with Imagination's patches). Not tried.
 
 ## Games are steered to the graphics driver
 
-The driver has OpenGL ES through EGL, and that is all: no desktop OpenGL, and none
-through GLX, where Mesa's software OpenGL answers in its place. A game that asks for
-anything else still runs, drawn by the processor: seven ports and a DOS game, as Get
+The driver supports Vulkan on X11 and OpenGL ES through EGL. Desktop OpenGL
+and GLX go through Mesa's software renderer. Seven ports and a DOS game, as Get
 Games installed them, drew 5.6 to 35 pictures a second at 1080p with four to seven of
 the eight cores busy and the board at up to 90 °C
 ([the measurements](../../third-party-games/README.md#the-same-ports-and-three-dos-games-on-an-orange-pi-4-pro-2026-12-14)).
@@ -103,6 +102,35 @@ that they stop: DOSBox with its OpenGL output, which is why its file is read wit
 them. Another program that draws with SDL's own drawing first and desktop OpenGL after
 may stop the same way. None is known.
 
+## A Short Hike
+
+Install the Linux x86-64 version from your own itch.io library in Get Games.
+Open it from the menu and allow about 30 seconds for the title. Press **A** on
+a controller or **Z** on a keyboard. Use **Start → Save and Quit** to save
+before returning to the console with Home. The game is sold separately.
+
+Starting with console 0.3.10, [the launcher](../../menu/pi/short_hike.py)
+recognizes the 4 Pro, itch.io game 424895, `AShortHike.x86_64` and the store's
+Box64 0.4.4 launcher. It requests Vulkan, one Unity worker and a 720p picture.
+The initial graphics options favor speed. Changes made in the game persist.
+Saves remain in `~/.config/unity3d/adamgryu/A Short Hike`. The game's private
+temporary directory discards Unity's Vulkan pipeline cache since reading it on
+the next launch caused crashes. Other games keep their own settings.
+
+On a single HDMI-1 screen at 1080p60 that also offers 720p60, the launcher
+switches to 720p for the game and restores 1080p on exit. To keep 1080p,
+create `~/.local/share/itch-a-short-hike/keep-display`. The card includes
+Pillow and Python Xlib for the loading message. Older cards without those
+packages still get the game settings when updated.
+
+On 14 Dec 2026, the tested settings averaged 53.7 full-screen updates per
+second during movement, up from 33.0 with the first working Vulkan settings.
+These were X11 DAMAGE measurements along the same 24-second route from the
+cabin, with two runs before tuning and four after. Six consecutive starts
+reached the island, and four Save and Quit / Continue cycles restored the test
+save. Those checks used the existing card, Unity 2021.3.45f2 and a 60 Hz
+monitor. The route and display affect the result.
+
 ## Build it
 
 1. Download `Orangepi4pro_1.1.0_debian_trixie_desktop_xfce_linux6.6.98.7z` in a
@@ -113,11 +141,18 @@ may stop the same way. None is known.
    against the sums it names, fetches the other parts into `os-image/parts/`
    (Godot and Box64, which are the Raspberry Pi image's, and three files of Linux
    6.6.98 from kernel.org, each checked against a sum too), and makes
-   `deploy/DATE-open-game-console-orangepi4pro.img`, 7.4 GB.
+   `deploy/DATE-open-game-console-orangepi4pro.img`, 7,400 MiB.
+3. For a single **OV5647 ribbon camera on CAM1**, add `--ov5647`. This builds
+   `…-orangepi4pro-ov5647.img` (or `…-ov5647-dev.img`). Other sensors use
+   different driver settings. See [camera support](camera/README.md) for
+   installation on an existing card and checks on the board.
 
 It needs Docker on an arm64 machine, since the image's own programs run as it is
 made, and 16 GB free. `../check.sh` does not know this board: `make-image.sh` looks
 at what the image must have before it closes it.
+To compare the console files on the card with a downloaded software release,
+run `os-image/same-as-release.sh --board=orangepi4pro IMAGE.img console-VERSION.tar.gz`
+from the root of the repository.
 
 ## What the build changes
 
@@ -128,7 +163,7 @@ at what the image must have before it closes it.
   it, and so is any setting that names a mirror for Python's packages. Chrome's
   source stays: it is Google's own. The owner asked for this (13 Dec 2026). What was
   on Orange Pi's image already is as Orange Pi built it.
-- **Two drivers.** Orange Pi's kernel is built without `uinput`
+- **Gamepad drivers.** Orange Pi's kernel is built without `uinput`
   (`CONFIG_INPUT_MISC` is off), which is how the console makes a phone a gamepad,
   and without `xpad`, for Xbox pads on USB. Both are Linux's own. They are built as
   modules from kernel.org's source at the kernel's version, against the kernel's
@@ -249,6 +284,10 @@ Then games, on 14 Dec 2026, on the same card, with nobody at its screen:
 - Prince of Persia, installed the day before, had its start script changed by hand to
   what the store writes now: with the SDL settings and its old script it stopped as it
   started.
+- With [the OV5647 camera files](camera/README.md) installed on the running
+  card, the menu found the camera on CAM1. After a reboot, Punch Quarry
+  received a live picture through the normal launcher. A fresh `--ov5647`
+  image also built successfully. The running board kept its existing card.
 
 Not checked, which is still most of it:
 
@@ -258,10 +297,10 @@ Not checked, which is still most of it:
   phone's buttons felt in it.
 - A real controller, on USB or Bluetooth.
 - Wi-Fi, the console's own Wi-Fi network, Bluetooth, the TV's remote over HDMI-CEC
-  (the board has `/dev/cec0`; its monitor did not answer), a camera, an update taken,
+  (the board has `/dev/cec0`; its monitor did not answer), other camera models, an update taken,
   the streaming row, the ROM player and the stream player's settings for an X server.
-- The itch.io games, GOG's (ScummVM among them, which the SDL settings reach too), a
-  game through Box64, and a phone as the gamepad of the ports that were measured.
+- Other itch.io games beyond [A Short Hike](#a-short-hike), GOG's games
+  (including ScummVM), and a phone as the gamepad of the ports that were measured.
 - Whether a game that does not wait for the screen tears on it: GZDoom drew 105
   pictures a second and Abuse 206.
 - An image with no way in: it builds and its checks pass, and no board has been

@@ -12,7 +12,8 @@
 #
 # and, in its environment: BASE_FILE, BASE_IMG (the image's name in the archive),
 # BASE_IMG_SHA256, KMOD_DIR (the drivers' folder in /parts), IMAGE_NAME, IMAGE_MB,
-# GODOT_FILE, COUNTRY, CONSOLE_DEV (1 for a dev image) and DEV_PUBKEY (its key).
+# GODOT_FILE, COUNTRY, OV5647 (1 for CAM1), CONSOLE_DEV (1 for a dev image)
+# and DEV_PUBKEY (its key).
 #
 # Orange Pi's image is one ext4 partition after the boot loader, with /boot in it. This
 # points its package manager at Debian's own servers, takes Docker off, installs the
@@ -166,11 +167,22 @@ step "Building uinput and xpad for kernel $kernel"
 mkdir -p "$ROOT/tmp/kmod/misc"
 cp "/parts/$KMOD_DIR/input-compat.h" "$ROOT/tmp/kmod/"
 cp "/parts/$KMOD_DIR/uinput.c" "/parts/$KMOD_DIR/xpad.c" /os-image/orangepi4pro/kmod/Makefile "$ROOT/tmp/kmod/misc/"
+if [ "$OV5647" = 1 ]; then
+	step "Including the OV5647 driver and console camera tools for CAM1"
+	cp -R /os-image/orangepi4pro/camera "$ROOT/tmp/camera"
+	while read -r _ file; do
+		install -D -m 644 "/parts/ov5647-sun60iw2/$file" "$ROOT/tmp/camera/sources/$file"
+	done < /os-image/orangepi4pro/camera/sources.sha256
+fi
 on_chroot <<EOF
 dpkg -i /opt/linux-headers-current-sun60iw2_*_arm64.deb >/tmp/headers.log 2>&1 || { tail -n 20 /tmp/headers.log; exit 1; }
 make -s -C /usr/src/linux-headers-$kernel M=/tmp/kmod/misc modules >/tmp/kmod.log 2>&1 || { tail -n 30 /tmp/kmod.log; exit 1; }
 install -D -m 644 -t /lib/modules/$kernel/extra /tmp/kmod/misc/uinput.ko /tmp/kmod/misc/xpad.ko
-depmod -a $kernel
+if [ "$OV5647" = 1 ]; then
+	(cd /tmp/camera && sh build.sh sources /usr/src/linux-headers-$kernel && sh install.sh)
+else
+	depmod -a $kernel
+fi
 echo uinput >/etc/modules-load.d/console-uinput.conf
 dpkg -P linux-headers-current-sun60iw2 >/dev/null 2>&1
 rm -rf /usr/src/linux-headers-$kernel
@@ -300,6 +312,18 @@ fi
 grep -q '^bootlogo=true' "$ROOT/boot/orangepiEnv.txt" || fail "setup-pi.sh did not write the boot settings"
 [ -x "$ROOT/usr/bin/xinit" ] && [ -x "$ROOT/usr/bin/matchbox-window-manager" ] || fail "the X server's programs are missing"
 [ -x "$ROOT/home/$USER_NAME/godot/godot" ] || fail "Godot is missing"
+on_chroot <<'EOF'
+python3 -B -c 'from PIL import Image, ImageDraw, ImageFont; from Xlib import display; from Xlib.ext import shape'
+test -f /usr/lib/libVK_IMG.so
+test -s /usr/share/vulkan/icd.d/img_icd.json
+EOF
+if [ "$OV5647" = 1 ]; then
+	grep -q '^extra/ov5647.ko:' "$ROOT/lib/modules/$kernel/modules.dep" || fail "the OV5647 driver is missing"
+	[ -x "$ROOT/usr/local/lib/console/camera/rpicam-vid" ] &&
+		[ -x "$ROOT/usr/local/lib/console/camera/rpicam-hello" ] &&
+		[ -f "$ROOT/etc/systemd/system/console-camera.service" ] &&
+		[ -f "$ROOT/etc/systemd/system/console.service.d/ov5647.conf" ] || fail "console camera tools are missing"
+fi
 for name in CONSOLE_LIBS_FIRST CONSOLE_ES_FIRST CONSOLE_DOSBOX_CONF; do
 	path="$(sed -n "s/^$name=//p" "$ROOT/etc/console/game-env")"
 	[ -n "$path" ] && [ -e "$ROOT$path" ] || fail "game-env names $name, and the image has no $path"

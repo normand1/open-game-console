@@ -74,6 +74,7 @@ listing=$(tar -tzf "$r/$archive")
 expect "the archive holds console/ and get-games/ and nothing else" \
     test "$(echo "$listing" | cut -d / -f 1 | sort -u | tr '\n' ' ')" = "console get-games "
 for path in console/VERSION console/session.py console/update.py console/release-signers console/update-url \
+    console/short_hike.py console/short_hike_loading.py console/launcher/fonts/Jersey25-Regular.ttf \
     console/launcher/launcher.gd get-games/game.json get-games/backend/main.py get-games/index/games.json \
     get-games/motion-tracking/game.json get-games/motion-tracking/cover.png \
     get-games/motion-tracking/app/project.godot get-games/motion-tracking/app/main.gd; do

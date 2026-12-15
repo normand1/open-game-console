@@ -43,6 +43,7 @@ from pathlib import Path
 import cec_watch
 import custom_gamepads
 import pad_layout
+import short_hike
 import tv_remote
 import vpad
 from pad_host import PadHost
@@ -754,7 +755,7 @@ def shown_game(choice: dict) -> str:
 
 # What a board's image says every game needs in its environment: NAME=VALUE, a line
 # each. An Orange Pi 4 Pro's has what makes a game draw with its graphics driver, which
-# has OpenGL ES through EGL and nothing else (os-image/orangepi4pro writes the file).
+# has OpenGL ES through EGL and Vulkan on X11 (os-image/orangepi4pro writes the file).
 BOARD_ENV = Path(os.environ.get("CONSOLE_GAME_ENV_FILE", "/etc/console/game-env"))
 
 
@@ -856,7 +857,7 @@ def run_game(game: dict, make_pad=None, make_keyboard=None) -> tuple[int, bool]:
     tv_remote.apply_volume()
     # Its own process group, so a game that starts helpers is stopped as a whole.
     process = subprocess.Popen(
-        game["command"], shell=True, cwd=game["dir"], env=env, start_new_session=True)
+        short_hike.command(game), shell=True, cwd=game["dir"], env=env, start_new_session=True)
     home = HomeButton(PadKeys(keys, make_keyboard=make_keyboard) if keys else None)
     stopped = False
     try:

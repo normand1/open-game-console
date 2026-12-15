@@ -1,0 +1,54 @@
+--- a/bsp/drivers/vin/modules/sensor/ov5647.c
++++ b/bsp/drivers/vin/modules/sensor/ov5647.c
+@@ -227 +227 @@
+-static struct regval_list sensor_720p_regs[] = { //720: 1280*720@30fps
++static struct regval_list sensor_960p_regs[] = { /* binned 1280x960 at 30 fps */
+@@ -600,2 +600,5 @@
+-		.width      = HD720_WIDTH,
+-		.height     = HD720_HEIGHT,
++		/* Keep the full 4:3 view for motion games. The sensor already
++		 * sends 960 lines (0x380a/b). Cropping loses raised hands.
++		 */
++		.width      = SXGA_WIDTH,
++		.height     = SXGA_HEIGHT,
+@@ -603 +606 @@
+-		.voffset    = 120,
++		.voffset    = 0,
+@@ -610,2 +613,2 @@
+-		.intg_min   = 1,
+-		.intg_max   = 984 << 4,
++		.intg_min   = 1 << 4,
++		.intg_max   = (984 - 4) << 4,
+@@ -614,2 +617,2 @@
+-		.regs        = sensor_720p_regs,
+-		.regs_size   = ARRAY_SIZE(sensor_720p_regs),
++		.regs        = sensor_960p_regs,
++		.regs_size   = ARRAY_SIZE(sensor_960p_regs),
+@@ -828 +830,0 @@
+-	struct v4l2_ctrl *ctrl;
+@@ -834,6 +836,6 @@
+-	v4l2_ctrl_new_std(handler, ops, V4L2_CID_GAIN, 1 * 1600,
+-				256 * 1600, 1, 1 * 1600);
+-	ctrl = v4l2_ctrl_new_std(handler, ops, V4L2_CID_EXPOSURE, 0,
+-				65536 * 16, 1, 0);
+-	if (ctrl != NULL)
+-		ctrl->flags |= V4L2_CTRL_FLAG_VOLATILE;
++	v4l2_ctrl_new_std(handler, ops, V4L2_CID_GAIN, 16, 12 * 16, 1, 16);
++	/* Both controls are writable, in sixteenths. The sensor has no
++	 * automatic exposure in raw mode. Keep within a 30 Hz frame.
++	 */
++	v4l2_ctrl_new_std(handler, ops, V4L2_CID_EXPOSURE, 16,
++			 (984 - 4) << 4, 1, 236 << 4);
+@@ -863,0 +866,6 @@
++	/* On the Orange Pi 4 Pro CAM1 is on I2C8. The vendor's ccm0
++	 * option applies the same name to every socket. Only bind once.
++	 */
++	if (client->adapter->nr != 8)
++		return -ENODEV;
++
+@@ -892,2 +900,3 @@
+-	info->exp = 15616;
+-	info->gain = 64;
++	/* Start near 8 ms before the console meters the scene. */
++	info->exp = 236 << 4;
++	info->gain = 16;

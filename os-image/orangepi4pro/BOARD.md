@@ -62,7 +62,7 @@ one, and a day went on it.
 | Pins | A 40-pin header (page). The image has WiringPi's `gpio`. The console's power button on the pins is not tried |
 | Clock | A clock chip, an HYM8563, is `rtc0`, and `timedatectl` reads no time from it. One start read 31 July until the network set the clock |
 | TV's remote | `/dev/cec0` is there. The monitor did not answer on it |
-| Cameras | No video device with nothing plugged in. The kernel has the driver for USB webcams as a module. Raspberry Pi's programs for a ribbon camera do not exist here. Not tried |
+| Cameras | [OV5647 on CAM1](camera/README.md) tested with the menu and Punch Quarry. The console image needs `--ov5647` for this sensor. The kernel also ships a USB webcam module. |
 | Video decoder | Allwinner's own (`/dev/cedar_dev`), with Allwinner's libraries. Debian's mpv is on the image; whether it decodes through the chip is not tried |
 | NPU | 3 TOPS (page). Its driver is loaded, and nothing of the console uses it |
 
@@ -186,7 +186,7 @@ not, with the processor:
 | OpenGL ES through EGL, on an X server | The chip: OpenGL ES 3.2, "PowerVR B-Series BXM-4-64" |
 | EGL on a Wayland display | Nothing: the program crashes inside the driver, which has no Wayland platform ([why the menu runs on an X server](README.md#the-graphics-driver-draws-for-x11-programs-alone)) |
 | Desktop OpenGL, or anything through GLX | Debian's Mesa: OpenGL 4.5 from llvmpipe, drawn by the processor |
-| Vulkan | The chip: Vulkan 1.3, with surfaces for X11 alone. `vulkaninfo` names it. No game has drawn with it here |
+| Vulkan | The chip, with Vulkan 1.3 and X11 surfaces. [A Short Hike](README.md#a-short-hike) draws through it under Box64 |
 | OpenGL over Vulkan (Zink) | Nothing: Mesa refuses this driver |
 
 The driver's EGL also has the GBM, surfaceless and device platforms, so a program
@@ -286,11 +286,10 @@ What nobody has tried on the board, beyond
 - **A real controller.** `xpad` loads, and no pad has been plugged in. With the
   kernel as it is, PlayStation's and Nintendo's pads have only its plain driver, and
   a Bluetooth LE pad, which a current Xbox pad is, has no `uhid` to be made through.
-- **Vulkan in a game**, Godot's Vulkan renderers among them, and a game through
-  Box64.
+- **Godot's Vulkan renderers.** The Vulkan game tried so far uses Unity.
 - **4K.** The session sets 1080p. With no pool of graphics memory to run out of, as
   a Raspberry Pi 4 has, 4K may be within reach.
-- **A camera**, and so the hand tracker and every game played with it.
+- **Other cameras**, including CAM2 and USB webcams, and two cameras together.
 - **The buttons, the pins, the clock chip, power through the network socket, and
   an eMMC or UFS module.**
 - **Long play.** The longest run of one game was a few minutes. What the heat does

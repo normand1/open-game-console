@@ -5,6 +5,7 @@
 #   os-image/orangepi4pro/build.sh --base=FILE          the image, with no way in
 #   os-image/orangepi4pro/build.sh --base=FILE --dev    with this Mac's SSH key, and SSH on
 #   os-image/orangepi4pro/build.sh --parts              only fetches and checks the parts
+#   --ov5647                                            one ribbon camera on CAM1
 #   --country=GB                                        the Wi-Fi country (US without it)
 #
 # FILE is Orange Pi's archive as it is downloaded, which only a browser can fetch (the
@@ -55,6 +56,7 @@ CONTAINER=open-game-console-orangepi4pro
 WORK_VOLUME=open-game-console-orangepi4pro-work
 DEV=0
 PARTS_ONLY=0
+OV5647=0
 DEV_KEY="${DEV_KEY:-$HOME/.ssh/id_ed25519.pub}"
 COUNTRY=US
 NEEDS_FREE_GB="${NEEDS_FREE_GB:-16}"
@@ -62,10 +64,11 @@ NEEDS_FREE_GB="${NEEDS_FREE_GB:-16}"
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-h | --help)
-		sed -n '2,13s/^# \{0,1\}//p' "$0"
+		sed -n '2,15s/^# \{0,1\}//p' "$0"
 		exit 0
 		;;
 	--dev) DEV=1 ;;
+	--ov5647) OV5647=1 ;;
 	--parts) PARTS_ONLY=1 ;;
 	--base=*) BASE="${1#--base=}" ;;
 	--country=[A-Z][A-Z]) COUNTRY="${1#--country=}" ;;
@@ -102,6 +105,18 @@ check() {
 		exit 1
 	fi
 }
+camera_parts() {
+	local sha file repo part
+	while read -r sha file; do
+		case "$file" in
+		*/ov5647.c) repo=robotics-lab-1904/linux-orangepi/4590a2f8f1905931e6ca943d124d9f773df7cb52 ;;
+		*) repo=orangepi-xunlong/linux-orangepi/8a9be72c9006a87f786736b3aa4e2dfd971c1429 ;;
+		esac
+		part="ov5647-sun60iw2/$file"
+		[ -f "$PARTS_DIR/$part" ] || fetch "https://raw.githubusercontent.com/$repo/$file" "$part"
+		check "$PARTS_DIR/$part" "$sha" "$file"
+	done < "$HERE/camera/sources.sha256"
+}
 get_parts() {
 	if [ ! -f "$PARTS_DIR/$GODOT_FILE" ]; then
 		fetch "$GODOT_URL" "$GODOT_FILE.zip"
@@ -118,6 +133,9 @@ get_parts() {
 	check "$PARTS_DIR/$KMOD_DIR/xpad.c" "$XPAD_SHA256" "kernel.org's xpad.c of Linux $KERNEL"
 	[ -f "$PARTS_DIR/$KMOD_DIR/input-compat.h" ] || fetch "$KMOD_URL/drivers/input/input-compat.h?h=v$KERNEL" "$KMOD_DIR/input-compat.h"
 	check "$PARTS_DIR/$KMOD_DIR/input-compat.h" "$COMPAT_SHA256" "kernel.org's input-compat.h of Linux $KERNEL"
+	if [ "$OV5647" = 1 ]; then
+		camera_parts
+	fi
 	if [ ! -f "$BASE" ]; then
 		echo "build.sh: $BASE is not there." >&2
 		echo "  Download $BASE_FILE from the Orange Pi 4 Pro's page on orangepi.org" >&2
@@ -164,7 +182,8 @@ if [ "$DEV" = 1 ]; then
 	DEV_PUBKEY="$(head -n 1 "$DEV_KEY")"
 fi
 IMG_SUFFIX=""
-[ "$DEV" = 0 ] || IMG_SUFFIX="-dev"
+[ "$OV5647" = 0 ] || IMG_SUFFIX="-ov5647"
+[ "$DEV" = 0 ] || IMG_SUFFIX="$IMG_SUFFIX-dev"
 IMAGE_NAME="$(date +%Y-%m-%d)-open-game-console-orangepi4pro$IMG_SUFFIX.img"
 IMAGE="$DEPLOY_DIR/$IMAGE_NAME"
 
@@ -195,6 +214,7 @@ docker run --rm --name "$CONTAINER" --privileged \
 	--env BASE_IMG="$BASE_IMG" \
 	--env BASE_IMG_SHA256="$BASE_IMG_SHA256" \
 	--env KMOD_DIR="$KMOD_DIR" \
+	--env OV5647="$OV5647" \
 	--env IMAGE_NAME="$IMAGE_NAME" \
 	--env IMAGE_MB="$IMAGE_MB" \
 	--env GODOT_FILE="$GODOT_FILE" \

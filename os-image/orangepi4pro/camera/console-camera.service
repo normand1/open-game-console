@@ -1,0 +1,13 @@
+[Unit]
+Description=Orange Pi 4 Pro OV5647 on CAM1
+After=systemd-modules-load.service
+Before=console.service
+ConditionPathExists=/lib/modules/%v/extra/ov5647.ko
+
+[Service]
+Type=oneshot
+# VIN registers the sensor when vin_v4l2 loads. It takes an 8-bit address.
+ExecStart=/usr/sbin/modprobe vin_io ccm0=ov5647
+ExecStart=/usr/sbin/modprobe ov5647
+ExecStart=/usr/sbin/modprobe vin_v4l2 ccm0=ov5647 i2c0_addr=0x6c
+RemainAfterExit=yes

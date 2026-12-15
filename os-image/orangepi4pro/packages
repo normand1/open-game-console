@@ -8,6 +8,9 @@
 # size.
 xinit matchbox-window-manager x11-xserver-utils
 
+# The Vulkan loader and A Short Hike's loading message during Unity startup.
+libvulkan1 python3-pil python3-xlib
+
 # Godot opens these itself. The graphics driver's own copies come first on the board.
 libegl1 libgles2 libxkbcommon0
 

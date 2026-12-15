@@ -1,7 +1,7 @@
 # What every game on an Orange Pi 4 Pro needs in its environment: the console's session
 # gives a game these as it starts it (menu/pi/session.py, board_env). The board's
-# graphics driver has OpenGL ES through EGL and nothing else: no desktop OpenGL, and
-# none through GLX, where Mesa's software OpenGL answers in its place. A game that is
+# graphics driver supports OpenGL ES through EGL and Vulkan on X11. Desktop OpenGL
+# and GLX use Mesa's software renderer. A game that is
 # not steered to the driver is drawn by the processor: 14 to 31 frames a second at
 # 1080p with four to seven cores busy, measured, where the driver draws 60.
 
